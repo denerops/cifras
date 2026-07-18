@@ -9,9 +9,36 @@ struct ArtistView: View {
     @State private var headerAppeared = false
     @State private var backdropImage: NSImage?
     @State private var isSyncingCatalog = false
+    @State private var selectedInitial: String? = nil
+    @State private var isSearchPresented = false
+    @State private var listQuery = ""
+    @FocusState private var isListSearchFocused: Bool
 
-    private var songs: [ArtistSongListItem] {
+    private var allSongs: [ArtistSongListItem] {
         model.songList(for: artist)
+    }
+
+    private var availableInitials: [String] {
+        var letters = Set<Character>()
+        for song in allSongs {
+            if let letter = Self.initialLetter(for: song.title) {
+                letters.insert(letter)
+            }
+        }
+        return letters.sorted().map(String.init)
+    }
+
+    private var filteredSongs: [ArtistSongListItem] {
+        var result = allSongs
+        if let selectedInitial {
+            result = result.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
+        }
+        let query = listQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            let folded = SearchText.fold(query)
+            result = result.filter { SearchText.fold($0.title).contains(folded) }
+        }
+        return result
     }
 
     private var resolvedArtist: StoredArtist {
@@ -23,7 +50,7 @@ struct ArtistView: View {
     }
 
     private var headerCountText: String {
-        let total = max(songs.count, resolvedArtist.listCount)
+        let total = max(allSongs.count, resolvedArtist.listCount)
         let downloaded = resolvedArtist.songCount
         if total == 0 {
             return "Nenhuma música"
@@ -39,7 +66,7 @@ struct ArtistView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                if songs.isEmpty {
+                if allSongs.isEmpty {
                     ContentUnavailableView(
                         isSyncingCatalog ? "Buscando cifras…" : "Sem músicas",
                         systemImage: "music.note",
@@ -53,23 +80,43 @@ struct ArtistView: View {
                     .padding(.vertical, 40)
                     .glassEffect(.regular, in: .rect(cornerRadius: 18))
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(songs) { song in
-                            ArtistSongRow(song: song) {
-                                model.openArtistSong(song)
-                            }
-                            if song.id != songs.last?.id {
-                                Divider().opacity(0.35).padding(.leading, 12)
+                    filterBar
+
+                    if isSearchPresented {
+                        listSearchField
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    if filteredSongs.isEmpty {
+                        ContentUnavailableView(
+                            "Nenhum resultado",
+                            systemImage: "magnifyingglass",
+                            description: Text("Nenhuma música corresponde ao filtro atual.")
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 32)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(filteredSongs) { song in
+                                ArtistSongRow(song: song) {
+                                    model.openArtistSong(song)
+                                }
+                                if song.id != filteredSongs.last?.id {
+                                    Divider().opacity(0.35).padding(.leading, 12)
+                                }
                             }
                         }
+                        .padding(.vertical, 4)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
                     }
-                    .padding(.vertical, 4)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
                 }
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
+            .animation(.smooth(duration: 0.18), value: isSearchPresented)
+            .animation(.smooth(duration: 0.15), value: selectedInitial)
         }
         .background {
             ZStack {
@@ -80,6 +127,9 @@ struct ArtistView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: artist.id) {
+            selectedInitial = nil
+            listQuery = ""
+            isSearchPresented = false
             await model.ensureArtistArtwork(artist)
             await loadBackdrop()
             withAnimation(.easeOut(duration: 0.35)) {
@@ -91,6 +141,94 @@ struct ArtistView: View {
         }
         .task(id: coverURL?.absoluteString) {
             await loadBackdrop()
+        }
+        .onChange(of: availableInitials) { _, letters in
+            if let selectedInitial, !letters.contains(selectedInitial) {
+                self.selectedInitial = nil
+            }
+        }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    filterTag(title: "Todas", isSelected: selectedInitial == nil) {
+                        selectedInitial = nil
+                    }
+                    ForEach(availableInitials, id: \.self) { letter in
+                        filterTag(title: letter, isSelected: selectedInitial == letter) {
+                            selectedInitial = letter
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Button {
+                withAnimation(.smooth(duration: 0.18)) {
+                    isSearchPresented.toggle()
+                    if isSearchPresented {
+                        isListSearchFocused = true
+                    } else {
+                        listQuery = ""
+                        isListSearchFocused = false
+                    }
+                }
+            } label: {
+                Image(systemName: isSearchPresented ? "xmark" : "magnifyingglass")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .help(isSearchPresented ? "Fechar busca" : "Buscar nesta lista")
+        }
+    }
+
+    private var listSearchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Buscar músicas…", text: $listQuery)
+                .textFieldStyle(.plain)
+                .focused($isListSearchFocused)
+            if !listQuery.isEmpty {
+                Button {
+                    listQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+    }
+
+    private func filterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .foregroundStyle(isSelected ? Color.black.opacity(0.9) : .primary)
+        }
+        .buttonStyle(.plain)
+        .background {
+            if isSelected {
+                Capsule(style: .continuous)
+                    .fill(AppTheme.accent)
+            } else {
+                Capsule(style: .continuous)
+                    .fill(.white.opacity(0.06))
+            }
+        }
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(.white.opacity(isSelected ? 0 : 0.08), lineWidth: 1)
         }
     }
 
@@ -142,7 +280,6 @@ struct ArtistView: View {
     private var blurredBackdrop: some View {
         let image = backdropImage ?? coverURL.flatMap { ArtistImageCache.image(for: $0) }
         if let image {
-            // GeometryReader keeps the image from expanding layout.
             GeometryReader { geo in
                 Image(nsImage: image)
                     .resizable()
@@ -167,6 +304,15 @@ struct ArtistView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// Folded A–Z initial for alphabet tags (`Água` → `A`).
+    private static func initialLetter(for title: String) -> Character? {
+        let folded = SearchText.fold(title)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = folded.first else { return nil }
+        guard first.isLetter, first.isASCII else { return nil }
+        return Character(first.uppercased())
     }
 }
 

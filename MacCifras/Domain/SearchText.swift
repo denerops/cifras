@@ -1,15 +1,15 @@
 import Foundation
 
-enum SearchText {
+public enum SearchText {
     /// Lowercase + strip diacritics for accent-insensitive search ("legiao" → "legiao").
-    static func fold(_ value: String) -> String {
+    public static func fold(_ value: String) -> String {
         value
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
             .lowercased()
     }
 
-    static func isPlausibleArtistName(_ value: String) -> Bool {
+    public static func isPlausibleArtistName(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 120 else { return false }
         let lower = trimmed.lowercased()
