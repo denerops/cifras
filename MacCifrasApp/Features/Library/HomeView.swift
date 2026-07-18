@@ -59,22 +59,12 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Biblioteca")
-                    .font(.largeTitle.weight(.semibold))
-                Text("Cifras salvas neste Mac · ⌘V para colar um link")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
-                Task { await model.pasteAndOpen() }
-            } label: {
-                Label("Colar link", systemImage: "doc.on.clipboard")
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Biblioteca")
+                .font(.largeTitle.weight(.semibold))
+            Text("Cifras salvas neste Mac · ⌥⌘C abre a aba do Safari")
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -85,17 +75,13 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
             Text("Nenhuma cifra salva ainda")
                 .font(.title3.weight(.medium))
-            Text("Cole um link do Cifra Club para começar. Tudo fica salvo localmente.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Button("Colar agora") {
-                Task { await model.pasteAndOpen() }
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .padding(.top, 4)
+            Text(
+                "No Safari, abra uma cifra do Cifra Club e pressione ⌥⌘C "
+                    + "para trazer para o Mac Cifras. Tudo fica salvo localmente."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
         }
         .padding(28)
         .frame(maxWidth: .infinity)
