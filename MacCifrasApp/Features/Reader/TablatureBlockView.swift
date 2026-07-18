@@ -38,14 +38,7 @@ struct TablatureBlockView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AppTheme.mist.opacity(0.78))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AppTheme.haze.opacity(0.95), lineWidth: 1)
-                }
-        }
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -140,7 +133,7 @@ struct TablatureBlockView: View {
                 .padding(.horizontal, text.count > 1 ? 2 : 1)
                 .background {
                     Capsule(style: .continuous)
-                        .fill(AppTheme.mist)
+                        .fill(.ultraThinMaterial)
                         .padding(.vertical, 1)
                 }
                 .frame(width: charWidth * CGFloat(max(text.count, 1)), height: rowHeight)

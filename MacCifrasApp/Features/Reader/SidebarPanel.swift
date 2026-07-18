@@ -190,10 +190,6 @@ struct SidebarPanel: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            // Don't stack Liquid Glass on the system sidebar glass.
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.white.opacity(0.04))
-        }
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }
 }

@@ -58,7 +58,7 @@ struct HelpSheetView: View {
                 .padding(24)
             }
         }
-        .frame(width: 780, height: 420)
+        .frame(width: 920, height: 580)
         .background(AppTheme.canvas)
     }
 

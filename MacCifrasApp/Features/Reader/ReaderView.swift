@@ -28,18 +28,18 @@ struct ReaderView: View {
                     ZStack(alignment: .trailing) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             pageContent(currentColumns)
-                                .padding(.horizontal, 20)
-                                .padding(.trailing, 40)
+                                .padding(.horizontal, 24)
+                                .padding(.trailing, 36)
                                 .padding(.top, 12)
+                                .padding(.bottom, 16)
                                 // Center the column group in the viewport (not the text inside).
                                 .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
 
-                        // Sibling of the ScrollView so page changes / horizontal scroll never shift it.
                         pageChrome(pageIndex: safePage, pageCount: count)
-                            .padding(.trailing, 10)
+                            .padding(.trailing, 14)
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .onAppear {
@@ -205,11 +205,7 @@ struct ReaderView: View {
         }
         .frame(width: 26)
         .padding(.vertical, 6)
-        .background {
-            Capsule(style: .continuous)
-                .fill(.ultraThinMaterial)
-                .opacity(0.9)
-        }
+        .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Página \(pageIndex + 1) de \(pageCount)")
     }

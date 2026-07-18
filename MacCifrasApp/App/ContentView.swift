@@ -121,8 +121,8 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
         .help("Ajuda (H)")
-        .padding(.trailing, 18)
-        .padding(.bottom, 18)
+        .padding(.trailing, 16)
+        .padding(.bottom, 16)
     }
 
     @ViewBuilder

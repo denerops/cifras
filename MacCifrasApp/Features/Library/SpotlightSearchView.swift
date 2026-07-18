@@ -26,7 +26,7 @@ struct SpotlightSearchView: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             Color.black.opacity(0.55)
                 .ignoresSafeArea()
                 .onTapGesture {
@@ -39,18 +39,18 @@ struct SpotlightSearchView: View {
                 if showsResultsPanel {
                     Divider().opacity(0.35)
                     resultsList
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .frame(width: 560)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: 560, alignment: .top)
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
             .shadow(color: .black.opacity(0.25), radius: 36, y: 16)
             .padding(.horizontal, 24)
-            .offset(y: -80)
-            .animation(.smooth(duration: 0.18), value: showsResultsPanel)
-            .animation(.smooth(duration: 0.18), value: items.count)
+            .padding(.top, 56)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .animation(.smooth(duration: 0.16), value: showsResultsPanel)
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        .transition(.opacity)
         .onAppear {
             isSearchFocused = true
             selectedIndex = 0
