@@ -20,7 +20,6 @@ cp "$ROOT/MacCifrasApp/Resources/Info.plist" "$APP/Contents/Info.plist"
 if [[ -f "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" ]]; then
   cp "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" "$APP/Contents/Resources/"
 fi
-
 chmod +x "$APP/Contents/MacOS/MacCifras"
 echo "App bundle: $APP"
 echo "Open with: open \"$APP\""

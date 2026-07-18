@@ -69,6 +69,7 @@ struct ContentView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .tint(AppTheme.accent)
         .containerBackground(for: .window) {
             AmbientBackground()
         }

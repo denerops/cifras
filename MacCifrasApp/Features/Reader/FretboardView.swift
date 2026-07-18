@@ -118,7 +118,7 @@ struct FretboardView: View {
                     guard relative >= 1, relative <= frets else { continue }
                     let x = left + (CGFloat(relative) - 0.5) * fretSpacing
                     let dot = Path(ellipseIn: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
-                    context.fill(dot, with: .color(Color.accentColor))
+                    context.fill(dot, with: .color(AppTheme.chord))
                 }
             }
         }

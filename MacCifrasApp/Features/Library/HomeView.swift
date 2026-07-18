@@ -5,51 +5,55 @@ struct HomeView: View {
     @Bindable var model: AppViewModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                header
+        ZStack {
+            LibraryAtmosphere()
 
-                if model.recentSongs.isEmpty && model.artists.isEmpty {
-                    emptyLibrary
-                } else {
-                    if !model.recentSongs.isEmpty {
-                        section(title: "Recentes") {
-                            LazyVStack(spacing: 0) {
-                                ForEach(model.recentSongs) { song in
-                                    SongRow(song: song) {
-                                        model.openStoredSong(song)
-                                    }
-                                    if song.id != model.recentSongs.last?.id {
-                                        Divider().opacity(0.35).padding(.leading, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    header
+
+                    if model.recentSongs.isEmpty && model.artists.isEmpty {
+                        emptyLibrary
+                    } else {
+                        if !model.recentSongs.isEmpty {
+                            section(title: "Recentes") {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(model.recentSongs) { song in
+                                        SongRow(song: song) {
+                                            model.openStoredSong(song)
+                                        }
+                                        if song.id != model.recentSongs.last?.id {
+                                            Divider().opacity(0.35).padding(.leading, 12)
+                                        }
                                     }
                                 }
+                                .padding(.vertical, 4)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
                             }
-                            .padding(.vertical, 4)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
                         }
-                    }
 
-                    if !model.artists.isEmpty {
-                        section(title: "Artistas") {
-                            LazyVStack(spacing: 0) {
-                                ForEach(model.artists) { artist in
-                                    ArtistRow(artist: artist) {
-                                        model.openArtist(artist)
-                                    }
-                                    if artist.id != model.artists.last?.id {
-                                        Divider().opacity(0.35).padding(.leading, 12)
+                        if !model.artists.isEmpty {
+                            section(title: "Artistas") {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(model.artists) { artist in
+                                        ArtistRow(artist: artist) {
+                                            model.openArtist(artist)
+                                        }
+                                        if artist.id != model.artists.last?.id {
+                                            Divider().opacity(0.35).padding(.leading, 12)
+                                        }
                                     }
                                 }
+                                .padding(.vertical, 4)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
                             }
-                            .padding(.vertical, 4)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
                         }
                     }
                 }
+                .padding(24)
+                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

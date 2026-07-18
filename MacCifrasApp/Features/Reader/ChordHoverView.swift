@@ -12,13 +12,13 @@ struct ChordBadge: View {
     var body: some View {
         Text(displayName)
             .fontWeight(.semibold)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(AppTheme.chord)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 1)
             .background(
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(isHovering ? Color.accentColor.opacity(0.15) : Color.clear)
+                    .fill(isHovering ? AppTheme.chord.opacity(0.16) : Color.clear)
             )
             .onHover { hovering in
                 isHovering = hovering
