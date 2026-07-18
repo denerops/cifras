@@ -43,6 +43,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            // Clicking the Dock icon with no windows should not spawn a second app —
+            // SwiftUI WindowGroup recreates the scene when activated.
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        return true
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             NotificationCenter.default.post(name: .macCifrasOpenIncomingURL, object: url)
