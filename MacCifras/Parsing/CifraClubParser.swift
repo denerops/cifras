@@ -125,40 +125,115 @@ public struct CifraClubParser: Sendable {
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression)
 
-        let pattern = #"<b>(.*?)</b>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else {
-            return [.init(kind: .text(stripTags(normalized)))]
+        var cursor = normalized.startIndex
+        while cursor < normalized.endIndex {
+            if let tabRange = tablaturaRange(in: normalized, from: cursor) {
+                if cursor < tabRange.lowerBound {
+                    appendSegment(String(normalized[cursor..<tabRange.lowerBound]), into: &tokens, isTablature: false)
+                }
+                let inner = tablaturaInnerHTML(String(normalized[tabRange]))
+                appendSegment(inner, into: &tokens, isTablature: true)
+                cursor = tabRange.upperBound
+            } else {
+                appendSegment(String(normalized[cursor...]), into: &tokens, isTablature: false)
+                break
+            }
         }
 
-        let ns = normalized as NSString
+        return tokens
+    }
+
+    /// Locates a `<span class="tablatura">…</span>` including nested spans.
+    private func tablaturaRange(in html: String, from start: String.Index) -> Range<String.Index>? {
+        let slice = html[start...]
+        guard let open = slice.range(
+            of: #"<span[^>]*\bclass\s*=\s*["']tablatura["'][^>]*>"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) else {
+            return nil
+        }
+
+        var depth = 0
+        var i = open.lowerBound
+        while i < html.endIndex {
+            let rest = html[i...]
+            if let openTag = rest.range(
+                of: #"^<span\b[^>]*>"#,
+                options: [.regularExpression, .caseInsensitive]
+            ) {
+                depth += 1
+                i = openTag.upperBound
+                continue
+            }
+            if let closeTag = rest.range(
+                of: #"^</span\s*>"#,
+                options: [.regularExpression, .caseInsensitive]
+            ) {
+                depth -= 1
+                i = closeTag.upperBound
+                if depth == 0 {
+                    return open.lowerBound..<i
+                }
+                continue
+            }
+            i = html.index(after: i)
+        }
+        return nil
+    }
+
+    private func tablaturaInnerHTML(_ outer: String) -> String {
+        guard let openEnd = outer.range(of: ">", options: []) else { return outer }
+        // Drop opening tag; closing </span> already excluded by range end when depth hits 0,
+        // but outer still includes the final close — strip last closing tag.
+        var inner = String(outer[openEnd.upperBound...])
+        if let close = inner.range(
+            of: #"</span\s*>\s*$"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) {
+            inner.removeSubrange(close)
+        }
+        return inner
+    }
+
+    private func appendSegment(_ html: String, into tokens: inout [CifraToken], isTablature: Bool) {
+        let pattern = #"<b>(.*?)</b>"#
+        guard let regex = try? NSRegularExpression(
+            pattern: pattern,
+            options: [.dotMatchesLineSeparators, .caseInsensitive]
+        ) else {
+            appendText(html, into: &tokens, isTablature: isTablature)
+            return
+        }
+
+        let ns = html as NSString
         let full = NSRange(location: 0, length: ns.length)
         var cursor = 0
 
-        regex.enumerateMatches(in: normalized, options: [], range: full) { match, _, _ in
+        regex.enumerateMatches(in: html, options: [], range: full) { match, _, _ in
             guard let match, match.numberOfRanges > 1 else { return }
             let chordRange = match.range(at: 1)
             let fullRange = match.range(at: 0)
 
             if fullRange.location > cursor {
                 let plain = ns.substring(with: NSRange(location: cursor, length: fullRange.location - cursor))
-                appendText(plain, into: &tokens)
+                appendText(plain, into: &tokens, isTablature: isTablature)
             }
 
             let chordName = stripTags(ns.substring(with: chordRange))
             if !chordName.isEmpty {
-                tokens.append(.init(kind: .chord(chordName)))
+                tokens.append(
+                    .init(kind: isTablature ? .tablatureChord(chordName) : .chord(chordName))
+                )
             }
             cursor = fullRange.location + fullRange.length
         }
 
         if cursor < ns.length {
-            appendText(ns.substring(from: cursor), into: &tokens)
+            appendText(ns.substring(from: cursor), into: &tokens, isTablature: isTablature)
         }
-
-        return tokens
     }
 
-    private func appendText(_ raw: String, into tokens: inout [CifraToken]) {
+    private func appendText(_ raw: String, into tokens: inout [CifraToken], isTablature: Bool) {
         // Preserve newlines — do not trim. Metadata decoding trims; cifra body must not.
         let text = TextUnescape.htmlEntities(TextUnescape.javaScriptString(stripTags(raw)))
         guard !text.isEmpty else { return }
@@ -167,7 +242,9 @@ public struct CifraClubParser: Sendable {
         for ch in text {
             if ch == "\n" {
                 if !buffer.isEmpty {
-                    tokens.append(.init(kind: .text(buffer)))
+                    tokens.append(
+                        .init(kind: isTablature ? .tablatureText(buffer) : .text(buffer))
+                    )
                     buffer = ""
                 }
                 tokens.append(.init(kind: .lineBreak))
@@ -176,7 +253,9 @@ public struct CifraClubParser: Sendable {
             }
         }
         if !buffer.isEmpty {
-            tokens.append(.init(kind: .text(buffer)))
+            tokens.append(
+                .init(kind: isTablature ? .tablatureText(buffer) : .text(buffer))
+            )
         }
     }
 
@@ -184,7 +263,14 @@ public struct CifraClubParser: Sendable {
         var seen = Set<String>()
         var names: [String] = []
         for token in tokens {
-            if case .chord(let name) = token.kind, !seen.contains(name) {
+            let name: String?
+            switch token.kind {
+            case .chord(let value), .tablatureChord(let value):
+                name = value
+            default:
+                name = nil
+            }
+            if let name, !seen.contains(name) {
                 seen.insert(name)
                 names.append(name)
             }

@@ -15,6 +15,10 @@ extension CifraToken: Codable {
             self.init(kind: .chord(try container.decode(String.self, forKey: .value)))
         case "lineBreak":
             self.init(kind: .lineBreak)
+        case "tablatureText":
+            self.init(kind: .tablatureText(try container.decode(String.self, forKey: .value)))
+        case "tablatureChord":
+            self.init(kind: .tablatureChord(try container.decode(String.self, forKey: .value)))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
@@ -35,6 +39,12 @@ extension CifraToken: Codable {
             try container.encode(value, forKey: .value)
         case .lineBreak:
             try container.encode("lineBreak", forKey: .type)
+        case .tablatureText(let value):
+            try container.encode("tablatureText", forKey: .type)
+            try container.encode(value, forKey: .value)
+        case .tablatureChord(let value):
+            try container.encode("tablatureChord", forKey: .type)
+            try container.encode(value, forKey: .value)
         }
     }
 }

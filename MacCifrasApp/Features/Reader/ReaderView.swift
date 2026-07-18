@@ -29,7 +29,7 @@ struct ReaderView: View {
     }
 
     private func cifraBody(_ song: SongDocument) -> some View {
-        let allLines = lines(from: song.tokens)
+        let allLines = visibleLines(from: song.tokens)
         let columns = splitColumns(allLines, count: model.columnCount)
 
         return HStack(alignment: .top, spacing: 36) {
@@ -65,12 +65,12 @@ struct ReaderView: View {
     @ViewBuilder
     private func tokenView(_ token: CifraToken) -> some View {
         switch token.kind {
-        case .text(let text):
+        case .text(let text), .tablatureText(let text):
             Text(text)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-        case .chord(let name):
+        case .chord(let name), .tablatureChord(let name):
             ChordBadge(
                 originalName: name,
                 displayName: model.displayName(for: name),
@@ -80,6 +80,33 @@ struct ReaderView: View {
         case .lineBreak:
             EmptyView()
         }
+    }
+
+    private func visibleLines(from tokens: [CifraToken]) -> [[CifraToken]] {
+        let all = lines(from: tokens)
+        guard model.hideTablature else { return all }
+
+        var result: [[CifraToken]] = []
+        var index = 0
+        while index < all.count {
+            let line = all[index]
+            let isTab = line.contains(where: \.isTablature) || looksLikeLegacyTabLine(line)
+            if isTab {
+                // Drop a preceding chord-only line that sat above the tab (legacy cache).
+                if let last = result.last, isChordOnlyLine(last) {
+                    result.removeLast()
+                }
+                index += 1
+                continue
+            }
+            if isTabDecorationLine(line) {
+                index += 1
+                continue
+            }
+            result.append(line)
+            index += 1
+        }
+        return result
     }
 
     private func lines(from tokens: [CifraToken]) -> [[CifraToken]] {
@@ -111,5 +138,43 @@ struct ReaderView: View {
             start = end
         }
         return columns
+    }
+
+    private func lineText(_ line: [CifraToken]) -> String {
+        line.compactMap { token -> String? in
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                return value
+            default:
+                return nil
+            }
+        }.joined()
+    }
+
+    private func looksLikeLegacyTabLine(_ line: [CifraToken]) -> Bool {
+        let text = lineText(line).trimmingCharacters(in: .whitespaces)
+        return text.range(of: #"^[EADGBCe]\|"#, options: .regularExpression) != nil
+    }
+
+    private func isChordOnlyLine(_ line: [CifraToken]) -> Bool {
+        guard !line.isEmpty else { return false }
+        return line.allSatisfy { token in
+            switch token.kind {
+            case .chord, .tablatureChord:
+                return true
+            case .text(let value), .tablatureText(let value):
+                return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .lineBreak:
+                return true
+            }
+        }
+    }
+
+    private func isTabDecorationLine(_ line: [CifraToken]) -> Bool {
+        let text = lineText(line).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        return text.unicodeScalars.allSatisfy { scalar in
+            scalar == "↓" || scalar == "↑" || CharacterSet.whitespaces.contains(scalar)
+        }
     }
 }

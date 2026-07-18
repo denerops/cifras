@@ -34,6 +34,14 @@ struct SidebarPanel: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
+                        controlBlock(title: "Exibição", systemImage: "eye") {
+                            Toggle(isOn: $model.hideTablature) {
+                                Label("Ocultar tablaturas", systemImage: "guitars")
+                            }
+                            .toggleStyle(.switch)
+                            .help("Esconde blocos de tablatura da cifra")
+                        }
+
                         controlBlock(title: "Texto", systemImage: "textformat.size") {
                             fontControls
                         }

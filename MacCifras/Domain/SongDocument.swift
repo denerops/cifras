@@ -5,12 +5,23 @@ public struct CifraToken: Hashable, Sendable {
         case text(String)
         case chord(String)
         case lineBreak
+        /// Plain text that came from a `<span class="tablatura">` block.
+        case tablatureText(String)
+        /// Chord marker inside a tablature block.
+        case tablatureChord(String)
     }
 
     public let kind: Kind
 
     public init(kind: Kind) {
         self.kind = kind
+    }
+
+    public var isTablature: Bool {
+        switch kind {
+        case .tablatureText, .tablatureChord: return true
+        default: return false
+        }
     }
 }
 

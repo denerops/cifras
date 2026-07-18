@@ -17,6 +17,7 @@ final class AppViewModel {
     var transposeSemitones: Int = 0
     var selectedInstrument: InstrumentKind = .guitar
     var columnCount: Int = 2
+    var hideTablature: Bool = false
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
@@ -128,8 +129,8 @@ final class AppViewModel {
 
         do {
             let document = try store.loadSong(id: summary.id)
-            if hasBrokenLineBreaks(document) {
-                // Older cached parses stripped newlines; refresh from source.
+            if hasBrokenLineBreaks(document) || needsTablatureReparse(document) {
+                // Older cached parses stripped newlines / lacked tablature markers.
                 Task { await load(from: summary.sourceURL.absoluteString) }
                 return
             }
@@ -147,10 +148,25 @@ final class AppViewModel {
             if case .lineBreak = token.kind { count += 1 }
         }
         let textChars = document.tokens.reduce(into: 0) { count, token in
-            if case .text(let value) = token.kind { count += value.count }
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                count += value.count
+            default:
+                break
+            }
         }
         // A real cifra almost always has many line breaks. Zero/few with lots of text = broken cache.
         return breaks < 3 && textChars > 80
+    }
+
+    /// Cached songs that still store tab as plain text need a re-fetch to mark tablature tokens.
+    private func needsTablatureReparse(_ document: SongDocument) -> Bool {
+        let hasMarked = document.tokens.contains(where: \.isTablature)
+        if hasMarked { return false }
+        return document.tokens.contains { token in
+            guard case .text(let value) = token.kind else { return false }
+            return value.range(of: #"^[EADGBCe]\|"#, options: .regularExpression) != nil
+        }
     }
 
     func load(from rawURL: String) async {
