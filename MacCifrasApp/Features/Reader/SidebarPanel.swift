@@ -21,6 +21,7 @@ struct SidebarPanel: View {
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
+                            .help("Atalhos: 1, 2 e 3")
                         }
 
                         controlBlock(title: "Instrumento", systemImage: "guitars") {
@@ -39,7 +40,7 @@ struct SidebarPanel: View {
                                 Label("Ocultar tablaturas", systemImage: "guitars")
                             }
                             .toggleStyle(.switch)
-                            .help("Esconde blocos de tablatura da cifra")
+                            .help("Esconde blocos de tablatura da cifra (Tab)")
                         }
 
                         controlBlock(title: "Texto", systemImage: "textformat.size") {
@@ -86,7 +87,7 @@ struct SidebarPanel: View {
                         .frame(height: 34)
                 }
                 .buttonStyle(.bordered)
-                .help("Diminuir meio tom")
+                .help("Diminuir meio tom (−)")
 
                 Button("Original") {
                     model.resetTranspose()
@@ -95,6 +96,7 @@ struct SidebarPanel: View {
                 .disabled(model.transposeSemitones == 0)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
+                .help("Tom original (0)")
 
                 Button {
                     model.transpose(1)
@@ -105,7 +107,7 @@ struct SidebarPanel: View {
                         .frame(height: 34)
                 }
                 .buttonStyle(.bordered)
-                .help("Aumentar meio tom")
+                .help("Aumentar meio tom (+)")
             }
             .controlSize(.large)
         }
@@ -136,7 +138,7 @@ struct SidebarPanel: View {
                 step: 1
             )
             .controlSize(.small)
-            .help("Tamanho do texto (⌘+/⌘-)")
+            .help("Tamanho do texto (⌘+ / ⌘−)")
 
             HStack(spacing: 8) {
                 Button {

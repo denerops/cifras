@@ -30,6 +30,52 @@ struct MacCifrasApp: App {
                 .keyboardShortcut("a", modifiers: .command)
             }
 
+            CommandMenu("Cifra") {
+                Button("1 coluna") {
+                    NotificationCenter.default.post(name: .macCifrasSetColumns, object: 1)
+                }
+                .keyboardShortcut("1", modifiers: [])
+
+                Button("2 colunas") {
+                    NotificationCenter.default.post(name: .macCifrasSetColumns, object: 2)
+                }
+                .keyboardShortcut("2", modifiers: [])
+
+                Button("3 colunas") {
+                    NotificationCenter.default.post(name: .macCifrasSetColumns, object: 3)
+                }
+                .keyboardShortcut("3", modifiers: [])
+
+                Divider()
+
+                Button("Aumentar tom") {
+                    NotificationCenter.default.post(name: .macCifrasTransposeUp, object: nil)
+                }
+                .keyboardShortcut("+", modifiers: [])
+
+                Button("Aumentar tom") {
+                    NotificationCenter.default.post(name: .macCifrasTransposeUp, object: nil)
+                }
+                .keyboardShortcut("=", modifiers: [])
+
+                Button("Diminuir tom") {
+                    NotificationCenter.default.post(name: .macCifrasTransposeDown, object: nil)
+                }
+                .keyboardShortcut("-", modifiers: [])
+
+                Button("Tom original") {
+                    NotificationCenter.default.post(name: .macCifrasTransposeReset, object: nil)
+                }
+                .keyboardShortcut("0", modifiers: [])
+
+                Divider()
+
+                Button("Ocultar/mostrar tablaturas") {
+                    NotificationCenter.default.post(name: .macCifrasToggleTablature, object: nil)
+                }
+                // Tab is handled by AppDelegate's local key monitor — menu shortcuts can't bind Tab.
+            }
+
             CommandMenu("Visualizar") {
                 Button("Aumentar texto") {
                     NotificationCenter.default.post(name: .macCifrasIncreaseFont, object: nil)
@@ -45,18 +91,20 @@ struct MacCifrasApp: App {
                     NotificationCenter.default.post(name: .macCifrasDecreaseFont, object: nil)
                 }
                 .keyboardShortcut("-", modifiers: .command)
-            }
 
-            CommandGroup(after: .sidebar) {
+                Divider()
+
                 Button("Alternar barra lateral") {
                     NotificationCenter.default.post(name: .macCifrasToggleSidebar, object: nil)
                 }
-                .keyboardShortcut("s", modifiers: [.command, .control])
+                .keyboardShortcut("m", modifiers: [])
+            }
 
+            CommandGroup(after: .sidebar) {
                 Button("Página inicial") {
                     NotificationCenter.default.post(name: .macCifrasGoHome, object: nil)
                 }
-                .keyboardShortcut("1", modifiers: [.command])
+                .keyboardShortcut("i", modifiers: .command)
 
                 Button("Buscar…") {
                     NotificationCenter.default.post(name: .macCifrasOpenSearch, object: nil)
@@ -68,17 +116,13 @@ struct MacCifrasApp: App {
                 }
                 .keyboardShortcut("c", modifiers: [.command, .option])
             }
+
+            CommandGroup(replacing: .help) {
+                Button("Ajuda do Mac Cifras…") {
+                    NotificationCenter.default.post(name: .macCifrasShowHelp, object: nil)
+                }
+                .keyboardShortcut("h", modifiers: [])
+            }
         }
     }
-}
-
-extension Notification.Name {
-    static let macCifrasPasteAndOpen = Notification.Name("macCifrasPasteAndOpen")
-    static let macCifrasIncreaseFont = Notification.Name("macCifrasIncreaseFont")
-    static let macCifrasDecreaseFont = Notification.Name("macCifrasDecreaseFont")
-    static let macCifrasOpenSearch = Notification.Name("macCifrasOpenSearch")
-    static let macCifrasGoHome = Notification.Name("macCifrasGoHome")
-    static let macCifrasOpenFromSafari = Notification.Name("macCifrasOpenFromSafari")
-    static let macCifrasOpenIncomingURL = Notification.Name("macCifrasOpenIncomingURL")
-    static let macCifrasToggleSidebar = Notification.Name("macCifrasToggleSidebar")
 }

@@ -1,6 +1,9 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Tab is reserved for focus navigation, so menu `.keyboardShortcut(.tab)` never fires.
+    private var tabKeyMonitor: Any?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Bare SPM executables often launch without becoming a regular app,
         // so TextFields never receive key/paste events.
@@ -23,6 +26,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GlobalHotKey.shared.register {
             NotificationCenter.default.post(name: .macCifrasOpenFromSafari, object: nil)
         }
+
+        // Local monitors run on the main thread; Tab can't be bound via menu shortcuts.
+        tabKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // kVK_Tab
+            guard event.keyCode == 48 else { return event }
+            let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard mods.isEmpty else { return event }
+
+            let editing = MainActor.assumeIsolated { Self.isEditingText }
+            if editing { return event }
+
+            NotificationCenter.default.post(name: .macCifrasToggleTablature, object: nil)
+            return nil
+        }
+    }
+
+    @MainActor
+    private static var isEditingText: Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        if responder is NSTextView || responder is NSTextField {
+            return true
+        }
+        // Field editor / SwiftUI text input often sits behind the window's field editor.
+        if let view = responder as? NSView, view is NSText {
+            return true
+        }
+        return false
     }
 
     @MainActor
@@ -37,6 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         GlobalHotKey.shared.unregister()
+        if let tabKeyMonitor {
+            NSEvent.removeMonitor(tabKeyMonitor)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

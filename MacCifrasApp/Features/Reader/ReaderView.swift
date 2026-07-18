@@ -3,48 +3,158 @@ import MacCifrasCore
 
 struct ReaderView: View {
     @Bindable var model: AppViewModel
+    @State private var pageIndex = 0
+    @State private var pageCount = 1
+    @FocusState private var isReaderFocused: Bool
 
     var body: some View {
         Group {
             if let song = model.song {
-                // Both axes: cifra lines must not wrap; scroll sideways if columns are wide.
-                ScrollView([.horizontal, .vertical]) {
-                    cifraBody(song)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                }
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y > 16
-                } action: { _, isScrolled in
-                    guard model.isReaderTitleHidden != isScrolled else { return }
-                    withAnimation(.smooth(duration: 0.2)) {
-                        model.isReaderTitleHidden = isScrolled
+                GeometryReader { geo in
+                    let lines = visibleLines(from: song.tokens)
+                    let linesPerColumn = Self.linesPerColumn(
+                        height: geo.size.height,
+                        fontSize: model.fontSize
+                    )
+                    let pages = Self.buildPages(
+                        lines: lines,
+                        columnCount: model.columnCount,
+                        linesPerColumn: linesPerColumn
+                    )
+                    let count = max(pages.count, 1)
+                    let safePage = min(pageIndex, count - 1)
+                    let currentColumns = pages.isEmpty ? [[[CifraToken]]]() : pages[safePage]
+
+                    VStack(spacing: 0) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            pageContent(currentColumns)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 12)
+                                // Center the column group in the viewport (not the text inside).
+                                .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        pageChrome(pageIndex: safePage, pageCount: count)
+                    }
+                    .onAppear {
+                        pageCount = count
+                        if pageIndex >= count { pageIndex = count - 1 }
+                    }
+                    .onChange(of: count) { _, newCount in
+                        pageCount = newCount
+                        if pageIndex >= newCount {
+                            pageIndex = max(0, newCount - 1)
+                        }
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .focusable()
+                .focused($isReaderFocused)
+                .focusEffectDisabled()
+                .onAppear {
+                    isReaderFocused = true
+                    model.isReaderTitleHidden = false
+                }
+                .onChange(of: model.song?.id) { _, _ in
+                    pageIndex = 0
+                    isReaderFocused = true
+                }
+                .onChange(of: model.columnCount) { _, _ in pageIndex = 0 }
+                .onChange(of: model.fontSize) { _, _ in pageIndex = 0 }
+                .onChange(of: model.hideTablature) { _, _ in pageIndex = 0 }
+                .onKeyPress(.leftArrow) {
+                    goToPreviousPage()
+                    return .handled
+                }
+                .onKeyPress(.rightArrow) {
+                    goToNextPage()
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    goToPreviousPage()
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    goToNextPage()
+                    return .handled
+                }
+                .onKeyPress(.pageUp) {
+                    goToPreviousPage()
+                    return .handled
+                }
+                .onKeyPress(.pageDown) {
+                    goToNextPage()
+                    return .handled
+                }
             } else {
                 Color.clear
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func cifraBody(_ song: SongDocument) -> some View {
-        let allLines = visibleLines(from: song.tokens)
-        let columns = splitColumns(allLines, count: model.columnCount)
-
-        return HStack(alignment: .top, spacing: 36) {
+    @ViewBuilder
+    private func pageContent(_ columns: [[[CifraToken]]]) -> some View {
+        HStack(alignment: .top, spacing: 36) {
             ForEach(Array(columns.enumerated()), id: \.offset) { _, columnLines in
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(columnLines.enumerated()), id: \.offset) { _, lineTokens in
                         lineView(lineTokens)
                     }
                 }
-                // Keep intrinsic width so monospace spacing stays intact.
+                // Intrinsic width keeps monospace spacing; text stays left-aligned in each column.
                 .fixedSize(horizontal: true, vertical: false)
             }
         }
         .font(.system(size: model.fontSize, design: .monospaced))
         .textSelection(.enabled)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
+        HStack(spacing: 16) {
+            Button {
+                goToPreviousPage()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.borderless)
+            .disabled(pageIndex <= 0)
+            .help("Página anterior (← ou ↑)")
+
+            Text("Página \(pageIndex + 1) de \(pageCount)")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+
+            Button {
+                goToNextPage()
+            } label: {
+                Image(systemName: "chevron.right")
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.borderless)
+            .disabled(pageIndex + 1 >= pageCount)
+            .help("Próxima página (→ ou ↓)")
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func goToPreviousPage() {
+        guard pageIndex > 0 else { return }
+        withAnimation(.smooth(duration: 0.18)) {
+            pageIndex -= 1
+        }
+    }
+
+    private func goToNextPage() {
+        guard pageIndex + 1 < pageCount else { return }
+        withAnimation(.smooth(duration: 0.18)) {
+            pageIndex += 1
+        }
     }
 
     private func lineView(_ lineTokens: [CifraToken]) -> some View {
@@ -82,31 +192,175 @@ struct ReaderView: View {
         }
     }
 
+    // MARK: - Pagination
+
+    private struct LineSegment {
+        var lines: [[CifraToken]]
+        var isAtomic: Bool
+
+        var lineCount: Int { lines.count }
+    }
+
+    /// Newspaper flow into the requested columns. Each tablature block stays in one column
+    /// (may fill that column), but separate blocks can land in different columns.
+    static func buildPages(
+        lines: [[CifraToken]],
+        columnCount: Int,
+        linesPerColumn: Int
+    ) -> [[[[CifraToken]]]] {
+        let maxColumns = max(1, min(columnCount, 3))
+        let capacity = max(1, linesPerColumn)
+        let compacted = collapseBlankLines(lines)
+        guard !compacted.isEmpty else { return [[[]]] }
+
+        let segments = makeSegments(from: compacted)
+        var pages: [[[[CifraToken]]]] = []
+        var page: [[[CifraToken]]] = []
+        var column: [[CifraToken]] = []
+        var used = 0
+
+        func sealColumn() {
+            guard !column.isEmpty else { return }
+            page.append(column)
+            column = []
+            used = 0
+        }
+
+        func sealPage() {
+            sealColumn()
+            guard !page.isEmpty else { return }
+            pages.append(page)
+            page = []
+        }
+
+        func advanceColumn() {
+            sealColumn()
+            if page.count >= maxColumns {
+                sealPage()
+            }
+        }
+
+        for segment in segments {
+            if segment.isAtomic {
+                let size = segment.lineCount
+                // Keep the whole block in one column; move only when it no longer fits.
+                if used > 0 && used + size > capacity {
+                    advanceColumn()
+                }
+                column.append(contentsOf: segment.lines)
+                used += size
+                if used >= capacity {
+                    advanceColumn()
+                }
+            } else {
+                for line in segment.lines {
+                    if used >= capacity {
+                        advanceColumn()
+                    }
+                    column.append(line)
+                    used += 1
+                }
+            }
+        }
+
+        sealPage()
+        return pages.isEmpty ? [[[]]] : pages
+    }
+
+    private static func makeSegments(from lines: [[CifraToken]]) -> [LineSegment] {
+        var segments: [LineSegment] = []
+        var index = 0
+
+        while index < lines.count {
+            let line = lines[index]
+            let startsTabBlock =
+                isTabLine(line)
+                || isTabDecorationLine(line)
+                || (isChordOnlyLine(line)
+                    && index + 1 < lines.count
+                    && isTabLine(lines[index + 1]))
+
+            if startsTabBlock {
+                var block: [[CifraToken]] = []
+                if isChordOnlyLine(line), index + 1 < lines.count, isTabLine(lines[index + 1]) {
+                    block.append(line)
+                    index += 1
+                }
+                // Only contiguous tab/decoration rows — a blank line ends the block so
+                // separate tablatures can sit in different columns.
+                while index < lines.count {
+                    let current = lines[index]
+                    if isTabLine(current) || isTabDecorationLine(current) {
+                        block.append(current)
+                        index += 1
+                        continue
+                    }
+                    break
+                }
+                if !block.isEmpty {
+                    segments.append(LineSegment(lines: block, isAtomic: true))
+                }
+            } else {
+                segments.append(LineSegment(lines: [line], isAtomic: false))
+                index += 1
+            }
+        }
+
+        return segments
+    }
+
+    private static func collapseBlankLines(_ lines: [[CifraToken]]) -> [[CifraToken]] {
+        var result: [[CifraToken]] = []
+        var lastBlank = false
+        for line in lines {
+            if isBlankLine(line) {
+                if lastBlank { continue }
+                lastBlank = true
+                result.append([])
+            } else {
+                lastBlank = false
+                result.append(line)
+            }
+        }
+        while result.first.map(isBlankLine) == true { result.removeFirst() }
+        while result.last.map(isBlankLine) == true { result.removeLast() }
+        return result
+    }
+
+    static func linesPerColumn(height: CGFloat, fontSize: Double) -> Int {
+        let chrome: CGFloat = 44
+        let padding: CGFloat = 16
+        let available = max(height - chrome - padding, 48)
+        // Slightly denser so columns fill the viewport without large unused bottom margin.
+        let rowHeight = CGFloat(fontSize) * 1.18 + 2
+        return max(1, Int(floor(available / rowHeight)))
+    }
+
+    // MARK: - Line filtering
+
     private func visibleLines(from tokens: [CifraToken]) -> [[CifraToken]] {
         let all = lines(from: tokens)
-        guard model.hideTablature else { return all }
+        guard model.hideTablature else { return Self.collapseBlankLines(all) }
 
         var result: [[CifraToken]] = []
         var index = 0
         while index < all.count {
             let line = all[index]
-            let isTab = line.contains(where: \.isTablature) || looksLikeLegacyTabLine(line)
-            if isTab {
-                // Drop a preceding chord-only line that sat above the tab (legacy cache).
-                if let last = result.last, isChordOnlyLine(last) {
+            if Self.isTabLine(line) {
+                if let last = result.last, Self.isChordOnlyLine(last) {
                     result.removeLast()
                 }
                 index += 1
                 continue
             }
-            if isTabDecorationLine(line) {
+            if Self.isTabDecorationLine(line) {
                 index += 1
                 continue
             }
             result.append(line)
             index += 1
         }
-        return result
+        return Self.collapseBlankLines(result)
     }
 
     private func lines(from tokens: [CifraToken]) -> [[CifraToken]] {
@@ -121,26 +375,7 @@ struct ReaderView: View {
         return result
     }
 
-    private func splitColumns(_ lines: [[CifraToken]], count: Int) -> [[[CifraToken]]] {
-        let columnCount = max(1, min(count, 3))
-        guard columnCount > 1, lines.count > 1 else { return [lines] }
-
-        let total = lines.count
-        let baseSize = total / columnCount
-        let remainder = total % columnCount
-
-        var columns: [[[CifraToken]]] = []
-        var start = 0
-        for index in 0..<columnCount {
-            let extra = index < remainder ? 1 : 0
-            let end = min(start + baseSize + extra, total)
-            columns.append(Array(lines[start..<end]))
-            start = end
-        }
-        return columns
-    }
-
-    private func lineText(_ line: [CifraToken]) -> String {
+    private static func lineText(_ line: [CifraToken]) -> String {
         line.compactMap { token -> String? in
             switch token.kind {
             case .text(let value), .tablatureText(let value):
@@ -151,12 +386,30 @@ struct ReaderView: View {
         }.joined()
     }
 
-    private func looksLikeLegacyTabLine(_ line: [CifraToken]) -> Bool {
+    private static func isBlankLine(_ line: [CifraToken]) -> Bool {
+        guard !line.isEmpty else { return true }
+        return line.allSatisfy { token in
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            case .lineBreak:
+                return true
+            case .chord, .tablatureChord:
+                return false
+            }
+        }
+    }
+
+    private static func isTabLine(_ line: [CifraToken]) -> Bool {
+        line.contains(where: \.isTablature) || looksLikeLegacyTabLine(line)
+    }
+
+    private static func looksLikeLegacyTabLine(_ line: [CifraToken]) -> Bool {
         let text = lineText(line).trimmingCharacters(in: .whitespaces)
         return text.range(of: #"^[EADGBCe]\|"#, options: .regularExpression) != nil
     }
 
-    private func isChordOnlyLine(_ line: [CifraToken]) -> Bool {
+    private static func isChordOnlyLine(_ line: [CifraToken]) -> Bool {
         guard !line.isEmpty else { return false }
         return line.allSatisfy { token in
             switch token.kind {
@@ -170,7 +423,7 @@ struct ReaderView: View {
         }
     }
 
-    private func isTabDecorationLine(_ line: [CifraToken]) -> Bool {
+    private static func isTabDecorationLine(_ line: [CifraToken]) -> Bool {
         let text = lineText(line).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return false }
         return text.unicodeScalars.allSatisfy { scalar in

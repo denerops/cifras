@@ -3,115 +3,142 @@ import SwiftUI
 struct ContentView: View {
     @State private var model = AppViewModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
+    @State private var isHelpPresented = false
 
     var body: some View {
+        mainSplit
+            .navigationSplitViewStyle(.balanced)
+            .tint(AppTheme.accent)
+            .containerBackground(for: .window) {
+                AmbientBackground()
+            }
+            .overlay(alignment: .bottomTrailing) {
+                helpFab
+            }
+            .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
+            .frame(minWidth: 720, minHeight: 480)
+            .sheet(isPresented: $isHelpPresented) {
+                HelpSheetView()
+            }
+            .alert(
+                "Não foi possível abrir",
+                isPresented: errorPresented,
+                actions: {
+                    Button("OK", role: .cancel) {
+                        model.errorMessage = nil
+                    }
+                },
+                message: {
+                    Text(model.errorMessage ?? "")
+                }
+            )
+            .modifier(
+                AppNotificationHandlers(
+                    model: model,
+                    onToggleSidebar: toggleSidebar,
+                    onShowHelp: { isHelpPresented = true }
+                )
+            )
+    }
+
+    private var errorPresented: Binding<Bool> {
+        Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )
+    }
+
+    private var mainSplit: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarPanel(model: model)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
         } detail: {
-            NavigationStack {
-                detailRoot
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .navigationTitle(model.windowTitle)
-                    .toolbar(removing: .title)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            titleLabel
-                                .opacity(model.isReading && model.isReaderTitleHidden ? 0 : 1)
-                                .animation(.smooth(duration: 0.2), value: model.isReaderTitleHidden)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
+            detailStack
+        }
+    }
 
-                        if showsArtistBackButton {
-                            ToolbarItem(placement: .navigation) {
-                                Button {
-                                    model.path.removeAll()
-                                } label: {
-                                    Image(systemName: "chevron.left")
-                                }
-                                .help("Voltar")
-                            }
-                        }
+    private var detailStack: some View {
+        NavigationStack {
+            detailRoot
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(model.windowTitle)
+                .toolbar(removing: .title)
+                .toolbar { toolbarContent }
+                .toolbarBackground(.hidden, for: .windowToolbar)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                .overlay { loadingOverlay }
+                .overlay { spotlightOverlay }
+        }
+    }
 
-                        ToolbarItem(placement: .navigation) {
-                            Button {
-                                model.goHome()
-                            } label: {
-                                Image(systemName: "house")
-                            }
-                            .help("Página inicial")
-                        }
-                        ToolbarItem(placement: .primaryAction) {
-                            Button {
-                                model.openSearch()
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                            }
-                            .help("Buscar (⌥Space)")
-                        }
-                    }
-                    // Keep title bar transparent on every screen (home / artist / reader).
-                    .toolbarBackground(.hidden, for: .windowToolbar)
-                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-                    .overlay {
-                        if model.isLoading {
-                            ProgressView("Carregando cifra…")
-                                .padding(20)
-                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-                        }
-                    }
-                    .overlay {
-                        if model.isSpotlightPresented {
-                            SpotlightSearchView(model: model)
-                                .zIndex(10)
-                        }
-                    }
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            titleLabel
+                .opacity(model.isReading && model.isReaderTitleHidden ? 0 : 1)
+                .animation(.smooth(duration: 0.2), value: model.isReaderTitleHidden)
+        }
+        .sharedBackgroundVisibility(.hidden)
+
+        if showsArtistBackButton {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    model.path.removeAll()
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .help("Voltar")
             }
         }
-        .navigationSplitViewStyle(.balanced)
-        .tint(AppTheme.accent)
-        .containerBackground(for: .window) {
-            AmbientBackground()
-        }
-        .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
-        .frame(minWidth: 720, minHeight: 480)
-        .alert(
-            "Não foi possível abrir",
-            isPresented: Binding(
-                get: { model.errorMessage != nil },
-                set: { if !$0 { model.errorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {
-                model.errorMessage = nil
+
+        ToolbarItem(placement: .navigation) {
+            Button {
+                model.goHome()
+            } label: {
+                Image(systemName: "house")
             }
-        } message: {
-            Text(model.errorMessage ?? "")
+            .help("Página inicial (⌘I)")
         }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasPasteAndOpen)) { _ in
-            Task { await model.pasteAndOpen() }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                model.openSearch()
+            } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .help("Buscar (⌥Space)")
         }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasIncreaseFont)) { _ in
-            model.increaseFont()
+    }
+
+    private var helpFab: some View {
+        Button {
+            isHelpPresented = true
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.title3.weight(.medium))
+                .frame(width: 40, height: 40)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasDecreaseFont)) { _ in
-            model.decreaseFont()
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+        .help("Ajuda (H)")
+        .padding(.trailing, 18)
+        .padding(.bottom, 18)
+    }
+
+    @ViewBuilder
+    private var loadingOverlay: some View {
+        if model.isLoading {
+            ProgressView("Carregando cifra…")
+                .padding(20)
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
         }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasOpenSearch)) { _ in
-            model.openSearch()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasGoHome)) { _ in
-            model.goHome()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasOpenFromSafari)) { _ in
-            Task { await model.openFromSafari() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasOpenIncomingURL)) { notification in
-            guard let url = notification.object as? URL else { return }
-            Task { await model.openIncomingURL(url) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleSidebar)) { _ in
-            toggleSidebar()
+    }
+
+    @ViewBuilder
+    private var spotlightOverlay: some View {
+        if model.isSpotlightPresented {
+            SpotlightSearchView(model: model)
+                .zIndex(10)
         }
     }
 
