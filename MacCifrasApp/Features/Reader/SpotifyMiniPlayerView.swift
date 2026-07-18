@@ -21,7 +21,7 @@ struct SpotifyMiniPlayerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 560)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
         .padding(.leading, 16)
         .padding(.bottom, 14)
@@ -117,54 +117,47 @@ struct SpotifyMiniPlayerView: View {
             .controlSize(.small)
             .disabled(playback.isBusy)
         } else if playback.resolvedTrack != nil {
-            Button {
-                Task { await playback.togglePlay() }
-            } label: {
-                Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title3.weight(.semibold))
-                    .frame(width: 36, height: 36)
-            }
-            .buttonStyle(.plain)
-            .disabled(playback.isBusy)
-            .help(playback.isPlaying ? "Pausar" : "Tocar no Spotify")
-
-            Menu {
-                Button("Trocar Client ID…") {
-                    draftClientID = SpotifyConfig.clientID() ?? ""
-                    configError = nil
-                    isConfiguringClientID = true
+            HStack(spacing: 2) {
+                transportButton(
+                    systemName: "gobackward.10",
+                    help: "Voltar 10s"
+                ) {
+                    await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs)
                 }
-                Button("Desconectar Spotify", role: .destructive) {
-                    playback.disconnect()
+                transportButton(
+                    systemName: playback.isPlaying ? "pause.fill" : "play.fill",
+                    help: playback.isPlaying ? "Pausar" : "Tocar no Spotify"
+                ) {
+                    await playback.togglePlay()
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 28, height: 28)
+                transportButton(
+                    systemName: "goforward.10",
+                    help: "Avançar 10s"
+                ) {
+                    await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs)
+                }
             }
-            .menuStyle(.borderlessButton)
-            .frame(width: 28)
         } else if playback.isSearching || playback.isBusy {
             ProgressView()
                 .controlSize(.small)
-        } else {
-            Menu {
-                Button("Trocar Client ID…") {
-                    draftClientID = SpotifyConfig.clientID() ?? ""
-                    configError = nil
-                    isConfiguringClientID = true
-                }
-                Button("Desconectar Spotify", role: .destructive) {
-                    playback.disconnect()
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 28, height: 28)
-            }
-            .menuStyle(.borderlessButton)
-            .frame(width: 28)
         }
+    }
+
+    private func transportButton(
+        systemName: String,
+        help: String,
+        action: @escaping @MainActor () async -> Void
+    ) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Image(systemName: systemName)
+                .font(.title3.weight(.semibold))
+                .frame(width: 34, height: 36)
+        }
+        .buttonStyle(.plain)
+        .disabled(playback.isBusy)
+        .help(help)
     }
 
     private var clientIDSheet: some View {

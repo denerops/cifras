@@ -9,16 +9,19 @@ private let log = Logger(subsystem: "br.com.maccifras.app", category: "SpotifyPl
 @MainActor
 @Observable
 final class SpotifyPlaybackModel {
+    static let seekStepMs = 10_000
+
     var isConnected = false
     var resolvedTrack: SpotifyTrack?
     var isPlaying = false
+    var progressMs = 0
     var isBusy = false
     var isSearching = false
     var statusMessage: String?
     var errorMessage: String?
 
     private let client = SpotifyClient()
-    private let tokenStore = SpotifyTokenStore()
+    private let tokenStore = SpotifyTokenStore.shared
     private let authController = SpotifyAuthController()
     private var pollTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
@@ -34,6 +37,7 @@ final class SpotifyPlaybackModel {
         boundSongID = id
         resolvedTrack = nil
         isPlaying = false
+        progressMs = 0
         errorMessage = nil
         statusMessage = nil
         stopPolling()
@@ -83,6 +87,7 @@ final class SpotifyPlaybackModel {
         isConnected = false
         resolvedTrack = nil
         isPlaying = false
+        progressMs = 0
         stopPolling()
         statusMessage = "Conecte o Spotify para tocar a música."
         errorMessage = nil
@@ -106,7 +111,7 @@ final class SpotifyPlaybackModel {
                 isPlaying = false
                 stopPolling()
             } else {
-                try await startPlayback(uri: track.uri, accessToken: token)
+                try await resumeOrStart(uri: track.uri, accessToken: token)
                 isPlaying = true
                 startPolling()
             }
@@ -115,10 +120,30 @@ final class SpotifyPlaybackModel {
         }
     }
 
+    func seekBy(deltaMs: Int) async {
+        errorMessage = nil
+        guard let track = resolvedTrack else { return }
+        let duration = max(track.durationMs, 0)
+        let target = min(max(progressMs + deltaMs, 0), duration)
+        let previous = progressMs
+        progressMs = target
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let token = try await validAccessToken()
+            try await client.seek(positionMs: target, accessToken: token)
+            if isPlaying { startPolling() }
+        } catch {
+            progressMs = previous
+            mapPlaybackError(error)
+        }
+    }
+
     func refreshAfterConnect(song: SongDocument?) async {
         boundSongID = nil
         resolvedTrack = nil
         isPlaying = false
+        progressMs = 0
         errorMessage = nil
         statusMessage = nil
         stopPolling()
@@ -128,6 +153,23 @@ final class SpotifyPlaybackModel {
     }
 
     // MARK: - Private
+
+    private func resumeOrStart(uri: String, accessToken: String) async throws {
+        if let state = try? await client.playbackState(accessToken: accessToken),
+           state.trackURI == uri
+        {
+            progressMs = state.progressMs
+            do {
+                try await client.resume(accessToken: accessToken)
+                return
+            } catch SpotifyError.noActiveDevice {
+                // Fall through to a full start on an available device.
+            }
+        } else {
+            progressMs = 0
+        }
+        try await startPlayback(uri: uri, accessToken: accessToken)
+    }
 
     private func startPlayback(uri: String, accessToken: String) async throws {
         do {
@@ -176,7 +218,10 @@ final class SpotifyPlaybackModel {
             let state = try? await client.playbackState(accessToken: token)
             if let state, state.trackURI == track.uri {
                 isPlaying = state.isPlaying
+                progressMs = state.progressMs
                 if state.isPlaying { startPolling() }
+            } else {
+                progressMs = 0
             }
         } catch {
             resolvedTrack = nil
@@ -255,6 +300,7 @@ final class SpotifyPlaybackModel {
                 return
             }
             isPlaying = state.isPlaying
+            progressMs = state.progressMs
             if !state.isPlaying {
                 stopPolling()
             }

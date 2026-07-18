@@ -73,6 +73,20 @@ public struct SpotifyClient: Sendable {
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
     }
 
+    public func seek(positionMs: Int, accessToken: String) async throws {
+        var components = URLComponents(
+            url: SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/seek"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "position_ms", value: String(max(0, positionMs))),
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.transport("URL de seek inválida.")
+        }
+        try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
+    }
+
     public func transferPlayback(to deviceID: String, play: Bool, accessToken: String) async throws {
         let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player")
         let body = try JSONSerialization.data(

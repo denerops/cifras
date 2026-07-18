@@ -15,7 +15,7 @@ private let log = Logger(subsystem: "br.com.maccifras.app", category: "SpotifyAu
 @MainActor
 final class SpotifyAuthController: NSObject {
     private let pendingStore = SpotifyPendingOAuthStore()
-    private let tokenStore = SpotifyTokenStore()
+    private let tokenStore = SpotifyTokenStore.shared
     private var redirectContinuation: CheckedContinuation<URL, Error>?
     private var didResumeRedirect = false
 
