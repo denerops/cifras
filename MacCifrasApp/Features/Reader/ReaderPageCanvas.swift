@@ -20,7 +20,7 @@ struct ReaderPageCanvas: View, Equatable {
     var body: some View {
         HStack(alignment: .top, spacing: 36) {
             ForEach(Array(page.columns.enumerated()), id: \.offset) { _, column in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: PagePaginator.readerLineSpacing) {
                     ForEach(Array(column.chunks.enumerated()), id: \.offset) { _, chunk in
                         switch chunk {
                         case .plain(let line):

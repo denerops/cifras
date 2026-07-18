@@ -15,6 +15,11 @@ public struct PagePaginatorOptions: Equatable, Sendable {
 
 /// Packs cifra tokens into newspaper-style pages. Pure: no SwiftUI.
 public enum PagePaginator {
+    /// Keep in sync with `ReaderView` / `ReaderPageCanvas` padding and VStack spacing.
+    public static let readerTopPadding: CGFloat = 12
+    public static let readerBottomPadding: CGFloat = 18
+    public static let readerLineSpacing: CGFloat = 6
+
     private struct LineSegment {
         var lines: [[CifraToken]]
         var isAtomic: Bool
@@ -35,10 +40,13 @@ public enum PagePaginator {
     }
 
     public static func linesPerColumn(height: CGFloat, fontSize: Double) -> Int {
-        let verticalChrome: CGFloat = 12 + 18
-        let available = max(height - verticalChrome, 48)
-        let rowHeight = CGFloat(fontSize) * 1.22 + 4
-        return max(1, Int(floor(available / rowHeight)))
+        let verticalChrome = readerTopPadding + readerBottomPadding
+        // Slack absorbs monospaced Text metric variance so the last line isn't clipped.
+        let available = max(height - verticalChrome - 8, 48)
+        let lineHeight = CGFloat(fontSize) * 1.25
+        // n * lineHeight + (n - 1) * spacing <= available
+        let stride = lineHeight + readerLineSpacing
+        return max(1, Int(floor((available + readerLineSpacing) / stride)))
     }
 
     /// Newspaper flow into the requested columns. Chunks tablature blocks while packing.

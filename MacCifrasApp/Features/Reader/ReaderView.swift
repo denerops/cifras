@@ -41,8 +41,8 @@ struct ReaderView: View {
                             )
                             .equatable()
                             .padding(.horizontal, 24)
-                            .padding(.top, 12)
-                            .padding(.bottom, 18)
+                            .padding(.top, PagePaginator.readerTopPadding)
+                            .padding(.bottom, PagePaginator.readerBottomPadding)
                             // Center in the full reader width — right chrome/help overlay must not shift this.
                             .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
                             .id("\(song.id).p\(safePage)")

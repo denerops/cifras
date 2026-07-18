@@ -60,4 +60,18 @@ final class PagePaginatorTests: XCTestCase {
         XCTAssertTrue(TabLineClassifier.isTabDecorationLine(line))
         XCTAssertFalse(TabLineClassifier.isTabLine(line))
     }
+
+    func testLinesPerColumnLeavesBottomSlack() {
+        let fontSize = 15.0
+        let height: CGFloat = 600
+        let count = PagePaginator.linesPerColumn(height: height, fontSize: fontSize)
+
+        let lineHeight = CGFloat(fontSize) * 1.25
+        let spacing = PagePaginator.readerLineSpacing
+        let chrome = PagePaginator.readerTopPadding + PagePaginator.readerBottomPadding
+        let used = CGFloat(count) * lineHeight + CGFloat(max(count - 1, 0)) * spacing + chrome
+
+        XCTAssertGreaterThan(count, 0)
+        XCTAssertLessThanOrEqual(used, height)
+    }
 }
