@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import MacCifrasCore
 import Observation
@@ -105,7 +106,7 @@ final class SpotifyPlaybackModel {
                 isPlaying = false
                 stopPolling()
             } else {
-                try await client.play(uri: track.uri, accessToken: token)
+                try await startPlayback(uri: track.uri, accessToken: token)
                 isPlaying = true
                 startPolling()
             }
@@ -127,6 +128,36 @@ final class SpotifyPlaybackModel {
     }
 
     // MARK: - Private
+
+    private func startPlayback(uri: String, accessToken: String) async throws {
+        do {
+            try await client.play(uri: uri, accessToken: accessToken)
+            return
+        } catch SpotifyError.noActiveDevice {
+            log.info("play() no active device — listing Connect targets")
+        }
+
+        let devices = try await client.listDevices(accessToken: accessToken)
+        guard let device = SpotifyClient.preferredDevice(in: devices) else {
+            openSpotifyAppIfPossible()
+            throw SpotifyError.noActiveDevice
+        }
+
+        log.info("play() on device \(device.name, privacy: .public)")
+        do {
+            try await client.play(uri: uri, deviceID: device.id, accessToken: accessToken)
+        } catch SpotifyError.noActiveDevice {
+            // Some Connect targets need transfer before accepting uris.
+            try await client.transferPlayback(to: device.id, play: false, accessToken: accessToken)
+            try await Task.sleep(for: .milliseconds(400))
+            try await client.play(uri: uri, deviceID: device.id, accessToken: accessToken)
+        }
+    }
+
+    private func openSpotifyAppIfPossible() {
+        guard let url = URL(string: "spotify:") else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     private func search(for song: SongDocument) async {
         isSearching = true
@@ -214,11 +245,18 @@ final class SpotifyPlaybackModel {
         do {
             let token = try await validAccessToken()
             let state = try await client.playbackState(accessToken: token)
-            if let state {
-                isPlaying = state.isPlaying
-                if !state.isPlaying {
+            guard let state else {
+                // No active player after a successful play command — surface the real issue.
+                if isPlaying {
+                    isPlaying = false
+                    errorMessage = SpotifyError.noActiveDevice.errorDescription
                     stopPolling()
                 }
+                return
+            }
+            isPlaying = state.isPlaying
+            if !state.isPlaying {
+                stopPolling()
             }
         } catch {
             if error is SpotifyError {

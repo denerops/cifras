@@ -58,10 +58,18 @@ struct SpotifyMiniPlayerView: View {
                 Text(track.name)
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
-                Text(track.artistName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let error = playback.errorMessage {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                        .help(error)
+                } else {
+                    Text(track.artistName)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             } else if playback.isSearching {
                 Text("Buscando no Spotify…")
                     .font(.callout.weight(.medium))

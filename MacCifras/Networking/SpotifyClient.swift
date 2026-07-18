@@ -51,20 +51,43 @@ public struct SpotifyClient: Sendable {
         }
     }
 
-    public func play(uri: String, accessToken: String) async throws {
-        let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/play")
+    public func listDevices(accessToken: String) async throws -> [SpotifyDevice] {
+        let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/devices")
+        let data = try await authorizedData(url: url, method: "GET", accessToken: accessToken, body: nil)
+        return Self.parseDevices(from: data)
+    }
+
+    public func play(uri: String, deviceID: String? = nil, accessToken: String) async throws {
+        let url = try playURL(deviceID: deviceID)
         let body = try JSONSerialization.data(withJSONObject: ["uris": [uri]])
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: body)
     }
 
-    public func resume(accessToken: String) async throws {
-        let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/play")
+    public func resume(deviceID: String? = nil, accessToken: String) async throws {
+        let url = try playURL(deviceID: deviceID)
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
     }
 
     public func pause(accessToken: String) async throws {
         let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/pause")
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
+    }
+
+    public func transferPlayback(to deviceID: String, play: Bool, accessToken: String) async throws {
+        let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player")
+        let body = try JSONSerialization.data(
+            withJSONObject: [
+                "device_ids": [deviceID],
+                "play": play,
+            ]
+        )
+        try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: body)
+    }
+
+    /// Prefer the active device; otherwise the first unrestricted Connect target.
+    public static func preferredDevice(in devices: [SpotifyDevice]) -> SpotifyDevice? {
+        let usable = devices.filter(\.canAcceptPlayback)
+        return usable.first(where: \.isActive) ?? usable.first
     }
 
     // MARK: - Parsing (testable)
@@ -107,6 +130,38 @@ public struct SpotifyClient: Sendable {
         let progress = root["progress_ms"] as? Int ?? 0
         let uri = (root["item"] as? [String: Any])?["uri"] as? String
         return SpotifyPlaybackState(isPlaying: isPlaying, trackURI: uri, progressMs: progress)
+    }
+
+    public static func parseDevices(from data: Data) -> [SpotifyDevice] {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let devices = root["devices"] as? [[String: Any]]
+        else { return [] }
+
+        return devices.compactMap { item in
+            guard
+                let id = item["id"] as? String,
+                let name = item["name"] as? String
+            else { return nil }
+            return SpotifyDevice(
+                id: id,
+                name: name,
+                type: item["type"] as? String ?? "Unknown",
+                isActive: item["is_active"] as? Bool ?? false,
+                isRestricted: item["is_restricted"] as? Bool ?? false
+            )
+        }
+    }
+
+    private func playURL(deviceID: String?) throws -> URL {
+        let base = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/play")
+        guard let deviceID, !deviceID.isEmpty else { return base }
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "device_id", value: deviceID)]
+        guard let url = components.url else {
+            throw SpotifyError.transport("URL de reprodução inválida.")
+        }
+        return url
     }
 
     // MARK: - HTTP

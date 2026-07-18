@@ -37,6 +37,26 @@ public struct SpotifyPlaybackState: Hashable, Sendable {
     }
 }
 
+public struct SpotifyDevice: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let type: String
+    public let isActive: Bool
+    public let isRestricted: Bool
+
+    public init(id: String, name: String, type: String, isActive: Bool, isRestricted: Bool) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.isActive = isActive
+        self.isRestricted = isRestricted
+    }
+
+    public var canAcceptPlayback: Bool {
+        !isRestricted
+    }
+}
+
 public struct SpotifyTokenSet: Hashable, Sendable {
     public var accessToken: String
     public var refreshToken: String
@@ -80,10 +100,10 @@ public enum SpotifyError: LocalizedError, Sendable, Equatable {
         case .httpStatus(let code, let body):
             if code == 401 { return "Sessão Spotify expirada. Conecte de novo." }
             if code == 403 { return "Spotify Premium é necessário para controlar a reprodução." }
-            if code == 404 { return "Abra o Spotify e toque play uma vez para ativar um dispositivo." }
+            if code == 404 { return "Abra o app Spotify neste Mac (ou no celular) e tente de novo." }
             return body.map { "Erro Spotify HTTP \(code): \($0)" } ?? "Erro Spotify HTTP \(code)."
         case .noActiveDevice:
-            return "Abra o Spotify e toque play uma vez para ativar um dispositivo."
+            return "Abra o app Spotify neste Mac (ou no celular) e tente de novo."
         case .premiumRequired:
             return "Spotify Premium é necessário para controlar a reprodução."
         case .trackNotFound:

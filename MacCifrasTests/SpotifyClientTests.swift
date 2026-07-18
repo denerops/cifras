@@ -68,4 +68,49 @@ final class SpotifyClientTests: XCTestCase {
         XCTAssertEqual(state.progressMs, 1200)
         XCTAssertEqual(state.trackURI, "spotify:track:1q8E1Lf0U7hmJrGSJoSQ0v")
     }
+
+    func testParseDevicesAndPreferredSelection() throws {
+        let json = """
+        {
+          "devices": [
+            {
+              "id": "restricted",
+              "name": "TV",
+              "type": "TV",
+              "is_active": false,
+              "is_restricted": true
+            },
+            {
+              "id": "mac",
+              "name": "MacBook",
+              "type": "Computer",
+              "is_active": false,
+              "is_restricted": false
+            },
+            {
+              "id": "phone",
+              "name": "iPhone",
+              "type": "Smartphone",
+              "is_active": true,
+              "is_restricted": false
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let devices = SpotifyClient.parseDevices(from: json)
+        XCTAssertEqual(devices.count, 3)
+        let preferred = try XCTUnwrap(SpotifyClient.preferredDevice(in: devices))
+        XCTAssertEqual(preferred.id, "phone")
+        XCTAssertEqual(preferred.name, "iPhone")
+    }
+
+    func testPreferredDeviceFallsBackToFirstUsable() {
+        let devices = [
+            SpotifyDevice(id: "a", name: "A", type: "Computer", isActive: false, isRestricted: true),
+            SpotifyDevice(id: "b", name: "B", type: "Computer", isActive: false, isRestricted: false),
+        ]
+        XCTAssertEqual(SpotifyClient.preferredDevice(in: devices)?.id, "b")
+        XCTAssertNil(SpotifyClient.preferredDevice(in: []))
+    }
 }
