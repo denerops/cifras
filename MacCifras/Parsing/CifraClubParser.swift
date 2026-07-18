@@ -1,0 +1,295 @@
+import Foundation
+
+public enum CifraClubParserError: LocalizedError, Sendable {
+    case missingCifraBody
+    case missingMetadata
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingCifraBody:
+            return "Não encontrei a cifra nesta página."
+        case .missingMetadata:
+            return "Não consegui ler os metadados da música."
+        }
+    }
+}
+
+public struct CifraClubParser: Sendable {
+    public init() {}
+
+    public func parse(html: String, sourceURL: URL) throws -> SongDocument {
+        guard let preInner = extractPreInnerHTML(from: html) else {
+            throw CifraClubParserError.missingCifraBody
+        }
+
+        let meta = songMetadataBlock(from: html)
+        let title = decodeText(
+            jsString(in: meta ?? html, key: "name")
+                ?? titleTag(from: html)?.components(separatedBy: " - ").first
+        ) ?? "Sem título"
+        let rawArtist = decodeText(
+            jsString(in: meta ?? html, key: "artist")
+                ?? titleTag(from: html)?.components(separatedBy: " - ").dropFirst().first
+        )
+        let artist = rawArtist.flatMap { SearchText.isPlausibleArtistName($0) ? $0 : nil }
+            ?? "Artista desconhecido"
+        let key = decodeText(jsString(in: meta ?? html, key: "key")) ?? "?"
+        let tuning = decodeText(jsString(in: meta ?? html, key: "tuning")) ?? ""
+        let capo = jsInt(in: meta ?? html, key: "capo") ?? 0
+        let songId = jsInt(in: meta ?? html, key: "songId").map(String.init) ?? sourceURL.absoluteString
+
+        let tokens = tokenizeCifra(preInner)
+        let chords = parseChords(from: html, bodyChordNames: chordNames(in: tokens))
+
+        return SongDocument(
+            id: songId,
+            title: title,
+            artist: artist,
+            key: key,
+            capo: capo,
+            tuning: tuning,
+            sourceURL: sourceURL,
+            tokens: tokens,
+            chords: chords
+        )
+    }
+
+    // MARK: - HTML extraction
+
+    private func extractPreInnerHTML(from html: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"<pre[^>]*>([\s\S]*?)</pre>"#, options: []) else {
+            return nil
+        }
+        let ns = html as NSString
+        guard let match = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1
+        else {
+            return nil
+        }
+        return ns.substring(with: match.range(at: 1))
+    }
+
+    private func titleTag(from html: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"<title>([^<]+)</title>"#, options: .caseInsensitive) else {
+            return nil
+        }
+        let ns = html as NSString
+        guard let m = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1
+        else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    /// Prefer the song config object that contains `contentSelector` / `chords`.
+    private func songMetadataBlock(from html: String) -> String? {
+        guard let anchor = html.range(of: "contentSelector:")
+                ?? html.range(of: "chords:")
+        else { return nil }
+        let start = html.index(anchor.lowerBound, offsetBy: -1200, limitedBy: html.startIndex) ?? html.startIndex
+        let end = html.index(anchor.upperBound, offsetBy: 400, limitedBy: html.endIndex) ?? html.endIndex
+        return String(html[start..<end])
+    }
+
+    private func jsString(in html: String, key: String) -> String? {
+        let pattern = #"\#(key):\s*'((?:\\.|[^'])*)'"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = html as NSString
+        guard let m = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1
+        else { return nil }
+        return TextUnescape.javaScriptString(ns.substring(with: m.range(at: 1)))
+    }
+
+    private func jsInt(in html: String, key: String) -> Int? {
+        let pattern = #"\#(key):\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let ns = html as NSString
+        guard let m = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1
+        else { return nil }
+        return Int(ns.substring(with: m.range(at: 1)))
+    }
+
+    private func decodeText(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let decoded = TextUnescape.htmlEntities(TextUnescape.javaScriptString(value))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return decoded.isEmpty ? nil : decoded
+    }
+
+    // MARK: - Tokens
+
+    public func tokenizeCifra(_ innerHTML: String) -> [CifraToken] {
+        var tokens: [CifraToken] = []
+        let normalized = innerHTML
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: .regularExpression)
+
+        let pattern = #"<b>(.*?)</b>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else {
+            return [.init(kind: .text(stripTags(normalized)))]
+        }
+
+        let ns = normalized as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        var cursor = 0
+
+        regex.enumerateMatches(in: normalized, options: [], range: full) { match, _, _ in
+            guard let match, match.numberOfRanges > 1 else { return }
+            let chordRange = match.range(at: 1)
+            let fullRange = match.range(at: 0)
+
+            if fullRange.location > cursor {
+                let plain = ns.substring(with: NSRange(location: cursor, length: fullRange.location - cursor))
+                appendText(plain, into: &tokens)
+            }
+
+            let chordName = stripTags(ns.substring(with: chordRange))
+            if !chordName.isEmpty {
+                tokens.append(.init(kind: .chord(chordName)))
+            }
+            cursor = fullRange.location + fullRange.length
+        }
+
+        if cursor < ns.length {
+            appendText(ns.substring(from: cursor), into: &tokens)
+        }
+
+        return tokens
+    }
+
+    private func appendText(_ raw: String, into tokens: inout [CifraToken]) {
+        // Preserve newlines — do not trim. Metadata decoding trims; cifra body must not.
+        let text = TextUnescape.htmlEntities(TextUnescape.javaScriptString(stripTags(raw)))
+        guard !text.isEmpty else { return }
+
+        var buffer = ""
+        for ch in text {
+            if ch == "\n" {
+                if !buffer.isEmpty {
+                    tokens.append(.init(kind: .text(buffer)))
+                    buffer = ""
+                }
+                tokens.append(.init(kind: .lineBreak))
+            } else {
+                buffer.append(ch)
+            }
+        }
+        if !buffer.isEmpty {
+            tokens.append(.init(kind: .text(buffer)))
+        }
+    }
+
+    private func chordNames(in tokens: [CifraToken]) -> [String] {
+        var seen = Set<String>()
+        var names: [String] = []
+        for token in tokens {
+            if case .chord(let name) = token.kind, !seen.contains(name) {
+                seen.insert(name)
+                names.append(name)
+            }
+        }
+        return names
+    }
+
+    private func stripTags(_ value: String) -> String {
+        value.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+    }
+
+    // MARK: - Chords JSON
+
+    private func parseChords(from html: String, bodyChordNames: [String]) -> [Chord] {
+        guard let json = extractChordsJSON(from: html),
+              let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([RawChord].self, from: data)
+        else {
+            return bodyChordNames.map { Chord(displayName: $0, shapeName: $0, shapes: []) }
+        }
+
+        var byAlt: [String: RawChord] = [:]
+        var byName: [String: RawChord] = [:]
+        for item in decoded {
+            byName[item.name] = item
+            if let alt = item.altName {
+                byAlt[alt] = item
+            }
+        }
+
+        var result: [Chord] = []
+        var used = Set<String>()
+
+        for bodyName in bodyChordNames {
+            let raw = byAlt[bodyName] ?? byName[bodyName]
+            let shapes = raw.map(shapesFromRaw) ?? []
+            let shapeName = raw?.name ?? bodyName
+            result.append(Chord(displayName: bodyName, shapeName: shapeName, shapes: shapes))
+            used.insert(bodyName)
+        }
+
+        for item in decoded where !used.contains(item.altName ?? item.name) && !used.contains(item.name) {
+            let display = item.altName ?? item.name
+            result.append(Chord(displayName: display, shapeName: item.name, shapes: shapesFromRaw(item)))
+        }
+
+        return result
+    }
+
+    private func shapesFromRaw(_ raw: RawChord) -> [ChordShape] {
+        var shapes: [ChordShape] = []
+        for entry in raw.shapeList ?? [] {
+            for tuningEntry in entry.shapeTunings ?? [] {
+                for shape in tuningEntry.shapes ?? [] {
+                    let frets = shape.split(separator: " ").map(String.init)
+                    if frets.isEmpty { continue }
+                    shapes.append(
+                        ChordShape(
+                            instrumentType: entry.instrumentType,
+                            tuning: tuningEntry.tuning ?? "default",
+                            frets: frets
+                        )
+                    )
+                }
+            }
+        }
+        return shapes
+    }
+
+    private func extractChordsJSON(from html: String) -> String? {
+        guard let startRange = html.range(of: "chords:") else { return nil }
+        let after = html[startRange.upperBound...]
+        guard let bracket = after.firstIndex(of: "[") else { return nil }
+
+        var depth = 0
+        var i = bracket
+        while i < after.endIndex {
+            let ch = after[i]
+            if ch == "[" { depth += 1 }
+            else if ch == "]" {
+                depth -= 1
+                if depth == 0 {
+                    return String(after[bracket...i])
+                }
+            }
+            i = after.index(after: i)
+        }
+        return nil
+    }
+}
+
+// MARK: - Raw JSON models
+
+private struct RawChord: Decodable {
+    let altName: String?
+    let name: String
+    let shapeList: [RawShapeEntry]?
+}
+
+private struct RawShapeEntry: Decodable {
+    let instrumentType: Int
+    let shapeTunings: [RawShapeTuning]?
+}
+
+private struct RawShapeTuning: Decodable {
+    let shapes: [String]?
+    let tuning: String?
+}

@@ -1,0 +1,64 @@
+import XCTest
+@testable import MacCifrasCore
+
+final class CifraClubParserTests: XCTestCase {
+    func testParseWonderwallFixture() throws {
+        let html = try loadFixture("wonderwall")
+        let url = URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!
+        let song = try CifraClubParser().parse(html: html, sourceURL: url)
+
+        XCTAssertEqual(song.title, "Wonderwall")
+        XCTAssertEqual(song.artist, "Oasis")
+        XCTAssertEqual(song.key, "Em")
+        XCTAssertEqual(song.capo, 2)
+        XCTAssertEqual(song.tuning, "E A D G B E")
+
+        let chordNames = song.tokens.compactMap { token -> String? in
+            if case .chord(let name) = token.kind { return name }
+            return nil
+        }
+        XCTAssertTrue(chordNames.contains("Em7"))
+        XCTAssertTrue(chordNames.contains("A7(4)"))
+
+        let em7 = try XCTUnwrap(song.chord(named: "Em7") ?? song.chords.first { $0.displayName == "Em7" })
+        let guitarShape = try XCTUnwrap(em7.preferredShape(for: .guitar))
+        XCTAssertEqual(guitarShape.frets.count, 6)
+        XCTAssertFalse(guitarShape.frets.allSatisfy { $0.uppercased() == "X" })
+    }
+
+    func testNormalizeURLStripsFragment() throws {
+        let url = try CifraClubClient.normalizeURL(
+            from: "https://www.cifraclub.com.br/oasis/wonderwall/#tabs=false&instrument=keyboard"
+        )
+        XCTAssertEqual(url.absoluteString, "https://www.cifraclub.com.br/oasis/wonderwall/")
+        XCTAssertNil(url.fragment)
+    }
+
+    func testNormalizeURLRejectsForeignHost() {
+        XCTAssertThrowsError(
+            try CifraClubClient.normalizeURL(from: "https://example.com/song")
+        )
+    }
+
+    private func loadFixture(_ name: String) throws -> String {
+        #if SWIFT_PACKAGE
+        let url = Bundle.module.url(forResource: name, withExtension: "html", subdirectory: nil)
+            ?? Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures")
+        if let url {
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        #endif
+
+        let bundle = Bundle(for: CifraClubParserTests.self)
+        if let url = bundle.url(forResource: name, withExtension: "html")
+            ?? bundle.url(forResource: name, withExtension: "html", subdirectory: "Fixtures")
+        {
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+
+        let path = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(name).html")
+        return try String(contentsOf: path, encoding: .utf8)
+    }
+}

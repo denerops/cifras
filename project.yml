@@ -1,0 +1,72 @@
+name: MacCifras
+options:
+  bundleIdPrefix: br.com.maccifras
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+targets:
+  MacCifrasCore:
+    type: framework
+    platform: macOS
+    sources:
+      - path: MacCifras
+        excludes:
+          - Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.core
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_NAME: MacCifrasCore
+        DEFINES_MODULE: YES
+  MacCifras:
+    type: application
+    platform: macOS
+    sources:
+      - path: MacCifrasApp
+        excludes:
+          - Resources/MacCifras.entitlements
+          - Resources/Info.plist
+    dependencies:
+      - target: MacCifrasCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.app
+        PRODUCT_NAME: MacCifras
+        INFOPLIST_FILE: MacCifrasApp/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: MacCifrasApp/Resources/MacCifras.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COMBINE_HIDPI_IMAGES: YES
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+  MacCifrasTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MacCifrasTests
+        excludes:
+          - Fixtures
+    resources:
+      - path: MacCifrasTests/Fixtures
+    dependencies:
+      - target: MacCifrasCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MacCifras:
+    build:
+      targets:
+        MacCifrasCore: all
+        MacCifras: all
+        MacCifrasTests: [test]
+    test:
+      targets:
+        - MacCifrasTests

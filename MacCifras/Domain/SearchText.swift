@@ -1,0 +1,21 @@
+import Foundation
+
+enum SearchText {
+    /// Lowercase + strip diacritics for accent-insensitive search ("legiao" → "legiao").
+    static func fold(_ value: String) -> String {
+        value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
+            .lowercased()
+    }
+
+    static func isPlausibleArtistName(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 120 else { return false }
+        let lower = trimmed.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return false }
+        if lower.contains(".js") || lower.contains(".css") { return false }
+        if trimmed.contains("://") { return false }
+        return true
+    }
+}
