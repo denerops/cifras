@@ -67,7 +67,7 @@ public final class SongStore: @unchecked Sendable {
 
     // MARK: - Public API
 
-    public func upsert(song: SongDocument) throws -> StoredSongSummary {
+    public func upsert(song: SongDocument, artistImageURL: URL? = nil) throws -> StoredSongSummary {
         try queue.sync {
             guard let payload = try? encoder.encode(song),
                   let payloadJSON = String(data: payload, encoding: .utf8)
@@ -76,7 +76,7 @@ public final class SongStore: @unchecked Sendable {
             }
 
             let now = Date().timeIntervalSince1970
-            let artistID = try upsertArtist(named: song.artist)
+            let artistID = try upsertArtist(named: song.artist, imageURL: artistImageURL)
             let sourceURL = song.sourceURL.absoluteString
             let titleNormalized = SearchText.fold(song.title)
 
@@ -181,7 +181,7 @@ public final class SongStore: @unchecked Sendable {
     public func artists(limit: Int = 200) throws -> [StoredArtist] {
         try queue.sync {
             let sql = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count
+            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
             GROUP BY a.id
@@ -194,13 +194,7 @@ public final class SongStore: @unchecked Sendable {
 
             var result: [StoredArtist] = []
             while sqlite3_step(statement) == SQLITE_ROW {
-                result.append(
-                    StoredArtist(
-                        id: sqlite3_column_int64(statement, 0),
-                        name: columnText(statement, 1),
-                        songCount: Int(sqlite3_column_int(statement, 2))
-                    )
-                )
+                result.append(storedArtist(from: statement))
             }
             return result
         }
@@ -209,7 +203,7 @@ public final class SongStore: @unchecked Sendable {
     public func artist(named name: String) throws -> StoredArtist? {
         try queue.sync {
             let sql = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count
+            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
             FROM artists a
             LEFT JOIN songs s ON s.artist_id = a.id
             WHERE a.name = ? COLLATE NOCASE
@@ -220,11 +214,20 @@ public final class SongStore: @unchecked Sendable {
             defer { sqlite3_finalize(statement) }
             bind(statement, 1, name)
             guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
-            return StoredArtist(
-                id: sqlite3_column_int64(statement, 0),
-                name: columnText(statement, 1),
-                songCount: Int(sqlite3_column_int(statement, 2))
-            )
+            return storedArtist(from: statement)
+        }
+    }
+
+    public func updateArtistImage(artistID: Int64, imageURL: URL) throws {
+        try queue.sync {
+            let sql = "UPDATE artists SET image_url = ? WHERE id = ?;"
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, imageURL.absoluteString)
+            bind(statement, 2, artistID)
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
         }
     }
 
@@ -258,7 +261,7 @@ public final class SongStore: @unchecked Sendable {
 
             // Accent-insensitive match via *_normalized columns.
             let artistSQL = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count
+            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
             WHERE a.name_normalized LIKE ? ESCAPE '\\'
@@ -276,13 +279,7 @@ public final class SongStore: @unchecked Sendable {
 
             var artists: [StoredArtist] = []
             while sqlite3_step(artistStatement) == SQLITE_ROW {
-                artists.append(
-                    StoredArtist(
-                        id: sqlite3_column_int64(artistStatement, 0),
-                        name: columnText(artistStatement, 1),
-                        songCount: Int(sqlite3_column_int(artistStatement, 2))
-                    )
-                )
+                artists.append(storedArtist(from: artistStatement))
             }
 
             // Title hits rank first; artist-name hits still included.
@@ -349,6 +346,7 @@ public final class SongStore: @unchecked Sendable {
         try execute("CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist_id);")
         try execute("CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);")
         try ensureTitleNormalizedColumn()
+        try ensureArtistImageURLColumn()
         try rebuildSearchNormalization()
         try purgeInvalidArtists()
     }
@@ -368,6 +366,21 @@ public final class SongStore: @unchecked Sendable {
         }
         try execute("CREATE INDEX IF NOT EXISTS idx_songs_title_normalized ON songs(title_normalized);")
         try execute("CREATE INDEX IF NOT EXISTS idx_artists_name_normalized ON artists(name_normalized);")
+    }
+
+    private func ensureArtistImageURLColumn() throws {
+        let info = try prepare("PRAGMA table_info(artists);")
+        defer { sqlite3_finalize(info) }
+        var hasColumn = false
+        while sqlite3_step(info) == SQLITE_ROW {
+            if columnText(info, 1) == "image_url" {
+                hasColumn = true
+                break
+            }
+        }
+        if !hasColumn {
+            try execute("ALTER TABLE artists ADD COLUMN image_url TEXT;")
+        }
     }
 
     private func rebuildSearchNormalization() throws {
@@ -517,7 +530,7 @@ public final class SongStore: @unchecked Sendable {
         )
     }
 
-    private func upsertArtist(named name: String) throws -> Int64 {
+    private func upsertArtist(named name: String, imageURL: URL?) throws -> Int64 {
         let display: String
         if SearchText.isPlausibleArtistName(name) {
             display = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -525,21 +538,39 @@ public final class SongStore: @unchecked Sendable {
             display = "Artista desconhecido"
         }
         let normalized = SearchText.fold(display)
+        let image = imageURL?.absoluteString
 
         let insert = try prepare("""
-        INSERT INTO artists (name, name_normalized)
-        VALUES (?, ?)
-        ON CONFLICT(name_normalized) DO UPDATE SET name = excluded.name
+        INSERT INTO artists (name, name_normalized, image_url)
+        VALUES (?, ?, ?)
+        ON CONFLICT(name_normalized) DO UPDATE SET
+          name = excluded.name,
+          image_url = COALESCE(excluded.image_url, artists.image_url)
         RETURNING id;
         """)
         defer { sqlite3_finalize(insert) }
         bind(insert, 1, display)
         bind(insert, 2, normalized)
+        if let image {
+            bind(insert, 3, image)
+        } else {
+            sqlite3_bind_null(insert, 3)
+        }
 
         guard sqlite3_step(insert) == SQLITE_ROW else {
             throw SongStoreError.stepFailed(errmsg())
         }
         return sqlite3_column_int64(insert, 0)
+    }
+
+    private func storedArtist(from statement: OpaquePointer?) -> StoredArtist {
+        let imageText = columnText(statement, 3)
+        return StoredArtist(
+            id: sqlite3_column_int64(statement, 0),
+            name: columnText(statement, 1),
+            songCount: Int(sqlite3_column_int(statement, 2)),
+            imageURL: imageText.isEmpty ? nil : URL(string: imageText)
+        )
     }
 
     private func mapSongSummaries(_ statement: OpaquePointer?) -> [StoredSongSummary] {

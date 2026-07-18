@@ -54,6 +54,29 @@ public struct CifraClubParser: Sendable {
         )
     }
 
+    /// Artist photo from the song-page sidebar (`#side-menu` → artist link).
+    public func artistImageURL(in html: String) -> URL? {
+        // `<div ... id="side-menu"><a href="/oasis/"><img src="https://akamai.sscdn.co/letras/...">`
+        let patterns = [
+            #"id=["']side-menu["'][^>]*>\s*<a[^>]+href=["'][^"']+["'][^>]*>\s*<img[^>]+src=["'](https://[^"']+)["']"#,
+            #"id=["']side-menu["'][\s\S]{0,400}?src=["'](https://akamai\.sscdn\.co/letras/[^"']+)["']"#,
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            let ns = html as NSString
+            guard let match = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+                  match.numberOfRanges > 1
+            else { continue }
+            let raw = ns.substring(with: match.range(at: 1))
+            if let url = URL(string: raw), url.host?.contains("sscdn") == true {
+                return url
+            }
+        }
+        return nil
+    }
+
     // MARK: - HTML extraction
 
     private func extractPreInnerHTML(from html: String) -> String? {

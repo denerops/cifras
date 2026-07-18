@@ -117,13 +117,16 @@ struct SpotlightSearchView: View {
                             ForEach(Array(model.searchResults.artists.enumerated()), id: \.element.id) { offset, artist in
                                 resultRow(
                                     index: offset,
-                                    icon: "person.crop.square",
                                     title: artist.name,
-                                    subtitle: artist.songCount == 1 ? "1 música" : "\(artist.songCount) músicas"
+                                    subtitle: artist.songCount == 1 ? "1 música" : "\(artist.songCount) músicas",
+                                    artist: artist
                                 ) {
                                     selectArtist(artist)
                                 }
                                 .id(offset)
+                                .task(id: artist.id) {
+                                    await model.ensureArtistArtwork(artist)
+                                }
                             }
                         }
 
@@ -133,9 +136,9 @@ struct SpotlightSearchView: View {
                                 let index = model.searchResults.artists.count + offset
                                 resultRow(
                                     index: index,
-                                    icon: "music.note",
                                     title: song.title,
-                                    subtitle: song.artistName
+                                    subtitle: song.artistName,
+                                    systemIcon: "music.note"
                                 ) {
                                     selectSong(song)
                                 }
@@ -176,16 +179,22 @@ struct SpotlightSearchView: View {
 
     private func resultRow(
         index: Int,
-        icon: String,
         title: String,
         subtitle: String,
+        systemIcon: String? = nil,
+        artist: StoredArtist? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .frame(width: 22)
-                    .foregroundStyle(selectedIndex == index ? Color.white.opacity(0.95) : .secondary)
+                if let artist {
+                    let resolved = model.artists.first(where: { $0.id == artist.id }) ?? artist
+                    ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 32)
+                } else if let systemIcon {
+                    Image(systemName: systemIcon)
+                        .frame(width: 22)
+                        .foregroundStyle(selectedIndex == index ? Color.white.opacity(0.95) : .secondary)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.body.weight(.medium))

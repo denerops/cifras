@@ -38,11 +38,13 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
     public let id: Int64
     public let name: String
     public let songCount: Int
+    public let imageURL: URL?
 
-    public init(id: Int64, name: String, songCount: Int) {
+    public init(id: Int64, name: String, songCount: Int, imageURL: URL? = nil) {
         self.id = id
         self.name = name
         self.songCount = songCount
+        self.imageURL = imageURL
     }
 }
 

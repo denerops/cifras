@@ -36,7 +36,7 @@ struct HomeView: View {
                             section(title: "Artistas") {
                                 LazyVStack(spacing: 0) {
                                     ForEach(model.artists) { artist in
-                                        ArtistRow(artist: artist) {
+                                        ArtistRow(model: model, artist: artist) {
                                             model.openArtist(artist)
                                         }
                                         if artist.id != model.artists.last?.id {
@@ -147,19 +147,23 @@ struct SongRow: View {
 }
 
 struct ArtistRow: View {
+    @Bindable var model: AppViewModel
     let artist: StoredArtist
     let action: () -> Void
+
+    private var resolved: StoredArtist {
+        model.artists.first(where: { $0.id == artist.id }) ?? artist
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "person.crop.square")
-                    .foregroundStyle(.secondary)
+                ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(artist.name)
+                    Text(resolved.name)
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
-                    Text(artist.songCount == 1 ? "1 música" : "\(artist.songCount) músicas")
+                    Text(resolved.songCount == 1 ? "1 música" : "\(resolved.songCount) músicas")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -173,5 +177,8 @@ struct ArtistRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .task(id: artist.id) {
+            await model.ensureArtistArtwork(artist)
+        }
     }
 }

@@ -24,6 +24,13 @@ final class CifraClubParserTests: XCTestCase {
         let guitarShape = try XCTUnwrap(em7.preferredShape(for: .guitar))
         XCTAssertEqual(guitarShape.frets.count, 6)
         XCTAssertFalse(guitarShape.frets.allSatisfy { $0.uppercased() == "X" })
+
+        let imageURL = try XCTUnwrap(CifraClubParser().artistImageURL(in: html))
+        XCTAssertTrue(imageURL.absoluteString.contains("/letras/"))
+        XCTAssertEqual(
+            ArtistArtwork.coverURL(from: imageURL).absoluteString,
+            "https://akamai.sscdn.co/letras/500x500/fotos/9/7/6/3/9763e45a3226bdaf992a94eab4533913.jpg"
+        )
     }
 
     func testNormalizeURLStripsFragment() throws {

@@ -29,6 +29,7 @@ final class AppViewModel {
 
     private let library: SongLibrary
     private let store: SongStore
+    private var artworkFetchIDs: Set<Int64> = []
 
     init(store: SongStore? = nil) {
         do {
@@ -225,6 +226,30 @@ final class AppViewModel {
         } catch {
             errorMessage = error.localizedDescription
             return []
+        }
+    }
+
+    /// Best-effort: recover artist photo from a saved song page when the library has none yet.
+    func ensureArtistArtwork(_ artist: StoredArtist) async {
+        let current = artists.first(where: { $0.id == artist.id }) ?? artist
+        guard current.imageURL == nil else { return }
+        guard !artworkFetchIDs.contains(artist.id) else { return }
+        artworkFetchIDs.insert(artist.id)
+        defer { artworkFetchIDs.remove(artist.id) }
+
+        guard let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL else { return }
+
+        do {
+            guard let imageURL = try await library.fetchArtistImage(from: songURL) else { return }
+            try store.updateArtistImage(artistID: artist.id, imageURL: imageURL)
+            refreshLibrary()
+            // Don't rewrite `path` — ArtistView resolves artwork from `artists` and
+            // remounting the route was collapsing the song list when the image arrived.
+            if !searchResults.artists.isEmpty {
+                updateSearch()
+            }
+        } catch {
+            // Silent — monogram / cover fallback stays visible.
         }
     }
 

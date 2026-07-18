@@ -25,8 +25,15 @@ public struct SongLibrary {
     public func openRemote(urlString: String) async throws -> SongDocument {
         let (html, url) = try await client.fetchHTML(from: urlString)
         let document = try parser.parse(html: html, sourceURL: url)
-        _ = try store.upsert(song: document)
+        let artistImageURL = parser.artistImageURL(in: html)
+        _ = try store.upsert(song: document, artistImageURL: artistImageURL)
         return document
+    }
+
+    /// Fetches a song page only to recover a missing artist photo.
+    public func fetchArtistImage(from songURL: URL) async throws -> URL? {
+        let (html, _) = try await client.fetchHTML(from: songURL.absoluteString)
+        return parser.artistImageURL(in: html)
     }
 
     public func openStored(id: Int64) throws -> StoredOpen {
