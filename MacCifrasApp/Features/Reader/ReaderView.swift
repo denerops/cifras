@@ -25,18 +25,23 @@ struct ReaderView: View {
                     let safePage = min(pageIndex, count - 1)
                     let currentColumns = pages.isEmpty ? [[[CifraToken]]]() : pages[safePage]
 
-                    VStack(spacing: 0) {
+                    ZStack(alignment: .trailing) {
                         ScrollView(.horizontal, showsIndicators: false) {
                             pageContent(currentColumns)
                                 .padding(.horizontal, 20)
+                                .padding(.trailing, 40)
                                 .padding(.top, 12)
                                 // Center the column group in the viewport (not the text inside).
                                 .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
 
+                        // Sibling of the ScrollView so page changes / horizontal scroll never shift it.
                         pageChrome(pageIndex: safePage, pageCount: count)
+                            .padding(.trailing, 10)
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                     .onAppear {
                         pageCount = count
                         if pageIndex >= count { pageIndex = count - 1 }
@@ -168,34 +173,45 @@ struct ReaderView: View {
     }
 
     private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
-        HStack(spacing: 16) {
+        VStack(spacing: 2) {
             Button {
                 goToPreviousPage()
             } label: {
-                Image(systemName: "chevron.left")
-                    .frame(width: 28, height: 28)
+                Image(systemName: "chevron.up")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 22, height: 22)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .disabled(pageIndex <= 0)
             .help("Página anterior (← ou ↑)")
 
-            Text("Página \(pageIndex + 1) de \(pageCount)")
-                .font(.caption.weight(.medium))
+            Text("\(pageIndex + 1)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
                 .foregroundStyle(.secondary)
-                .monospacedDigit()
+            Text("\(pageCount)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
 
             Button {
                 goToNextPage()
             } label: {
-                Image(systemName: "chevron.right")
-                    .frame(width: 28, height: 28)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 22, height: 22)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .disabled(pageIndex + 1 >= pageCount)
             .help("Próxima página (→ ou ↓)")
         }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
+        .frame(width: 26)
+        .padding(.vertical, 6)
+        .background {
+            Capsule(style: .continuous)
+                .fill(.ultraThinMaterial)
+                .opacity(0.9)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Página \(pageIndex + 1) de \(pageCount)")
     }
 
     private func goToPreviousPage() {
@@ -389,10 +405,9 @@ struct ReaderView: View {
     }
 
     static func linesPerColumn(height: CGFloat, fontSize: Double) -> Int {
-        let chrome: CGFloat = 44
-        let padding: CGFloat = 16
-        let available = max(height - chrome - padding, 48)
-        // Slightly denser so columns fill the viewport without large unused bottom margin.
+        // Page chrome sits on the trailing edge now — use nearly full height.
+        let padding: CGFloat = 20
+        let available = max(height - padding, 48)
         let rowHeight = CGFloat(fontSize) * 1.18 + 2
         return max(1, Int(floor(available / rowHeight)))
     }
