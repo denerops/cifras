@@ -35,7 +35,8 @@ public enum InstrumentKind: Int, CaseIterable, Identifiable, Hashable, Sendable 
 public struct ChordShape: Hashable, Sendable {
     public let instrumentType: Int
     public let tuning: String
-    /// Fretting tokens such as "X", "0", "2" from low-to-high string order as provided by Cifra Club.
+    /// Guitar/ukulele/cavaco: fret tokens ("X", "0", "2") low→high.
+    /// Keyboard: pitch classes 1…12 (C=1 … B=12) as decimal strings.
     public let frets: [String]
 
     public init(instrumentType: Int, tuning: String, frets: [String]) {

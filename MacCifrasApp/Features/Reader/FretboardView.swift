@@ -41,25 +41,23 @@ struct FretboardView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(.headline, design: .rounded))
-                .foregroundStyle(.primary)
+        if shape.instrument == .keyboard {
+            KeyboardKeysView(shape: shape, title: title)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.system(.headline, design: .rounded))
+                    .foregroundStyle(.primary)
 
-            if shape.instrument == .keyboard || shape.frets.count > 6 && shape.instrument.stringCount == 0 {
-                Text(shape.frets.joined(separator: " "))
-                    .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            } else {
                 canvas
-            }
 
-            Text(shape.instrument.displayName)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Text(shape.instrument.displayName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .frame(minWidth: 140)
         }
-        .padding(12)
-        .frame(minWidth: 140)
     }
 
     private var canvas: some View {
