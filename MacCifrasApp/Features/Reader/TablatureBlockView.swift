@@ -133,7 +133,7 @@ struct TablatureBlockView: View {
                 .padding(.horizontal, text.count > 1 ? 2 : 1)
                 .background {
                     Capsule(style: .continuous)
-                        .fill(.ultraThinMaterial)
+                        .fill(AppTheme.canvas.opacity(0.92))
                         .padding(.vertical, 1)
                 }
                 .frame(width: charWidth * CGFloat(max(text.count, 1)), height: rowHeight)

@@ -16,34 +16,43 @@ struct ChordBadge: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(isHovering ? AppTheme.chord.opacity(0.16) : Color.clear)
-            )
+            .background {
+                if isHovering {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(AppTheme.chord.opacity(0.16))
+                }
+            }
             .onHover { hovering in
                 isHovering = hovering
             }
+            // Only mount popover content while hovering — avoids N heavy popover hosts on the page.
             .popover(isPresented: $isHovering, arrowEdge: .bottom) {
-                Group {
-                    if let shape = chord?.preferredShape(for: instrument) {
-                        FretboardView(shape: shape, title: displayName)
-                    } else {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(displayName)
-                                .font(.headline)
-                            Text("Sem diagrama para este instrumento.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(12)
-                    }
-                }
-                .padding(4)
-                .glassEffect(.regular, in: .rect(cornerRadius: 14))
-                .onHover { hovering in
-                    // Keep the popover open while the pointer is over it.
-                    isHovering = hovering
+                if isHovering {
+                    popoverBody
                 }
             }
+    }
+
+    @ViewBuilder
+    private var popoverBody: some View {
+        Group {
+            if let shape = chord?.preferredShape(for: instrument) {
+                FretboardView(shape: shape, title: displayName)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(displayName)
+                        .font(.headline)
+                    Text("Sem diagrama para este instrumento.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+            }
+        }
+        .padding(4)
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .onHover { hovering in
+            isHovering = hovering
+        }
     }
 }

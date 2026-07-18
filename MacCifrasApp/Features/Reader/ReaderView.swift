@@ -5,35 +5,48 @@ struct ReaderView: View {
     @Bindable var model: AppViewModel
     @State private var pageIndex = 0
     @State private var pageCount = 1
+    /// Cached pages with pre-chunked columns — rebuilt only when content/layout inputs change.
+    @State private var pages: [RenderedPage] = [RenderedPage(columns: [])]
+    @State private var layoutKey: PageLayoutKey?
+    @State private var lastViewportHeight: CGFloat = 0
     @FocusState private var isReaderFocused: Bool
+
+    private struct PageLayoutKey: Equatable {
+        var songID: String
+        var fontSizeTenths: Int
+        var columnCount: Int
+        var hideTablature: Bool
+        var linesPerColumn: Int
+    }
 
     var body: some View {
         Group {
             if let song = model.song {
                 GeometryReader { geo in
-                    let lines = visibleLines(from: song.tokens)
-                    let linesPerColumn = Self.linesPerColumn(
-                        height: geo.size.height,
-                        fontSize: model.fontSize
-                    )
-                    let pages = Self.buildPages(
-                        lines: lines,
-                        columnCount: model.columnCount,
-                        linesPerColumn: linesPerColumn
-                    )
                     let count = max(pages.count, 1)
                     let safePage = min(pageIndex, count - 1)
-                    let currentColumns = pages.isEmpty ? [[[CifraToken]]]() : pages[safePage]
+                    let page = pages.indices.contains(safePage)
+                        ? pages[safePage]
+                        : RenderedPage(columns: [])
 
                     ZStack(alignment: .trailing) {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            pageContent(currentColumns)
-                                .padding(.horizontal, 24)
-                                .padding(.trailing, 36)
-                                .padding(.top, 12)
-                                .padding(.bottom, 16)
-                                // Center the column group in the viewport (not the text inside).
-                                .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
+                            // `.equatable()` skips canvas body while the split-view width animates.
+                            ReaderPageCanvas(
+                                page: page,
+                                fontSize: model.fontSize,
+                                transposeSemitones: model.transposeSemitones,
+                                instrument: model.selectedInstrument,
+                                song: song
+                            )
+                            .equatable()
+                            .padding(.horizontal, 24)
+                            .padding(.trailing, 36)
+                            .padding(.top, 12)
+                            .padding(.bottom, 16)
+                            .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
+                            .id("\(song.id).p\(safePage)")
+                            .transition(.opacity)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -41,16 +54,12 @@ struct ReaderView: View {
                         pageChrome(pageIndex: safePage, pageCount: count)
                             .padding(.trailing, 14)
                     }
-                    .frame(width: geo.size.width, height: geo.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onAppear {
-                        pageCount = count
-                        if pageIndex >= count { pageIndex = count - 1 }
+                        refreshPages(song: song, height: geo.size.height)
                     }
-                    .onChange(of: count) { _, newCount in
-                        pageCount = newCount
-                        if pageIndex >= newCount {
-                            pageIndex = max(0, newCount - 1)
-                        }
+                    .onChange(of: geo.size.height) { _, height in
+                        refreshPages(song: song, height: height)
                     }
                 }
                 .focusable()
@@ -62,11 +71,24 @@ struct ReaderView: View {
                 }
                 .onChange(of: model.song?.id) { _, _ in
                     pageIndex = 0
+                    layoutKey = nil
                     isReaderFocused = true
+                    if let song = model.song {
+                        refreshPages(song: song, height: lastViewportHeight)
+                    }
                 }
-                .onChange(of: model.columnCount) { _, _ in pageIndex = 0 }
-                .onChange(of: model.fontSize) { _, _ in pageIndex = 0 }
-                .onChange(of: model.hideTablature) { _, _ in pageIndex = 0 }
+                .onChange(of: model.columnCount) { _, _ in
+                    pageIndex = 0
+                    invalidatePages(for: song)
+                }
+                .onChange(of: model.fontSize) { _, _ in
+                    pageIndex = 0
+                    invalidatePages(for: song)
+                }
+                .onChange(of: model.hideTablature) { _, _ in
+                    pageIndex = 0
+                    invalidatePages(for: song)
+                }
                 .onKeyPress(.leftArrow) {
                     goToPreviousPage()
                     return .handled
@@ -98,44 +120,175 @@ struct ReaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder
-    private func pageContent(_ columns: [[[CifraToken]]]) -> some View {
-        HStack(alignment: .top, spacing: 36) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { _, columnLines in
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(Self.columnChunks(columnLines).enumerated()), id: \.offset) { _, chunk in
-                        switch chunk {
-                        case .plain(let line):
-                            lineView(line)
-                        case .tablature(let tabLines):
-                            TablatureBlockView(
-                                lines: tabLines,
-                                fontSize: model.fontSize,
-                                displayName: { model.displayName(for: $0) },
-                                chord: { model.chord(for: $0) },
-                                instrument: model.selectedInstrument
-                            )
-                        }
-                    }
-                }
-                // Intrinsic width keeps monospace spacing; text stays left-aligned in each column.
-                .fixedSize(horizontal: true, vertical: false)
-            }
-        }
-        .font(.system(size: model.fontSize, design: .monospaced))
-        .textSelection(.enabled)
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(maxHeight: .infinity, alignment: .top)
+    private func invalidatePages(for song: SongDocument) {
+        layoutKey = nil
+        refreshPages(song: song, height: lastViewportHeight)
     }
 
-    private enum ColumnChunk {
-        case plain([CifraToken])
-        case tablature([[CifraToken]])
+    /// Rebuild cached pages only when the layout key changes.
+    private func refreshPages(song: SongDocument, height: CGFloat) {
+        if height > 0 {
+            lastViewportHeight = height
+        }
+        guard lastViewportHeight > 0 else { return }
+
+        let linesPerColumn = Self.linesPerColumn(
+            height: lastViewportHeight,
+            fontSize: model.fontSize
+        )
+        let key = PageLayoutKey(
+            songID: song.id,
+            fontSizeTenths: Int((model.fontSize * 10).rounded()),
+            columnCount: model.columnCount,
+            hideTablature: model.hideTablature,
+            linesPerColumn: linesPerColumn
+        )
+        guard key != layoutKey else { return }
+        layoutKey = key
+
+        let lines = visibleLines(from: song.tokens)
+        let built = Self.buildPages(
+            lines: lines,
+            columnCount: model.columnCount,
+            linesPerColumn: linesPerColumn
+        )
+        pages = built
+        pageCount = max(built.count, 1)
+        if pageIndex >= pageCount {
+            pageIndex = max(0, pageCount - 1)
+        }
+    }
+
+    private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
+        VStack(spacing: 2) {
+            Button {
+                goToPreviousPage()
+            } label: {
+                Image(systemName: "chevron.up")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(pageIndex <= 0)
+            .help("Página anterior (← ou ↑)")
+
+            Text("\(pageIndex + 1)")
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+            Text("\(pageCount)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .contentTransition(.numericText())
+
+            Button {
+                goToNextPage()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(pageIndex + 1 >= pageCount)
+            .help("Próxima página (→ ou ↓)")
+        }
+        .frame(width: 26)
+        .padding(.vertical, 6)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Página \(pageIndex + 1) de \(pageCount)")
+    }
+
+    private func goToPreviousPage() {
+        guard pageIndex > 0 else { return }
+        withAnimation(.easeOut(duration: 0.14)) {
+            pageIndex -= 1
+        }
+    }
+
+    private func goToNextPage() {
+        guard pageIndex + 1 < pageCount else { return }
+        withAnimation(.easeOut(duration: 0.14)) {
+            pageIndex += 1
+        }
+    }
+
+    // MARK: - Pagination
+
+    private struct LineSegment {
+        var lines: [[CifraToken]]
+        var isAtomic: Bool
+
+        var lineCount: Int { lines.count }
+    }
+
+    /// Newspaper flow into the requested columns. Chunks tablature blocks while packing.
+    static func buildPages(
+        lines: [[CifraToken]],
+        columnCount: Int,
+        linesPerColumn: Int
+    ) -> [RenderedPage] {
+        let maxColumns = max(1, min(columnCount, 3))
+        let capacity = max(1, linesPerColumn)
+        let compacted = collapseBlankLines(lines)
+        guard !compacted.isEmpty else { return [RenderedPage(columns: [])] }
+
+        let segments = makeSegments(from: compacted)
+        var pages: [RenderedPage] = []
+        var pageColumns: [RenderedColumn] = []
+        var column: [[CifraToken]] = []
+        var used = 0
+
+        func sealColumn() {
+            guard !column.isEmpty else { return }
+            pageColumns.append(RenderedColumn(chunks: columnChunks(column)))
+            column = []
+            used = 0
+        }
+
+        func sealPage() {
+            sealColumn()
+            guard !pageColumns.isEmpty else { return }
+            pages.append(RenderedPage(columns: pageColumns))
+            pageColumns = []
+        }
+
+        func advanceColumn() {
+            sealColumn()
+            if pageColumns.count >= maxColumns {
+                sealPage()
+            }
+        }
+
+        for segment in segments {
+            if segment.isAtomic {
+                let size = segment.lineCount
+                if used > 0 && used + size > capacity {
+                    advanceColumn()
+                }
+                column.append(contentsOf: segment.lines)
+                used += size
+                if used >= capacity {
+                    advanceColumn()
+                }
+            } else {
+                for line in segment.lines {
+                    if used >= capacity {
+                        advanceColumn()
+                    }
+                    column.append(line)
+                    used += 1
+                }
+            }
+        }
+
+        sealPage()
+        return pages.isEmpty ? [RenderedPage(columns: [])] : pages
     }
 
     /// Group contiguous tablature rows (plus leading chord line) for card rendering.
-    private static func columnChunks(_ lines: [[CifraToken]]) -> [ColumnChunk] {
-        var chunks: [ColumnChunk] = []
+    private static func columnChunks(_ lines: [[CifraToken]]) -> [RenderedChunk] {
+        var chunks: [RenderedChunk] = []
         var index = 0
         while index < lines.count {
             let line = lines[index]
@@ -170,174 +323,6 @@ struct ReaderView: View {
             }
         }
         return chunks
-    }
-
-    private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
-        VStack(spacing: 2) {
-            Button {
-                goToPreviousPage()
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .disabled(pageIndex <= 0)
-            .help("Página anterior (← ou ↑)")
-
-            Text("\(pageIndex + 1)")
-                .font(.caption2.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.secondary)
-            Text("\(pageCount)")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.tertiary)
-
-            Button {
-                goToNextPage()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.plain)
-            .disabled(pageIndex + 1 >= pageCount)
-            .help("Próxima página (→ ou ↓)")
-        }
-        .frame(width: 26)
-        .padding(.vertical, 6)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Página \(pageIndex + 1) de \(pageCount)")
-    }
-
-    private func goToPreviousPage() {
-        guard pageIndex > 0 else { return }
-        withAnimation(.smooth(duration: 0.18)) {
-            pageIndex -= 1
-        }
-    }
-
-    private func goToNextPage() {
-        guard pageIndex + 1 < pageCount else { return }
-        withAnimation(.smooth(duration: 0.18)) {
-            pageIndex += 1
-        }
-    }
-
-    private func lineView(_ lineTokens: [CifraToken]) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if lineTokens.isEmpty {
-                Text(" ")
-                    .foregroundStyle(.clear)
-            } else {
-                ForEach(Array(lineTokens.enumerated()), id: \.offset) { _, token in
-                    tokenView(token)
-                }
-            }
-        }
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func tokenView(_ token: CifraToken) -> some View {
-        switch token.kind {
-        case .text(let text):
-            Text(text)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        case .tablatureText(let text):
-            // Fallback when a tab row isn't grouped into a block.
-            Text(TablatureBlockView.styledStaff(text))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        case .chord(let name), .tablatureChord(let name):
-            ChordBadge(
-                originalName: name,
-                displayName: model.displayName(for: name),
-                chord: model.chord(for: name),
-                instrument: model.selectedInstrument
-            )
-        case .lineBreak:
-            EmptyView()
-        }
-    }
-
-    // MARK: - Pagination
-
-    private struct LineSegment {
-        var lines: [[CifraToken]]
-        var isAtomic: Bool
-
-        var lineCount: Int { lines.count }
-    }
-
-    /// Newspaper flow into the requested columns. Each tablature block stays in one column
-    /// (may fill that column), but separate blocks can land in different columns.
-    static func buildPages(
-        lines: [[CifraToken]],
-        columnCount: Int,
-        linesPerColumn: Int
-    ) -> [[[[CifraToken]]]] {
-        let maxColumns = max(1, min(columnCount, 3))
-        let capacity = max(1, linesPerColumn)
-        let compacted = collapseBlankLines(lines)
-        guard !compacted.isEmpty else { return [[[]]] }
-
-        let segments = makeSegments(from: compacted)
-        var pages: [[[[CifraToken]]]] = []
-        var page: [[[CifraToken]]] = []
-        var column: [[CifraToken]] = []
-        var used = 0
-
-        func sealColumn() {
-            guard !column.isEmpty else { return }
-            page.append(column)
-            column = []
-            used = 0
-        }
-
-        func sealPage() {
-            sealColumn()
-            guard !page.isEmpty else { return }
-            pages.append(page)
-            page = []
-        }
-
-        func advanceColumn() {
-            sealColumn()
-            if page.count >= maxColumns {
-                sealPage()
-            }
-        }
-
-        for segment in segments {
-            if segment.isAtomic {
-                let size = segment.lineCount
-                // Keep the whole block in one column; move only when it no longer fits.
-                if used > 0 && used + size > capacity {
-                    advanceColumn()
-                }
-                column.append(contentsOf: segment.lines)
-                used += size
-                if used >= capacity {
-                    advanceColumn()
-                }
-            } else {
-                for line in segment.lines {
-                    if used >= capacity {
-                        advanceColumn()
-                    }
-                    column.append(line)
-                    used += 1
-                }
-            }
-        }
-
-        sealPage()
-        return pages.isEmpty ? [[[]]] : pages
     }
 
     private static func makeSegments(from lines: [[CifraToken]]) -> [LineSegment] {

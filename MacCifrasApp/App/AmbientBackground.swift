@@ -38,7 +38,6 @@ struct AmbientBackground: View {
                 endPoint: .bottomTrailing
             )
 
-            // Specular highlight — gives glass panels something to refract.
             RadialGradient(
                 colors: [
                     Color.white.opacity(0.055),
@@ -60,5 +59,7 @@ struct AmbientBackground: View {
             )
         }
         .ignoresSafeArea()
+        // Rasterize the static atmosphere once — cheap to composite while the split view animates.
+        .drawingGroup()
     }
 }

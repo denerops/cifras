@@ -173,7 +173,7 @@ struct ContentView: View {
     }
 
     private func toggleSidebar() {
-        withAnimation(.smooth(duration: 0.2)) {
+        withAnimation(.snappy(duration: 0.22)) {
             columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
         }
     }
