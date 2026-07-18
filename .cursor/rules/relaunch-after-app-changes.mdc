@@ -1,0 +1,21 @@
+---
+description: Always rebuild and relaunch Mac Cifras after app code changes
+alwaysApply: true
+---
+
+# Relaunch after app changes
+
+After any change that affects the running Mac app (Swift under `MacCifras/`, `MacCifrasApp/`, `project.yml`, entitlements, `Info.plist`, or packaging scripts), **finish by rebuilding and relaunching** — do not leave the user to run build manually.
+
+```bash
+./Scripts/relaunch-app.sh debug
+```
+
+- Run from the repo root.
+- Use full permissions (`all`) so quit/kill/`open` work outside the sandbox.
+- Allow enough time for compile (often 30–180s).
+- If the build fails, fix the error and relaunch again before ending the turn.
+- Skip relaunch only for docs-only, tests-only, or pure git/meta changes that cannot affect the binary.
+- Prefer this script over ad-hoc `swift build` + `open`; it quits stale instances first.
+
+See `docs/BUILD.md` for manual commands.

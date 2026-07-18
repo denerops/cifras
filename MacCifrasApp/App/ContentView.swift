@@ -14,6 +14,10 @@ struct ContentView: View {
                 AmbientBackground()
             }
             .overlay(alignment: .bottomLeading) {
+                helpFab
+                    .padding(.bottom, model.isReading ? 8 : 0)
+            }
+            .overlay(alignment: .bottomTrailing) {
                 if model.isReading {
                     SpotifyMiniPlayerView(
                         playback: spotify,
@@ -24,10 +28,6 @@ struct ContentView: View {
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                helpFab
-                    .padding(.bottom, model.isReading ? 8 : 0)
             }
             .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
             .animation(.smooth(duration: 0.2), value: model.isReading)
@@ -49,6 +49,11 @@ struct ContentView: View {
             )
             .onChange(of: model.song?.id) { _, _ in
                 spotify.bind(song: model.song)
+            }
+            .onChange(of: model.isReading) { _, isReading in
+                if !isReading {
+                    Task { await spotify.stopPlayback() }
+                }
             }
             .onAppear {
                 spotify.bind(song: model.song)
@@ -143,7 +148,7 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
         .help("Ajuda (H)")
-        .padding(.trailing, 16)
+        .padding(.leading, 16)
         .padding(.bottom, 16)
     }
 
@@ -186,7 +191,7 @@ struct ContentView: View {
     @ViewBuilder
     private var detailRoot: some View {
         if model.isReading {
-            ReaderView(model: model)
+            ReaderView(model: model, playback: spotify)
         } else if case .artist(let artist) = model.path.last {
             ArtistView(model: model, artist: artist)
         } else {

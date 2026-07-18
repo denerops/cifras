@@ -24,8 +24,18 @@ final class SpotifyPlaybackModel {
     private let tokenStore = SpotifyTokenStore.shared
     private let authController = SpotifyAuthController()
     private var pollTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var boundSongID: String?
+
+    var durationMs: Int {
+        max(resolvedTrack?.durationMs ?? 0, 0)
+    }
+
+    var progressFraction: Double {
+        guard durationMs > 0 else { return 0 }
+        return min(max(Double(progressMs) / Double(durationMs), 0), 1)
+    }
 
     init() {
         isConnected = tokenStore.load() != nil
@@ -121,10 +131,32 @@ final class SpotifyPlaybackModel {
     }
 
     func seekBy(deltaMs: Int) async {
+        await seekTo(positionMs: progressMs + deltaMs)
+    }
+
+    /// Pause Spotify when leaving the reader (Connect keeps playing otherwise).
+    func stopPlayback() async {
+        guard isPlaying || resolvedTrack != nil else {
+            stopPolling()
+            isPlaying = false
+            return
+        }
+        do {
+            let token = try await validAccessToken()
+            if isPlaying {
+                try await client.pause(accessToken: token)
+            }
+        } catch {
+            // Best-effort stop — still clear local transport state.
+        }
+        isPlaying = false
+        stopPolling()
+    }
+
+    func seekTo(positionMs: Int) async {
         errorMessage = nil
-        guard let track = resolvedTrack else { return }
-        let duration = max(track.durationMs, 0)
-        let target = min(max(progressMs + deltaMs, 0), duration)
+        guard resolvedTrack != nil else { return }
+        let target = min(max(positionMs, 0), durationMs)
         let previous = progressMs
         progressMs = target
         isBusy = true
@@ -272,6 +304,7 @@ final class SpotifyPlaybackModel {
 
     private func startPolling() {
         stopPolling()
+        startTicking()
         pollTask = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(1500))
@@ -284,6 +317,24 @@ final class SpotifyPlaybackModel {
     private func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
+        stopTicking()
+    }
+
+    private func startTicking() {
+        stopTicking()
+        tickTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, isPlaying else { break }
+                let next = progressMs + 250
+                progressMs = durationMs > 0 ? min(next, durationMs) : next
+            }
+        }
+    }
+
+    private func stopTicking() {
+        tickTask?.cancel()
+        tickTask = nil
     }
 
     private func pollOnce() async {
@@ -301,7 +352,9 @@ final class SpotifyPlaybackModel {
             }
             isPlaying = state.isPlaying
             progressMs = state.progressMs
-            if !state.isPlaying {
+            if state.isPlaying {
+                if tickTask == nil { startTicking() }
+            } else {
                 stopPolling()
             }
         } catch {

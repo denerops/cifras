@@ -8,23 +8,46 @@ struct SpotifyMiniPlayerView: View {
     var onConnect: () -> Void
 
     @State private var artImage: NSImage?
+    @State private var isHovering = false
+    @State private var scrubProgressMs: Int?
     @State private var isConfiguringClientID = false
     @State private var draftClientID = ""
     @State private var configError: String?
 
+    private var showsSeekControls: Bool {
+        playback.isPlaying && isHovering && playback.resolvedTrack != nil
+    }
+
+    private var displayedProgressMs: Int {
+        scrubProgressMs ?? playback.progressMs
+    }
+
+    private var displayedProgressFraction: Double {
+        guard playback.durationMs > 0 else { return 0 }
+        return min(max(Double(displayedProgressMs) / Double(playback.durationMs), 0), 1)
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             artwork
-            textColumn
-            Spacer(minLength: 8)
-            trailingControls
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    textColumn
+                    Spacer(minLength: 8)
+                    trailingControls
+                }
+                if playback.resolvedTrack != nil {
+                    progressRow
+                }
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 560)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
-        .padding(.leading, 16)
+        .padding(.trailing, 16)
         .padding(.bottom, 14)
+        .frame(maxWidth: 420, alignment: .trailing)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .animation(.smooth(duration: 0.18), value: showsSeekControls)
+        .animation(.smooth(duration: 0.18), value: playback.isPlaying)
         .task(id: playback.resolvedTrack?.albumArtURL?.absoluteString) {
             await loadArt()
         }
@@ -41,13 +64,13 @@ struct SpotifyMiniPlayerView: View {
                     .scaledToFill()
             } else {
                 ZStack {
-                    AppTheme.mist
+                    AppTheme.mist.opacity(0.85)
                     Image(systemName: "music.note")
                         .foregroundStyle(.secondary)
                 }
             }
         }
-        .frame(width: 44, height: 44)
+        .frame(width: 40, height: 40)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
@@ -99,6 +122,57 @@ struct SpotifyMiniPlayerView: View {
         }
     }
 
+    private var progressRow: some View {
+        HStack(spacing: 8) {
+            Text(Self.formatTime(displayedProgressMs))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .leading)
+
+            GeometryReader { geo in
+                let width = geo.size.width
+                let filled = width * displayedProgressFraction
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.12))
+                        .frame(height: 3)
+                    Capsule()
+                        .fill(AppTheme.accent.opacity(0.9))
+                        .frame(width: max(filled, displayedProgressFraction > 0 ? 3 : 0), height: 3)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard playback.durationMs > 0 else { return }
+                            let ratio = min(max(value.location.x / width, 0), 1)
+                            scrubProgressMs = Int(ratio * Double(playback.durationMs))
+                        }
+                        .onEnded { value in
+                            guard playback.durationMs > 0 else {
+                                scrubProgressMs = nil
+                                return
+                            }
+                            let ratio = min(max(value.location.x / width, 0), 1)
+                            let target = Int(ratio * Double(playback.durationMs))
+                            scrubProgressMs = target
+                            Task {
+                                await playback.seekTo(positionMs: target)
+                                scrubProgressMs = nil
+                            }
+                        }
+                )
+            }
+            .frame(height: 14)
+
+            Text(Self.formatTime(playback.durationMs))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
+        }
+    }
+
     @ViewBuilder
     private var trailingControls: some View {
         if !SpotifyConfig.hasClientID {
@@ -117,24 +191,32 @@ struct SpotifyMiniPlayerView: View {
             .controlSize(.small)
             .disabled(playback.isBusy)
         } else if playback.resolvedTrack != nil {
-            HStack(spacing: 2) {
-                transportButton(
-                    systemName: "gobackward.10",
-                    help: "Voltar 10s"
-                ) {
-                    await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs)
+            HStack(spacing: 6) {
+                if showsSeekControls {
+                    transportButton(
+                        systemName: "gobackward.10",
+                        help: "Voltar 10s"
+                    ) {
+                        await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs)
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
+
                 transportButton(
                     systemName: playback.isPlaying ? "pause.fill" : "play.fill",
                     help: playback.isPlaying ? "Pausar" : "Tocar no Spotify"
                 ) {
                     await playback.togglePlay()
                 }
-                transportButton(
-                    systemName: "goforward.10",
-                    help: "Avançar 10s"
-                ) {
-                    await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs)
+
+                if showsSeekControls {
+                    transportButton(
+                        systemName: "goforward.10",
+                        help: "Avançar 10s"
+                    ) {
+                        await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs)
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
         } else if playback.isSearching || playback.isBusy {
@@ -152,10 +234,11 @@ struct SpotifyMiniPlayerView: View {
             Task { await action() }
         } label: {
             Image(systemName: systemName)
-                .font(.title3.weight(.semibold))
-                .frame(width: 34, height: 36)
+                .font(.body.weight(.semibold))
+                .frame(width: 34, height: 34)
         }
         .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
         .disabled(playback.isBusy)
         .help(help)
     }
@@ -228,5 +311,12 @@ struct SpotifyMiniPlayerView: View {
             return
         }
         artImage = await ArtistImageCache.image(from: url)
+    }
+
+    private static func formatTime(_ ms: Int) -> String {
+        let totalSeconds = max(ms, 0) / 1000
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return String(format: "%d:%02d", minutes, seconds)
     }
 }

@@ -3,6 +3,7 @@ import MacCifrasCore
 
 struct ReaderView: View {
     @Bindable var model: AppViewModel
+    @Bindable var playback: SpotifyPlaybackModel
     @State private var pageIndex = 0
     @State private var pageCount = 1
     /// Cached pages with pre-chunked columns — rebuilt only when content/layout inputs change.
@@ -93,12 +94,20 @@ struct ReaderView: View {
                     pageIndex = 0
                     invalidatePages(for: song)
                 }
+                .onKeyPress(.space) {
+                    Task { await playback.togglePlay() }
+                    return .handled
+                }
                 .onKeyPress(.leftArrow) {
-                    goToPreviousPage()
+                    Task {
+                        await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs)
+                    }
                     return .handled
                 }
                 .onKeyPress(.rightArrow) {
-                    goToNextPage()
+                    Task {
+                        await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs)
+                    }
                     return .handled
                 }
                 .onKeyPress(.upArrow) {
@@ -179,7 +188,7 @@ struct ReaderView: View {
             }
             .buttonStyle(.plain)
             .disabled(pageIndex <= 0)
-            .help("Página anterior (← ou ↑)")
+            .help("Página anterior (↑)")
 
             Text("\(pageIndex + 1)")
                 .font(.caption2.weight(.semibold).monospacedDigit())
@@ -199,7 +208,7 @@ struct ReaderView: View {
             }
             .buttonStyle(.plain)
             .disabled(pageIndex + 1 >= pageCount)
-            .help("Próxima página (→ ou ↓)")
+            .help("Próxima página (↓)")
         }
         .frame(width: Self.pageChromeWidth)
         .padding(.vertical, 6)
