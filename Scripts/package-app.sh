@@ -17,6 +17,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MacCifras"
 cp "$ROOT/MacCifrasApp/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [[ -f "$ROOT/MacCifrasApp/Resources/AppIcon.icns" ]]; then
+  cp "$ROOT/MacCifrasApp/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
 if [[ -f "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" ]]; then
   cp "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" "$APP/Contents/Resources/"
 fi
