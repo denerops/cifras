@@ -29,7 +29,7 @@ struct ReaderView: View {
                         ? pages[safePage]
                         : RenderedPage(columns: [])
 
-                    ZStack(alignment: .trailing) {
+                    ZStack {
                         ScrollView(.horizontal, showsIndicators: false) {
                             // `.equatable()` skips canvas body while the split-view width animates.
                             ReaderPageCanvas(
@@ -41,9 +41,9 @@ struct ReaderView: View {
                             )
                             .equatable()
                             .padding(.horizontal, 24)
-                            .padding(.trailing, 36)
                             .padding(.top, 12)
-                            .padding(.bottom, 16)
+                            .padding(.bottom, 18)
+                            // Center in the full reader width — right chrome/help overlay must not shift this.
                             .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
                             .id("\(song.id).p\(safePage)")
                             .transition(.opacity)
@@ -52,9 +52,13 @@ struct ReaderView: View {
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
 
                         pageChrome(pageIndex: safePage, pageCount: count)
-                            .padding(.trailing, 14)
+                            .fixedSize()
+                            .position(
+                                x: geo.size.width - Self.pageChromeTrailingInset - Self.pageChromeWidth / 2,
+                                y: geo.size.height / 2
+                            )
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: geo.size.width, height: geo.size.height)
                     .onAppear {
                         refreshPages(song: song, height: geo.size.height)
                     }
@@ -159,6 +163,9 @@ struct ReaderView: View {
         }
     }
 
+    private static let pageChromeWidth: CGFloat = 26
+    private static let pageChromeTrailingInset: CGFloat = 14
+
     private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
         VStack(spacing: 2) {
             Button {
@@ -192,7 +199,7 @@ struct ReaderView: View {
             .disabled(pageIndex + 1 >= pageCount)
             .help("Próxima página (→ ou ↓)")
         }
-        .frame(width: 26)
+        .frame(width: Self.pageChromeWidth)
         .padding(.vertical, 6)
         .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityElement(children: .contain)
@@ -386,10 +393,10 @@ struct ReaderView: View {
     }
 
     static func linesPerColumn(height: CGFloat, fontSize: Double) -> Int {
-        // Page chrome sits on the trailing edge now — use nearly full height.
-        let padding: CGFloat = 20
-        let available = max(height - padding, 48)
-        let rowHeight = CGFloat(fontSize) * 1.18 + 2
+        // Small bottom inset so the last line isn't clipped — keep packing dense.
+        let verticalChrome: CGFloat = 12 + 18
+        let available = max(height - verticalChrome, 48)
+        let rowHeight = CGFloat(fontSize) * 1.22 + 4
         return max(1, Int(floor(available / rowHeight)))
     }
 
