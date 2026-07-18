@@ -98,7 +98,7 @@ struct KeyboardKeysView: View {
     private func blackKey(active: Bool, pitch: Int) -> some View {
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(active ? AppTheme.chord : Color(red: 0.12, green: 0.11, blue: 0.10))
+                .fill(active ? AppTheme.chord : AppTheme.mist)
                 .overlay {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .strokeBorder(Color.black.opacity(0.45), lineWidth: 0.6)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Soft amber depth behind home / artist glass cards.
+/// Cool near-black depth with a soft lime bloom behind home / artist glass cards.
 struct LibraryAtmosphere: View {
     var body: some View {
         ZStack {
@@ -16,21 +16,21 @@ struct LibraryAtmosphere: View {
                 ],
                 colors: [
                     AppTheme.mist,
-                    AppTheme.bloom.opacity(0.80),
+                    AppTheme.bloom.opacity(0.90),
                     AppTheme.canvas,
-                    AppTheme.haze.opacity(0.85),
+                    AppTheme.haze.opacity(0.90),
                     AppTheme.mist.opacity(0.95),
                     AppTheme.bloom.opacity(0.55),
                     AppTheme.canvas,
-                    Color(red: 0.11, green: 0.09, blue: 0.07),
-                    AppTheme.haze.opacity(0.70),
+                    Color(red: 0.06, green: 0.06, blue: 0.06),
+                    AppTheme.haze.opacity(0.75),
                 ]
             )
-            .opacity(0.74)
+            .opacity(0.78)
 
             RadialGradient(
                 colors: [
-                    Color.white.opacity(0.055),
+                    Color.white.opacity(0.04),
                     Color.clear,
                 ],
                 center: UnitPoint(x: 0.18, y: 0.08),
@@ -40,7 +40,7 @@ struct LibraryAtmosphere: View {
 
             RadialGradient(
                 colors: [
-                    AppTheme.accent.opacity(0.12),
+                    AppTheme.accent.opacity(0.08),
                     Color.clear,
                 ],
                 center: UnitPoint(x: 0.82, y: 0.72),
@@ -50,9 +50,9 @@ struct LibraryAtmosphere: View {
 
             LinearGradient(
                 colors: [
-                    AppTheme.canvas.opacity(0.55),
+                    AppTheme.canvas.opacity(0.60),
                     Color.clear,
-                    AppTheme.canvas.opacity(0.38),
+                    AppTheme.canvas.opacity(0.42),
                 ],
                 startPoint: .top,
                 endPoint: .bottom

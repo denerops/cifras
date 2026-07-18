@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Custom principal title is centered; hide the system title label.
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
-        window.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.07, blue: 0.06, alpha: 1)
+        window.backgroundColor = NSColor(calibratedRed: 0.02, green: 0.02, blue: 0.02, alpha: 1)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
