@@ -97,9 +97,20 @@ struct ReaderView: View {
     private func pageContent(_ columns: [[[CifraToken]]]) -> some View {
         HStack(alignment: .top, spacing: 36) {
             ForEach(Array(columns.enumerated()), id: \.offset) { _, columnLines in
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(columnLines.enumerated()), id: \.offset) { _, lineTokens in
-                        lineView(lineTokens)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(Self.columnChunks(columnLines).enumerated()), id: \.offset) { _, chunk in
+                        switch chunk {
+                        case .plain(let line):
+                            lineView(line)
+                        case .tablature(let tabLines):
+                            TablatureBlockView(
+                                lines: tabLines,
+                                fontSize: model.fontSize,
+                                displayName: { model.displayName(for: $0) },
+                                chord: { model.chord(for: $0) },
+                                instrument: model.selectedInstrument
+                            )
+                        }
                     }
                 }
                 // Intrinsic width keeps monospace spacing; text stays left-aligned in each column.
@@ -110,6 +121,50 @@ struct ReaderView: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: true, vertical: false)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private enum ColumnChunk {
+        case plain([CifraToken])
+        case tablature([[CifraToken]])
+    }
+
+    /// Group contiguous tablature rows (plus leading chord line) for card rendering.
+    private static func columnChunks(_ lines: [[CifraToken]]) -> [ColumnChunk] {
+        var chunks: [ColumnChunk] = []
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            let startsTab =
+                isTabLine(line)
+                || isTabDecorationLine(line)
+                || (isChordOnlyLine(line)
+                    && index + 1 < lines.count
+                    && isTabLine(lines[index + 1]))
+
+            if startsTab {
+                var block: [[CifraToken]] = []
+                if isChordOnlyLine(line), index + 1 < lines.count, isTabLine(lines[index + 1]) {
+                    block.append(line)
+                    index += 1
+                }
+                while index < lines.count {
+                    let current = lines[index]
+                    if isTabLine(current) || isTabDecorationLine(current) {
+                        block.append(current)
+                        index += 1
+                        continue
+                    }
+                    break
+                }
+                if !block.isEmpty {
+                    chunks.append(.tablature(block))
+                }
+            } else {
+                chunks.append(.plain(line))
+                index += 1
+            }
+        }
+        return chunks
     }
 
     private func pageChrome(pageIndex: Int, pageCount: Int) -> some View {
@@ -175,8 +230,14 @@ struct ReaderView: View {
     @ViewBuilder
     private func tokenView(_ token: CifraToken) -> some View {
         switch token.kind {
-        case .text(let text), .tablatureText(let text):
+        case .text(let text):
             Text(text)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        case .tablatureText(let text):
+            // Fallback when a tab row isn't grouped into a block.
+            Text(TablatureBlockView.styledStaff(text))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
