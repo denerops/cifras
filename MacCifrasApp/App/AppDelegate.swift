@@ -3,6 +3,24 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Tab is reserved for focus navigation, so menu `.keyboardShortcut(.tab)` never fires.
     private var tabKeyMonitor: Any?
+    private var forwardedURLObserver: NSObjectProtocol?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Primary instance listens for URLs forwarded by a short-lived secondary process.
+        forwardedURLObserver = DistributedNotificationCenter.default().addObserver(
+            forName: .macCifrasForwardedOpenURL,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let raw = notification.object as? String,
+                  let url = URL(string: raw)
+            else { return }
+            Task { @MainActor in
+                NSApp.activate()
+                NotificationCenter.default.post(name: .macCifrasOpenIncomingURL, object: url)
+            }
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Bare SPM executables often launch without becoming a regular app,
@@ -70,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let tabKeyMonitor {
             NSEvent.removeMonitor(tabKeyMonitor)
         }
+        if let forwardedURLObserver {
+            DistributedNotificationCenter.default().removeObserver(forwardedURLObserver)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -86,8 +107,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        // If Launch Services started a second process for the URL, hand it off and quit.
+        if let primary = Self.olderInstance() {
+            for url in urls {
+                DistributedNotificationCenter.default().postNotificationName(
+                    .macCifrasForwardedOpenURL,
+                    object: url.absoluteString,
+                    userInfo: nil,
+                    deliverImmediately: true
+                )
+            }
+            primary.activate(options: [.activateAllWindows])
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+            }
+            return
+        }
+
+        NSApp.activate()
         for url in urls {
             NotificationCenter.default.post(name: .macCifrasOpenIncomingURL, object: url)
+        }
+    }
+
+    /// Another running copy of this app that launched before us (the “real” instance).
+    private static func olderInstance() -> NSRunningApplication? {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return nil }
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != myPID }
+        return others.min { a, b in
+            (a.launchDate ?? .distantFuture) < (b.launchDate ?? .distantFuture)
         }
     }
 }

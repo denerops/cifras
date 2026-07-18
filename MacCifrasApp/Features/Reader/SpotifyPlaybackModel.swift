@@ -1,0 +1,229 @@
+import Foundation
+import MacCifrasCore
+import Observation
+import os.log
+
+private let log = Logger(subsystem: "br.com.maccifras.app", category: "SpotifyPlayback")
+
+@MainActor
+@Observable
+final class SpotifyPlaybackModel {
+    var isConnected = false
+    var resolvedTrack: SpotifyTrack?
+    var isPlaying = false
+    var isBusy = false
+    var isSearching = false
+    var statusMessage: String?
+    var errorMessage: String?
+
+    private let client = SpotifyClient()
+    private let tokenStore = SpotifyTokenStore()
+    private let authController = SpotifyAuthController()
+    private var pollTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private var boundSongID: String?
+
+    init() {
+        isConnected = tokenStore.load() != nil
+    }
+
+    func bind(song: SongDocument?) {
+        let id = song?.id
+        guard id != boundSongID else { return }
+        boundSongID = id
+        resolvedTrack = nil
+        isPlaying = false
+        errorMessage = nil
+        statusMessage = nil
+        stopPolling()
+
+        guard let song else { return }
+        guard isConnected else {
+            statusMessage = SpotifyConfig.hasClientID
+                ? "Conecte o Spotify para tocar a música."
+                : "Configure o Client ID do Spotify para conectar."
+            return
+        }
+        searchTask?.cancel()
+        searchTask = Task { await search(for: song) }
+    }
+
+    func connect(andSearch song: SongDocument?) async {
+        errorMessage = nil
+        statusMessage = "Aguardando autorização no navegador…"
+        isBusy = true
+        defer {
+            isBusy = false
+            if statusMessage == "Aguardando autorização no navegador…" {
+                statusMessage = nil
+            }
+        }
+        do {
+            log.info("connect() begin")
+            let tokens = try await authController.connect()
+            try tokenStore.save(tokens)
+            isConnected = true
+            statusMessage = nil
+            errorMessage = nil
+            log.info("connect() success — searching track")
+            await refreshAfterConnect(song: song)
+        } catch is CancellationError {
+            log.info("connect() cancelled")
+            isConnected = tokenStore.load() != nil
+        } catch {
+            log.error("connect() failed: \(error.localizedDescription, privacy: .public)")
+            isConnected = tokenStore.load() != nil
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func disconnect() {
+        tokenStore.clear()
+        isConnected = false
+        resolvedTrack = nil
+        isPlaying = false
+        stopPolling()
+        statusMessage = "Conecte o Spotify para tocar a música."
+        errorMessage = nil
+    }
+
+    func handleOAuthCallback(_ url: URL) async {
+        log.info("handleOAuthCallback")
+        // Prefer waking a waiting connect(); otherwise complete in this process.
+        _ = authController.handleOpenURL(url)
+    }
+
+    func togglePlay() async {
+        errorMessage = nil
+        guard let track = resolvedTrack else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let token = try await validAccessToken()
+            if isPlaying {
+                try await client.pause(accessToken: token)
+                isPlaying = false
+                stopPolling()
+            } else {
+                try await client.play(uri: track.uri, accessToken: token)
+                isPlaying = true
+                startPolling()
+            }
+        } catch {
+            mapPlaybackError(error)
+        }
+    }
+
+    func refreshAfterConnect(song: SongDocument?) async {
+        boundSongID = nil
+        resolvedTrack = nil
+        isPlaying = false
+        errorMessage = nil
+        statusMessage = nil
+        stopPolling()
+        guard let song else { return }
+        boundSongID = song.id
+        await search(for: song)
+    }
+
+    // MARK: - Private
+
+    private func search(for song: SongDocument) async {
+        isSearching = true
+        statusMessage = nil
+        errorMessage = nil
+        defer { isSearching = false }
+        do {
+            let token = try await validAccessToken()
+            let track = try await client.searchTrack(
+                title: song.title,
+                artist: song.artist,
+                accessToken: token
+            )
+            guard !Task.isCancelled else { return }
+            resolvedTrack = track
+            let state = try? await client.playbackState(accessToken: token)
+            if let state, state.trackURI == track.uri {
+                isPlaying = state.isPlaying
+                if state.isPlaying { startPolling() }
+            }
+        } catch {
+            resolvedTrack = nil
+            if let spotify = error as? SpotifyError {
+                errorMessage = spotify.errorDescription
+                if case .notAuthorized = spotify {
+                    isConnected = false
+                }
+            } else {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func validAccessToken() async throws -> String {
+        guard var tokens = tokenStore.load() else {
+            isConnected = false
+            throw SpotifyError.notAuthorized
+        }
+        if tokens.isExpired {
+            guard let clientID = SpotifyConfig.clientID() else {
+                throw SpotifyError.missingClientID
+            }
+            let auth = SpotifyAuthSession(clientID: clientID)
+            do {
+                tokens = try await auth.refresh(using: tokens.refreshToken)
+                try tokenStore.save(tokens)
+            } catch {
+                tokenStore.clear()
+                isConnected = false
+                throw SpotifyError.notAuthorized
+            }
+        }
+        isConnected = true
+        return tokens.accessToken
+    }
+
+    private func mapPlaybackError(_ error: Error) {
+        if let spotify = error as? SpotifyError {
+            errorMessage = spotify.errorDescription
+            if case .notAuthorized = spotify {
+                isConnected = false
+            }
+            return
+        }
+        errorMessage = error.localizedDescription
+    }
+
+    private func startPolling() {
+        stopPolling()
+        pollTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled else { break }
+                await pollOnce()
+            }
+        }
+    }
+
+    private func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    private func pollOnce() async {
+        do {
+            let token = try await validAccessToken()
+            let state = try await client.playbackState(accessToken: token)
+            if let state {
+                isPlaying = state.isPlaying
+                if !state.isPlaying {
+                    stopPolling()
+                }
+            }
+        } catch {
+            if error is SpotifyError {
+                stopPolling()
+            }
+        }
+    }
+}

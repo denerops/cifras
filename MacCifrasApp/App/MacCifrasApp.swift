@@ -7,12 +7,19 @@ struct MacCifrasApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // Prefer the already-open window for maccifras:// (OAuth / deep links)
+                // instead of spawning a second WindowGroup scene.
+                .handlesExternalEvents(preferring: ["maccifras"], allowing: ["maccifras"])
                 .onOpenURL { url in
                     NotificationCenter.default.post(name: .macCifrasOpenIncomingURL, object: url)
                 }
         }
+        // Empty set → never open a *new* scene just to handle external URLs.
+        .handlesExternalEvents(matching: [])
         .defaultSize(width: 1100, height: 760)
         .commands {
+            // Avoid ⌘N creating a second blank library window.
+            CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .pasteboard) {
                 Button("Copiar") {
                     NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)

@@ -24,5 +24,11 @@ if [[ -f "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" ]]; then
   cp "$ROOT/MacCifrasApp/Resources/MacCifras.entitlements" "$APP/Contents/Resources/"
 fi
 chmod +x "$APP/Contents/MacOS/MacCifras"
+
+# Ad-hoc sign so Launch Services honors CFBundleURLTypes (maccifras://) reliably.
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+fi
+
 echo "App bundle: $APP"
 echo "Open with: open \"$APP\""

@@ -199,6 +199,7 @@ final class AppViewModel {
 
     /// Handles `maccifras://open?url=...` and direct Cifra Club links.
     func openIncomingURL(_ url: URL) async {
+        if IncomingURLParser.isSpotifyCallback(url) { return }
         guard let cifraURL = IncomingURLParser.cifraURLString(from: url) else {
             errorMessage = "Link inválido. Use uma URL do Cifra Club."
             return

@@ -17,7 +17,8 @@ public struct PagePaginatorOptions: Equatable, Sendable {
 public enum PagePaginator {
     /// Keep in sync with `ReaderView` / `ReaderPageCanvas` padding and VStack spacing.
     public static let readerTopPadding: CGFloat = 12
-    public static let readerBottomPadding: CGFloat = 18
+    /// Leaves room for the Spotify mini player overlay at the bottom of the reader.
+    public static let readerBottomPadding: CGFloat = 86
     public static let readerLineSpacing: CGFloat = 6
 
     private struct LineSegment {

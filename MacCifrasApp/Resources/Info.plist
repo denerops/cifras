@@ -45,6 +45,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>SpotifyClientID</key>
+	<string></string>
 </dict>
 </plist>
 

@@ -8,6 +8,8 @@ extension Notification.Name {
     static let macCifrasGoHome = Notification.Name("macCifrasGoHome")
     static let macCifrasOpenFromSafari = Notification.Name("macCifrasOpenFromSafari")
     static let macCifrasOpenIncomingURL = Notification.Name("macCifrasOpenIncomingURL")
+    /// Cross-process forward when Launch Services starts a second instance for a URL.
+    static let macCifrasForwardedOpenURL = Notification.Name("br.com.maccifras.forwardedOpenURL")
     static let macCifrasToggleSidebar = Notification.Name("macCifrasToggleSidebar")
     static let macCifrasSetColumns = Notification.Name("macCifrasSetColumns")
     static let macCifrasTransposeUp = Notification.Name("macCifrasTransposeUp")
@@ -20,6 +22,7 @@ extension Notification.Name {
 /// Wires menu / global shortcut notifications into the main app model.
 struct AppNotificationHandlers: ViewModifier {
     @Bindable var model: AppViewModel
+    var spotify: SpotifyPlaybackModel
     var onToggleSidebar: () -> Void
     var onShowHelp: () -> Void
 
@@ -45,7 +48,13 @@ struct AppNotificationHandlers: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasOpenIncomingURL)) { notification in
                 guard let url = notification.object as? URL else { return }
-                Task { await model.openIncomingURL(url) }
+                Task {
+                    if IncomingURLParser.isSpotifyCallback(url) {
+                        await spotify.handleOAuthCallback(url)
+                        return
+                    }
+                    await model.openIncomingURL(url)
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleSidebar)) { _ in
                 onToggleSidebar()

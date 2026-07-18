@@ -41,6 +41,7 @@ struct HelpSheetView: View {
                             ("3.", "Passe o mouse nos acordes para ver o diagrama."),
                             ("4.", "Navegue a cifra por páginas com as setas."),
                             ("5.", "Clique no artista na barra de título."),
+                            ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
                         ])
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

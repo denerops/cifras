@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var model = AppViewModel()
+    @State private var spotify = SpotifyPlaybackModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
     @State private var isHelpPresented = false
 
@@ -12,10 +13,24 @@ struct ContentView: View {
             .containerBackground(for: .window) {
                 AmbientBackground()
             }
+            .overlay(alignment: .bottomLeading) {
+                if model.isReading {
+                    SpotifyMiniPlayerView(
+                        playback: spotify,
+                        song: model.song,
+                        onConnect: {
+                            Task { await spotify.connect(andSearch: model.song) }
+                        }
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 helpFab
+                    .padding(.bottom, model.isReading ? 8 : 0)
             }
             .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
+            .animation(.smooth(duration: 0.2), value: model.isReading)
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
                 HelpSheetView()
@@ -32,9 +47,16 @@ struct ContentView: View {
                     Text(model.errorMessage ?? "")
                 }
             )
+            .onChange(of: model.song?.id) { _, _ in
+                spotify.bind(song: model.song)
+            }
+            .onAppear {
+                spotify.bind(song: model.song)
+            }
             .modifier(
                 AppNotificationHandlers(
                     model: model,
+                    spotify: spotify,
                     onToggleSidebar: toggleSidebar,
                     onShowHelp: { isHelpPresented = true }
                 )

@@ -1,0 +1,95 @@
+import Foundation
+
+public struct SpotifyTrack: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let uri: String
+    public let name: String
+    public let artistName: String
+    public let albumArtURL: URL?
+    public let durationMs: Int
+
+    public init(
+        id: String,
+        uri: String,
+        name: String,
+        artistName: String,
+        albumArtURL: URL?,
+        durationMs: Int
+    ) {
+        self.id = id
+        self.uri = uri
+        self.name = name
+        self.artistName = artistName
+        self.albumArtURL = albumArtURL
+        self.durationMs = durationMs
+    }
+}
+
+public struct SpotifyPlaybackState: Hashable, Sendable {
+    public var isPlaying: Bool
+    public var trackURI: String?
+    public var progressMs: Int
+
+    public init(isPlaying: Bool, trackURI: String? = nil, progressMs: Int = 0) {
+        self.isPlaying = isPlaying
+        self.trackURI = trackURI
+        self.progressMs = progressMs
+    }
+}
+
+public struct SpotifyTokenSet: Hashable, Sendable {
+    public var accessToken: String
+    public var refreshToken: String
+    public var expiresAt: Date
+
+    public init(accessToken: String, refreshToken: String, expiresAt: Date) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.expiresAt = expiresAt
+    }
+
+    public var isExpired: Bool {
+        Date().addingTimeInterval(60) >= expiresAt
+    }
+}
+
+public enum SpotifyError: LocalizedError, Sendable, Equatable {
+    case missingClientID
+    case notAuthorized
+    case authorizationDenied
+    case invalidCallback
+    case tokenExchangeFailed(String)
+    case httpStatus(Int, String?)
+    case noActiveDevice
+    case premiumRequired
+    case trackNotFound
+    case transport(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingClientID:
+            return "Informe o Client ID do app Spotify (Dashboard → Settings)."
+        case .notAuthorized:
+            return "Conecte sua conta Spotify para tocar a música."
+        case .authorizationDenied:
+            return "Autorização Spotify cancelada."
+        case .invalidCallback:
+            return "Callback Spotify inválido."
+        case .tokenExchangeFailed(let detail):
+            return "Falha ao obter token Spotify: \(detail)"
+        case .httpStatus(let code, let body):
+            if code == 401 { return "Sessão Spotify expirada. Conecte de novo." }
+            if code == 403 { return "Spotify Premium é necessário para controlar a reprodução." }
+            if code == 404 { return "Abra o Spotify e toque play uma vez para ativar um dispositivo." }
+            return body.map { "Erro Spotify HTTP \(code): \($0)" } ?? "Erro Spotify HTTP \(code)."
+        case .noActiveDevice:
+            return "Abra o Spotify e toque play uma vez para ativar um dispositivo."
+        case .premiumRequired:
+            return "Spotify Premium é necessário para controlar a reprodução."
+        case .trackNotFound:
+            return "Não achei essa música no Spotify."
+        case .transport(let message):
+            return message
+        }
+    }
+}
