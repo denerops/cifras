@@ -1,19 +1,6 @@
 import SwiftUI
 import MacCifrasCore
 
-enum RenderedChunk: Equatable {
-    case plain([CifraToken])
-    case tablature([[CifraToken]])
-}
-
-struct RenderedColumn: Equatable {
-    var chunks: [RenderedChunk]
-}
-
-struct RenderedPage: Equatable {
-    var columns: [RenderedColumn]
-}
-
 /// Isolated page surface. `Equatable` skips body work when only the split-view width is animating.
 struct ReaderPageCanvas: View, Equatable {
     let page: RenderedPage
@@ -42,8 +29,8 @@ struct ReaderPageCanvas: View, Equatable {
                             TablatureBlockView(
                                 lines: tabLines,
                                 fontSize: fontSize,
-                                displayName: { Transpose.chord($0, by: transposeSemitones) },
-                                chord: { song.chord(named: $0) },
+                                transposeSemitones: transposeSemitones,
+                                song: song,
                                 instrument: instrument
                             )
                         }
@@ -89,10 +76,12 @@ struct ReaderPageCanvas: View, Equatable {
                 .fixedSize(horizontal: true, vertical: false)
         case .chord(let name), .tablatureChord(let name):
             ChordBadge(
-                originalName: name,
-                displayName: Transpose.chord(name, by: transposeSemitones),
-                chord: song.chord(named: name),
-                instrument: instrument
+                model: ChordPresentation.resolve(
+                    bodyName: name,
+                    transposeSemitones: transposeSemitones,
+                    song: song,
+                    instrument: instrument
+                )
             )
         case .lineBreak:
             EmptyView()

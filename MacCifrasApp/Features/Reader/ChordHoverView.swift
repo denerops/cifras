@@ -2,15 +2,12 @@ import SwiftUI
 import MacCifrasCore
 
 struct ChordBadge: View {
-    let originalName: String
-    let displayName: String
-    let chord: Chord?
-    let instrument: InstrumentKind
+    let model: ChordBadgeModel
 
     @State private var isHovering = false
 
     var body: some View {
-        Text(displayName)
+        Text(model.displayName)
             .fontWeight(.semibold)
             .foregroundStyle(AppTheme.chord)
             .lineLimit(1)
@@ -36,11 +33,11 @@ struct ChordBadge: View {
     @ViewBuilder
     private var popoverBody: some View {
         Group {
-            if let shape = chord?.preferredShape(for: instrument) {
-                FretboardView(shape: shape, title: displayName)
+            if let shape = model.chord?.preferredShape(for: model.instrument) {
+                FretboardView(shape: shape, title: model.displayName)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(displayName)
+                    Text(model.displayName)
                         .font(.headline)
                     Text("Sem diagrama para este instrumento.")
                         .font(.caption)

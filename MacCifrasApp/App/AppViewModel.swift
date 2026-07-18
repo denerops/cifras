@@ -27,19 +27,22 @@ final class AppViewModel {
     var isReaderTitleHidden = false
     var path: [LibraryRoute] = []
 
-    private let client = CifraClubClient()
-    private let parser = CifraClubParser()
+    private let library: SongLibrary
     private let store: SongStore
 
     init(store: SongStore? = nil) {
         do {
-            self.store = try store ?? SongStore()
+            let resolved = try store ?? SongStore()
+            self.store = resolved
+            self.library = SongLibrary(store: resolved)
             refreshLibrary()
         } catch {
             // Fallback in-memory temp DB if Application Support fails.
             let temp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mac-cifras-fallback.sqlite")
-            self.store = try! SongStore(databaseURL: temp)
+            let fallback = try! SongStore(databaseURL: temp)
+            self.store = fallback
+            self.library = SongLibrary(store: fallback)
             errorMessage = error.localizedDescription
             refreshLibrary()
         }
@@ -128,44 +131,17 @@ final class AppViewModel {
         defer { isLoading = false }
 
         do {
-            let document = try store.loadSong(id: summary.id)
-            if hasBrokenLineBreaks(document) || needsTablatureReparse(document) {
+            switch try library.openStored(id: summary.id) {
+            case .stale(let sourceURL):
                 // Older cached parses stripped newlines / lacked tablature markers.
-                Task { await load(from: summary.sourceURL.absoluteString) }
-                return
+                Task { await load(from: sourceURL.absoluteString) }
+            case .ready(let document):
+                present(document)
+                path.removeAll()
+                refreshLibrary()
             }
-            try store.touch(songID: summary.id)
-            present(document)
-            path.removeAll()
-            refreshLibrary()
         } catch {
             errorMessage = error.localizedDescription
-        }
-    }
-
-    private func hasBrokenLineBreaks(_ document: SongDocument) -> Bool {
-        let breaks = document.tokens.reduce(into: 0) { count, token in
-            if case .lineBreak = token.kind { count += 1 }
-        }
-        let textChars = document.tokens.reduce(into: 0) { count, token in
-            switch token.kind {
-            case .text(let value), .tablatureText(let value):
-                count += value.count
-            default:
-                break
-            }
-        }
-        // A real cifra almost always has many line breaks. Zero/few with lots of text = broken cache.
-        return breaks < 3 && textChars > 80
-    }
-
-    /// Cached songs that still store tab as plain text need a re-fetch to mark tablature tokens.
-    private func needsTablatureReparse(_ document: SongDocument) -> Bool {
-        let hasMarked = document.tokens.contains(where: \.isTablature)
-        if hasMarked { return false }
-        return document.tokens.contains { token in
-            guard case .text(let value) = token.kind else { return false }
-            return value.range(of: #"^[EADGBCe]\|"#, options: .regularExpression) != nil
         }
     }
 
@@ -178,9 +154,7 @@ final class AppViewModel {
         defer { isLoading = false }
 
         do {
-            let (html, url) = try await client.fetchHTML(from: trimmed)
-            let document = try parser.parse(html: html, sourceURL: url)
-            _ = try store.upsert(song: document)
+            let document = try await library.openRemote(urlString: trimmed)
             present(document)
             path.removeAll()
             refreshLibrary()
@@ -195,7 +169,7 @@ final class AppViewModel {
             return
         }
         let trimmed = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard looksLikeCifraClubURL(trimmed) else {
+        guard SongLibrary.looksLikeCifraClubURL(trimmed) else {
             errorMessage = "Cole um link do Cifra Club."
             return
         }
@@ -204,7 +178,7 @@ final class AppViewModel {
 
     func handlePaste(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard looksLikeCifraClubURL(trimmed) else {
+        guard SongLibrary.looksLikeCifraClubURL(trimmed) else {
             errorMessage = "Cole um link do Cifra Club."
             return
         }
@@ -270,14 +244,6 @@ final class AppViewModel {
         fontSize = max(11, fontSize - 1)
     }
 
-    func displayName(for chordName: String) -> String {
-        Transpose.chord(chordName, by: transposeSemitones)
-    }
-
-    func chord(for bodyName: String) -> Chord? {
-        song?.chord(named: bodyName)
-    }
-
     private func present(_ document: SongDocument) {
         song = document
         transposeSemitones = 0
@@ -287,10 +253,5 @@ final class AppViewModel {
         } else {
             selectedInstrument = .guitar
         }
-    }
-
-    private func looksLikeCifraClubURL(_ value: String) -> Bool {
-        let lower = value.lowercased()
-        return lower.contains("cifraclub.com") || lower.contains("cifraclub.com.br")
     }
 }

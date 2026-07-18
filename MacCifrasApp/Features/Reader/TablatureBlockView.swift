@@ -5,8 +5,8 @@ import MacCifrasCore
 struct TablatureBlockView: View {
     let lines: [[CifraToken]]
     let fontSize: Double
-    let displayName: (String) -> String
-    let chord: (String) -> Chord?
+    let transposeSemitones: Int
+    let song: SongDocument
     let instrument: InstrumentKind
 
     private var charWidth: CGFloat { fontSize * 0.62 }
@@ -16,7 +16,7 @@ struct TablatureBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(headerLines.enumerated()), id: \.offset) { _, line in
-                if isDecorationLine(line) {
+                if TabLineClassifier.isTabDecorationLine(line) {
                     decorationView(line)
                 } else {
                     chordOrPlainLine(line)
@@ -43,16 +43,18 @@ struct TablatureBlockView: View {
     }
 
     private var headerLines: [[CifraToken]] {
-        Array(lines.prefix(while: { !isStringStaffLine($0) }))
+        Array(lines.prefix(while: { !TabLineClassifier.isStringStaffLine($0) }))
     }
 
     private var staffLines: [[CifraToken]] {
-        lines.filter(isStringStaffLine)
+        lines.filter(TabLineClassifier.isStringStaffLine)
     }
 
     private var trailingDecorations: [[CifraToken]] {
-        guard let lastStaff = lines.lastIndex(where: isStringStaffLine) else { return [] }
-        return Array(lines.suffix(from: lastStaff + 1)).filter(isDecorationLine)
+        guard let lastStaff = lines.lastIndex(where: TabLineClassifier.isStringStaffLine) else {
+            return []
+        }
+        return Array(lines.suffix(from: lastStaff + 1)).filter(TabLineClassifier.isTabDecorationLine)
     }
 
     @ViewBuilder
@@ -66,10 +68,12 @@ struct TablatureBlockView: View {
                     switch token.kind {
                     case .tablatureChord(let name), .chord(let name):
                         ChordBadge(
-                            originalName: name,
-                            displayName: displayName(name),
-                            chord: chord(name),
-                            instrument: instrument
+                            model: ChordPresentation.resolve(
+                                bodyName: name,
+                                transposeSemitones: transposeSemitones,
+                                song: song,
+                                instrument: instrument
+                            )
                         )
                     case .tablatureText(let text), .text(let text):
                         Text(text)
@@ -85,7 +89,7 @@ struct TablatureBlockView: View {
     }
 
     private func staffLineView(_ line: [CifraToken]) -> some View {
-        let parsed = Self.parseStaff(plainText(from: line))
+        let parsed = Self.parseStaff(TabLineClassifier.lineText(line))
 
         return HStack(spacing: 0) {
             Text(parsed.label.isEmpty ? " " : parsed.label)
@@ -141,40 +145,11 @@ struct TablatureBlockView: View {
     }
 
     private func decorationView(_ line: [CifraToken]) -> some View {
-        Text(plainText(from: line))
+        Text(TabLineClassifier.lineText(line))
             .font(.system(size: fontSize * 0.85, design: .monospaced))
             .foregroundStyle(AppTheme.accent.opacity(0.55))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private func plainText(from line: [CifraToken]) -> String {
-        line.compactMap { token -> String? in
-            switch token.kind {
-            case .text(let value), .tablatureText(let value):
-                return value
-            default:
-                return nil
-            }
-        }.joined()
-    }
-
-    private func isStringStaffLine(_ line: [CifraToken]) -> Bool {
-        let text = plainText(from: line).trimmingCharacters(in: .whitespaces)
-        if text.range(of: #"^[EADGBCe]\|"#, options: .regularExpression) != nil {
-            return true
-        }
-        guard line.contains(where: \.isTablature) else { return false }
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        return trimmed.contains("|") && (trimmed.contains("-") || trimmed.contains(where: \.isNumber))
-    }
-
-    private func isDecorationLine(_ line: [CifraToken]) -> Bool {
-        let text = plainText(from: line).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
-        return text.unicodeScalars.allSatisfy { scalar in
-            scalar == "↓" || scalar == "↑" || CharacterSet.whitespaces.contains(scalar)
-        }
     }
 
     // MARK: - Parsing
@@ -241,28 +216,5 @@ struct TablatureBlockView: View {
         }
 
         return ParsedStaff(label: label, cells: cells)
-    }
-
-    /// Fallback styling when a tab row isn't grouped into a block.
-    static func styledStaff(_ raw: String) -> AttributedString {
-        let parsed = parseStaff(raw)
-        var result = AttributedString(parsed.label.isEmpty ? "" : "\(parsed.label)|")
-        for cell in parsed.cells {
-            switch cell {
-            case .gap:
-                var dash = AttributedString("-")
-                dash.foregroundColor = Color.secondary.opacity(0.2)
-                result.append(dash)
-            case .bar:
-                var bar = AttributedString("|")
-                bar.foregroundColor = Color.secondary.opacity(0.35)
-                result.append(bar)
-            case .mark(let text, let kind):
-                var run = AttributedString(text)
-                run.foregroundColor = kind == .fret ? AppTheme.chord : AppTheme.accent.opacity(0.85)
-                result.append(run)
-            }
-        }
-        return result
     }
 }
