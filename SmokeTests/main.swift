@@ -99,6 +99,7 @@ struct SmokeTests {
 
             let artistSongs = try store.songs(forArtistID: artists[0].id)
             check("sqlite artist songs", artistSongs.count == 1)
+            check("sqlite artist slug", artists[0].slug == "oasis")
 
             let search = try store.search("wond")
             check("sqlite search song", search.songs.count == 1)
@@ -106,6 +107,40 @@ struct SmokeTests {
             let searchArtist = try store.search("oas")
             check("sqlite search artist", searchArtist.artists.count == 1)
             check("sqlite search artist also lists songs", !searchArtist.songs.isEmpty)
+
+            // Artist catalog list + merge
+            let catalogFixture = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("MacCifrasTests/Fixtures/oasis-musicas.html")
+            let catalogHTML = try String(contentsOf: catalogFixture, encoding: .utf8)
+            let catalogEntries = CifraClubParser().parseArtistSongList(
+                html: catalogHTML,
+                artistSlug: "oasis",
+                baseURL: URL(string: "https://www.cifraclub.com.br/oasis/musicas.html")!
+            )
+            check("catalog parse count", catalogEntries.count >= 3)
+            check("catalog parse wonderwall", catalogEntries.contains(where: { $0.title == "Wonderwall" }))
+            check(
+                "catalog parse anger",
+                catalogEntries.contains(where: { $0.title == "Don't Look Back In Anger" })
+            )
+            check(
+                "catalog excludes musicas.html",
+                !catalogEntries.contains(where: { $0.sourceURL.absoluteString.contains("musicas") })
+            )
+
+            try store.replaceCatalog(artistID: artists[0].id, slug: "oasis", entries: catalogEntries)
+            check("catalog sync not needed", !store.needsCatalogSync(artistID: artists[0].id))
+            let list = try store.songList(forArtistID: artists[0].id)
+            check("catalog list size", list.count == catalogEntries.count)
+            check("catalog wonderwall downloaded", list.first(where: { $0.title == "Wonderwall" })?.isDownloaded == true)
+            check(
+                "catalog anger not downloaded",
+                list.first(where: { $0.title == "Don't Look Back In Anger" })?.isDownloaded == false
+            )
+            let refreshed = try store.artists()
+            check("catalog count on artist", refreshed.first?.catalogCount == catalogEntries.count)
         } catch {
             print("FAIL sqlite \(error)")
             failures += 1

@@ -54,6 +54,113 @@ public struct CifraClubParser: Sendable {
         )
     }
 
+    /// Artist slug from a song URL (`/oasis/wonderwall/` → `oasis`).
+    public static func artistSlug(from url: URL) -> String? {
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard let slug = parts.first, !slug.isEmpty, !slug.contains(".") else { return nil }
+        return slug
+    }
+
+    /// Full song-list page for an artist slug.
+    public static func artistSongsListURL(slug: String) -> URL {
+        URL(string: "https://www.cifraclub.com.br/\(slug)/musicas.html")!
+    }
+
+    /// Parses `/{slug}/musicas.html` into ordered title + URL entries.
+    public func parseArtistSongList(
+        html: String,
+        artistSlug: String,
+        baseURL: URL
+    ) -> [ArtistCatalogEntry] {
+        var titlesByPath: [String: String] = [:]
+
+        func remember(title: String, path: String) {
+            let normalizedPath = path.hasSuffix("/") ? path : path + "/"
+            let trimmed = TextUnescape.javaScriptString(title)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            if titlesByPath[normalizedPath] == nil {
+                titlesByPath[normalizedPath] = trimmed
+            }
+        }
+
+        let ns = html as NSString
+        let full = NSRange(location: 0, length: ns.length)
+
+        // Escaped RSC payload: \"primaryLabel\":\"Wonderwall\" … \"href\":\"/oasis/wonderwall/\"
+        let escapedLabelPattern =
+            #"\\"primaryLabel\\"\s*:\s*\\"([^"\\]*)\\"[\s\S]{0,160}?\\"href\\"\s*:\s*\\"(/\#(artistSlug)/[a-zA-Z0-9_-]+/?)\\""#
+        if let regex = try? NSRegularExpression(pattern: escapedLabelPattern, options: []) {
+            regex.enumerateMatches(in: html, options: [], range: full) { match, _, _ in
+                guard let match, match.numberOfRanges > 2 else { return }
+                remember(
+                    title: ns.substring(with: match.range(at: 1)),
+                    path: ns.substring(with: match.range(at: 2))
+                )
+            }
+        }
+
+        // Plain JSON: "primaryLabel":"Wonderwall" … "href":"/oasis/wonderwall/"
+        let plainLabelPattern =
+            #""primaryLabel"\s*:\s*"([^"]+)"[\s\S]{0,160}?"href"\s*:\s*"(/\#(artistSlug)/[a-zA-Z0-9_-]+/?)"#
+        if let regex = try? NSRegularExpression(pattern: plainLabelPattern, options: []) {
+            regex.enumerateMatches(in: html, options: [], range: full) { match, _, _ in
+                guard let match, match.numberOfRanges > 2 else { return }
+                remember(
+                    title: ns.substring(with: match.range(at: 1)),
+                    path: ns.substring(with: match.range(at: 2))
+                )
+            }
+        }
+
+        var orderedPaths: [String] = []
+        var seen = Set<String>()
+        let hrefPattern = #"href=["'](/\#(artistSlug)/([a-zA-Z0-9_-]+)/?)["']"#
+        if let regex = try? NSRegularExpression(pattern: hrefPattern, options: [.caseInsensitive]) {
+            regex.enumerateMatches(in: html, options: [], range: full) { match, _, _ in
+                guard let match, match.numberOfRanges > 2 else { return }
+                let path = ns.substring(with: match.range(at: 1))
+                let songSlug = ns.substring(with: match.range(at: 2))
+                guard songSlug.lowercased() != "musicas" else { return }
+                let normalizedPath = path.hasSuffix("/") ? path : path + "/"
+                guard !seen.contains(normalizedPath) else { return }
+                seen.insert(normalizedPath)
+                orderedPaths.append(normalizedPath)
+                if titlesByPath[normalizedPath] == nil {
+                    titlesByPath[normalizedPath] = Self.displayTitle(fromSongSlug: songSlug)
+                }
+            }
+        }
+
+        // If the page only embeds RSC JSON (no <a href>), fall back to JSON order.
+        if orderedPaths.isEmpty {
+            orderedPaths = titlesByPath.keys.sorted()
+        }
+
+        let hostBase = baseURL.scheme.flatMap { scheme in
+            baseURL.host.map { "\(scheme)://\($0)" }
+        } ?? "https://www.cifraclub.com.br"
+
+        return orderedPaths.enumerated().compactMap { index, path in
+            guard let title = titlesByPath[path],
+                  let url = URL(string: hostBase + path)
+            else { return nil }
+            return ArtistCatalogEntry(title: title, sourceURL: url, sortIndex: index)
+        }
+    }
+
+    public static func displayTitle(fromSongSlug slug: String) -> String {
+        slug
+            .replacingOccurrences(of: "-", with: " ")
+            .split(separator: " ")
+            .map { part -> String in
+                let word = String(part)
+                guard let first = word.first else { return word }
+                return String(first).uppercased() + word.dropFirst()
+            }
+            .joined(separator: " ")
+    }
+
     /// Artist photo from the song-page sidebar (`#side-menu` → artist link).
     public func artistImageURL(in html: String) -> URL? {
         // `<div ... id="side-menu"><a href="/oasis/"><img src="https://akamai.sscdn.co/letras/...">`

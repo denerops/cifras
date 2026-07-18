@@ -37,14 +37,34 @@ public struct StoredSongSummary: Identifiable, Hashable, Sendable {
 public struct StoredArtist: Identifiable, Hashable, Sendable {
     public let id: Int64
     public let name: String
+    /// Locally downloaded cifras.
     public let songCount: Int
+    /// Entries from the remote artist catalog (0 if never synced).
+    public let catalogCount: Int
     public let imageURL: URL?
+    public let slug: String?
+    public let catalogSyncedAt: Date?
 
-    public init(id: Int64, name: String, songCount: Int, imageURL: URL? = nil) {
+    public init(
+        id: Int64,
+        name: String,
+        songCount: Int,
+        catalogCount: Int = 0,
+        imageURL: URL? = nil,
+        slug: String? = nil,
+        catalogSyncedAt: Date? = nil
+    ) {
         self.id = id
         self.name = name
         self.songCount = songCount
+        self.catalogCount = catalogCount
         self.imageURL = imageURL
+        self.slug = slug
+        self.catalogSyncedAt = catalogSyncedAt
+    }
+
+    public var listCount: Int {
+        max(songCount, catalogCount)
     }
 }
 

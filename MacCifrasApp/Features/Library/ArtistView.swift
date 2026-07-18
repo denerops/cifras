@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MacCifrasCore
 
@@ -7,9 +8,10 @@ struct ArtistView: View {
 
     @State private var headerAppeared = false
     @State private var backdropImage: NSImage?
+    @State private var isSyncingCatalog = false
 
-    private var songs: [StoredSongSummary] {
-        model.songs(for: artist)
+    private var songs: [ArtistSongListItem] {
+        model.songList(for: artist)
     }
 
     private var resolvedArtist: StoredArtist {
@@ -20,6 +22,18 @@ struct ArtistView: View {
         resolvedArtist.imageURL.map(ArtistArtwork.coverURL(from:))
     }
 
+    private var headerCountText: String {
+        let total = max(songs.count, resolvedArtist.listCount)
+        let downloaded = resolvedArtist.songCount
+        if total == 0 {
+            return "Nenhuma música"
+        }
+        if downloaded == total {
+            return total == 1 ? "1 música" : "\(total) músicas"
+        }
+        return "\(total) músicas · \(downloaded) salvas"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -27,9 +41,13 @@ struct ArtistView: View {
 
                 if songs.isEmpty {
                     ContentUnavailableView(
-                        "Sem músicas",
+                        isSyncingCatalog ? "Buscando cifras…" : "Sem músicas",
                         systemImage: "music.note",
-                        description: Text("Este artista ainda não tem cifras salvas.")
+                        description: Text(
+                            isSyncingCatalog
+                                ? "Carregando a lista completa deste artista."
+                                : "Este artista ainda não tem cifras na biblioteca."
+                        )
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
@@ -37,8 +55,8 @@ struct ArtistView: View {
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(songs) { song in
-                            SongRow(song: song) {
-                                model.openStoredSong(song)
+                            ArtistSongRow(song: song) {
+                                model.openArtistSong(song)
                             }
                             if song.id != songs.last?.id {
                                 Divider().opacity(0.35).padding(.leading, 12)
@@ -67,6 +85,9 @@ struct ArtistView: View {
             withAnimation(.easeOut(duration: 0.35)) {
                 headerAppeared = true
             }
+            isSyncingCatalog = true
+            await model.ensureArtistCatalog(artist)
+            isSyncingCatalog = false
         }
         .task(id: coverURL?.absoluteString) {
             await loadBackdrop()
@@ -100,9 +121,15 @@ struct ArtistView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                Text(songs.count == 1 ? "1 música salva" : "\(songs.count) músicas salvas")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(headerCountText)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    if isSyncingCatalog {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
             }
 
             Spacer(minLength: 0)
@@ -140,5 +167,38 @@ struct ArtistView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+}
+
+private struct ArtistSongRow: View {
+    let song: ArtistSongListItem
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Text(song.isDownloaded ? "Salva neste Mac" : "Toque para baixar")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if song.isDownloaded, !song.key.isEmpty {
+                    Text(song.key)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: song.isDownloaded ? "chevron.right" : "arrow.down.circle")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

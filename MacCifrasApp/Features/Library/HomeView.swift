@@ -163,7 +163,11 @@ struct ArtistRow: View {
                     Text(resolved.name)
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
-                    Text(resolved.songCount == 1 ? "1 música" : "\(resolved.songCount) músicas")
+                    Text(
+                        resolved.listCount == 1
+                            ? "1 música"
+                            : "\(resolved.listCount) músicas"
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

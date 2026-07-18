@@ -30,6 +30,7 @@ final class AppViewModel {
     private let library: SongLibrary
     private let store: SongStore
     private var artworkFetchIDs: Set<Int64> = []
+    private var catalogSyncIDs: Set<Int64> = []
 
     init(store: SongStore? = nil) {
         do {
@@ -127,12 +128,24 @@ final class AppViewModel {
     }
 
     func openStoredSong(_ summary: StoredSongSummary) {
+        openStoredSong(id: summary.id)
+    }
+
+    func openArtistSong(_ item: ArtistSongListItem) {
+        if let storedID = item.storedSongID, item.isDownloaded {
+            openStoredSong(id: storedID)
+            return
+        }
+        Task { await load(from: item.sourceURL.absoluteString) }
+    }
+
+    private func openStoredSong(id: Int64) {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            switch try library.openStored(id: summary.id) {
+            switch try library.openStored(id: id) {
             case .stale(let sourceURL):
                 // Older cached parses stripped newlines / lacked tablature markers.
                 Task { await load(from: sourceURL.absoluteString) }
@@ -228,6 +241,27 @@ final class AppViewModel {
             errorMessage = error.localizedDescription
             return []
         }
+    }
+
+    func songList(for artist: StoredArtist) -> [ArtistSongListItem] {
+        do {
+            return try store.songList(forArtistID: artist.id)
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
+        }
+    }
+
+    /// Background catalog sync when opening an artist page (stale / empty).
+    func ensureArtistCatalog(_ artist: StoredArtist) async {
+        guard !catalogSyncIDs.contains(artist.id) else { return }
+        catalogSyncIDs.insert(artist.id)
+        defer { catalogSyncIDs.remove(artist.id) }
+
+        _ = await library.syncArtistCatalogIfNeeded(artist: artist)
+        // Refresh even when sync was skipped — openRemote may have filled the catalog
+        // in a background task after the last library snapshot.
+        refreshLibrary()
     }
 
     /// Best-effort: recover artist photo from a saved song page when the library has none yet.

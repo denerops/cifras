@@ -76,7 +76,8 @@ public final class SongStore: @unchecked Sendable {
             }
 
             let now = Date().timeIntervalSince1970
-            let artistID = try upsertArtist(named: song.artist, imageURL: artistImageURL)
+            let slug = CifraClubParser.artistSlug(from: song.sourceURL)
+            let artistID = try upsertArtist(named: song.artist, imageURL: artistImageURL, slug: slug)
             let sourceURL = song.sourceURL.absoluteString
             let titleNormalized = SearchText.fold(song.title)
 
@@ -181,7 +182,10 @@ public final class SongStore: @unchecked Sendable {
     public func artists(limit: Int = 200) throws -> [StoredArtist] {
         try queue.sync {
             let sql = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
+            SELECT a.id, a.name,
+                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
             GROUP BY a.id
@@ -203,7 +207,10 @@ public final class SongStore: @unchecked Sendable {
     public func artist(named name: String) throws -> StoredArtist? {
         try queue.sync {
             let sql = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
+            SELECT a.id, a.name,
+                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
             LEFT JOIN songs s ON s.artist_id = a.id
             WHERE a.name = ? COLLATE NOCASE
@@ -215,6 +222,200 @@ public final class SongStore: @unchecked Sendable {
             bind(statement, 1, name)
             guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
             return storedArtist(from: statement)
+        }
+    }
+
+    public func artist(id: Int64) throws -> StoredArtist? {
+        try queue.sync {
+            let sql = """
+            SELECT a.id, a.name,
+                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   a.image_url, a.slug, a.catalog_synced_at
+            FROM artists a
+            LEFT JOIN songs s ON s.artist_id = a.id
+            WHERE a.id = ?
+            GROUP BY a.id
+            LIMIT 1;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, id)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+            return storedArtist(from: statement)
+        }
+    }
+
+    public static let catalogTTL: TimeInterval = 7 * 24 * 60 * 60
+
+    public func needsCatalogSync(artistID: Int64, ttl: TimeInterval = SongStore.catalogTTL) -> Bool {
+        queue.sync {
+            let sql = """
+            SELECT a.catalog_synced_at,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count
+            FROM artists a
+            WHERE a.id = ?
+            LIMIT 1;
+            """
+            let statement = try? prepare(sql)
+            defer { if let statement { sqlite3_finalize(statement) } }
+            guard let statement else { return true }
+            bind(statement, 1, artistID)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return true }
+            let catalogCount = sqlite3_column_int64(statement, 1)
+            if catalogCount == 0 { return true }
+            if sqlite3_column_type(statement, 0) == SQLITE_NULL { return true }
+            let synced = sqlite3_column_double(statement, 0)
+            return Date().timeIntervalSince1970 - synced >= ttl
+        }
+    }
+
+    public func replaceCatalog(artistID: Int64, slug: String, entries: [ArtistCatalogEntry]) throws {
+        try queue.sync {
+            let stamp = Date().timeIntervalSince1970
+            let updateArtist = try prepare("""
+            UPDATE artists
+            SET slug = ?, catalog_synced_at = ?
+            WHERE id = ?;
+            """)
+            defer { sqlite3_finalize(updateArtist) }
+            bind(updateArtist, 1, slug)
+            bind(updateArtist, 2, stamp)
+            bind(updateArtist, 3, artistID)
+            guard sqlite3_step(updateArtist) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+
+            let delete = try prepare("DELETE FROM artist_catalog WHERE artist_id = ?;")
+            defer { sqlite3_finalize(delete) }
+            bind(delete, 1, artistID)
+            guard sqlite3_step(delete) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+
+            let insert = try prepare("""
+            INSERT INTO artist_catalog (
+              artist_id, title, title_normalized, source_url, sort_index
+            ) VALUES (?, ?, ?, ?, ?);
+            """)
+            defer { sqlite3_finalize(insert) }
+
+            for entry in entries {
+                sqlite3_reset(insert)
+                sqlite3_clear_bindings(insert)
+                bind(insert, 1, artistID)
+                bind(insert, 2, entry.title)
+                bind(insert, 3, SearchText.fold(entry.title))
+                bind(insert, 4, entry.sourceURL.absoluteString)
+                bind(insert, 5, Int64(entry.sortIndex))
+                guard sqlite3_step(insert) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            }
+        }
+    }
+
+    /// Catalog ∪ downloaded songs for the artist page.
+    public func songList(forArtistID artistID: Int64) throws -> [ArtistSongListItem] {
+        try queue.sync {
+            let catalogSQL = """
+            SELECT title, source_url, sort_index
+            FROM artist_catalog
+            WHERE artist_id = ?
+            ORDER BY sort_index ASC, title COLLATE NOCASE ASC;
+            """
+            let catalogStatement = try prepare(catalogSQL)
+            defer { sqlite3_finalize(catalogStatement) }
+            bind(catalogStatement, 1, artistID)
+
+            var catalog: [(title: String, url: String, index: Int)] = []
+            while sqlite3_step(catalogStatement) == SQLITE_ROW {
+                catalog.append((
+                    columnText(catalogStatement, 0),
+                    columnText(catalogStatement, 1),
+                    Int(sqlite3_column_int(catalogStatement, 2))
+                ))
+            }
+
+            let songsSQL = """
+            SELECT s.id, s.title, s.source_url, s.key_name, s.capo
+            FROM songs s
+            WHERE s.artist_id = ?
+            ORDER BY s.title COLLATE NOCASE ASC;
+            """
+            let songsStatement = try prepare(songsSQL)
+            defer { sqlite3_finalize(songsStatement) }
+            bind(songsStatement, 1, artistID)
+
+            var songsByURL: [String: (id: Int64, title: String, key: String, capo: Int)] = [:]
+            var downloadedOrder: [String] = []
+            while sqlite3_step(songsStatement) == SQLITE_ROW {
+                let id = sqlite3_column_int64(songsStatement, 0)
+                let title = columnText(songsStatement, 1)
+                let url = columnText(songsStatement, 2)
+                let key = columnText(songsStatement, 3)
+                let capo = Int(sqlite3_column_int(songsStatement, 4))
+                songsByURL[url] = (id, title, key, capo)
+                downloadedOrder.append(url)
+            }
+
+            if catalog.isEmpty {
+                return downloadedOrder.compactMap { url in
+                    guard let song = songsByURL[url], let sourceURL = URL(string: url) else { return nil }
+                    return ArtistSongListItem(
+                        title: TextUnescape.javaScriptString(song.title),
+                        sourceURL: sourceURL,
+                        storedSongID: song.id,
+                        key: song.key,
+                        capo: song.capo,
+                        isDownloaded: true
+                    )
+                }
+            }
+
+            var usedURLs = Set<String>()
+            var result: [ArtistSongListItem] = []
+            for entry in catalog {
+                usedURLs.insert(entry.url)
+                let sourceURL = URL(string: entry.url) ?? URL(string: "https://www.cifraclub.com.br")!
+                if let song = songsByURL[entry.url] {
+                    result.append(
+                        ArtistSongListItem(
+                            title: TextUnescape.javaScriptString(song.title),
+                            sourceURL: sourceURL,
+                            storedSongID: song.id,
+                            key: song.key,
+                            capo: song.capo,
+                            isDownloaded: true
+                        )
+                    )
+                } else {
+                    result.append(
+                        ArtistSongListItem(
+                            title: TextUnescape.javaScriptString(entry.title),
+                            sourceURL: sourceURL,
+                            storedSongID: nil,
+                            isDownloaded: false
+                        )
+                    )
+                }
+            }
+
+            // Local songs not present in catalog (rare URL mismatch) still appear.
+            for url in downloadedOrder where !usedURLs.contains(url) {
+                guard let song = songsByURL[url], let sourceURL = URL(string: url) else { continue }
+                result.append(
+                    ArtistSongListItem(
+                        title: TextUnescape.javaScriptString(song.title),
+                        sourceURL: sourceURL,
+                        storedSongID: song.id,
+                        key: song.key,
+                        capo: song.capo,
+                        isDownloaded: true
+                    )
+                )
+            }
+            return result
         }
     }
 
@@ -261,7 +462,10 @@ public final class SongStore: @unchecked Sendable {
 
             // Accent-insensitive match via *_normalized columns.
             let artistSQL = """
-            SELECT a.id, a.name, COUNT(s.id) AS song_count, a.image_url
+            SELECT a.id, a.name,
+                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
             WHERE a.name_normalized LIKE ? ESCAPE '\\'
@@ -347,8 +551,35 @@ public final class SongStore: @unchecked Sendable {
         try execute("CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title);")
         try ensureTitleNormalizedColumn()
         try ensureArtistImageURLColumn()
+        try ensureArtistCatalogColumns()
+        try execute("""
+        CREATE TABLE IF NOT EXISTS artist_catalog (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          artist_id INTEGER NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          title_normalized TEXT NOT NULL,
+          source_url TEXT NOT NULL UNIQUE,
+          sort_index INTEGER NOT NULL DEFAULT 0
+        );
+        """)
+        try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_artist ON artist_catalog(artist_id);")
         try rebuildSearchNormalization()
         try purgeInvalidArtists()
+    }
+
+    private func ensureArtistCatalogColumns() throws {
+        let info = try prepare("PRAGMA table_info(artists);")
+        defer { sqlite3_finalize(info) }
+        var columns = Set<String>()
+        while sqlite3_step(info) == SQLITE_ROW {
+            columns.insert(columnText(info, 1))
+        }
+        if !columns.contains("slug") {
+            try execute("ALTER TABLE artists ADD COLUMN slug TEXT;")
+        }
+        if !columns.contains("catalog_synced_at") {
+            try execute("ALTER TABLE artists ADD COLUMN catalog_synced_at REAL;")
+        }
     }
 
     private func ensureTitleNormalizedColumn() throws {
@@ -530,7 +761,7 @@ public final class SongStore: @unchecked Sendable {
         )
     }
 
-    private func upsertArtist(named name: String, imageURL: URL?) throws -> Int64 {
+    private func upsertArtist(named name: String, imageURL: URL?, slug: String?) throws -> Int64 {
         let display: String
         if SearchText.isPlausibleArtistName(name) {
             display = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -541,11 +772,12 @@ public final class SongStore: @unchecked Sendable {
         let image = imageURL?.absoluteString
 
         let insert = try prepare("""
-        INSERT INTO artists (name, name_normalized, image_url)
-        VALUES (?, ?, ?)
+        INSERT INTO artists (name, name_normalized, image_url, slug)
+        VALUES (?, ?, ?, ?)
         ON CONFLICT(name_normalized) DO UPDATE SET
           name = excluded.name,
-          image_url = COALESCE(excluded.image_url, artists.image_url)
+          image_url = COALESCE(excluded.image_url, artists.image_url),
+          slug = COALESCE(excluded.slug, artists.slug)
         RETURNING id;
         """)
         defer { sqlite3_finalize(insert) }
@@ -556,6 +788,11 @@ public final class SongStore: @unchecked Sendable {
         } else {
             sqlite3_bind_null(insert, 3)
         }
+        if let slug, !slug.isEmpty {
+            bind(insert, 4, slug)
+        } else {
+            sqlite3_bind_null(insert, 4)
+        }
 
         guard sqlite3_step(insert) == SQLITE_ROW else {
             throw SongStoreError.stepFailed(errmsg())
@@ -564,12 +801,22 @@ public final class SongStore: @unchecked Sendable {
     }
 
     private func storedArtist(from statement: OpaquePointer?) -> StoredArtist {
-        let imageText = columnText(statement, 3)
+        let imageText = columnText(statement, 4)
+        let slugText = columnText(statement, 5)
+        let syncedAt: Date?
+        if sqlite3_column_type(statement, 6) == SQLITE_NULL {
+            syncedAt = nil
+        } else {
+            syncedAt = Date(timeIntervalSince1970: sqlite3_column_double(statement, 6))
+        }
         return StoredArtist(
             id: sqlite3_column_int64(statement, 0),
             name: columnText(statement, 1),
             songCount: Int(sqlite3_column_int(statement, 2)),
-            imageURL: imageText.isEmpty ? nil : URL(string: imageText)
+            catalogCount: Int(sqlite3_column_int(statement, 3)),
+            imageURL: imageText.isEmpty ? nil : URL(string: imageText),
+            slug: slugText.isEmpty ? nil : slugText,
+            catalogSyncedAt: syncedAt
         )
     }
 
