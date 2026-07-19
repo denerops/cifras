@@ -162,7 +162,7 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
-    public func recentSongs(limit: Int = 30) throws -> [StoredSongSummary] {
+    public func recentSongs(limit: Int = 10) throws -> [StoredSongSummary] {
         try queue.sync {
             let sql = """
             SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at

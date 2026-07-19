@@ -12,14 +12,12 @@ struct ArtistView: View {
     @State private var selectedInitial: String? = nil
     @State private var isSearchPresented = false
     @State private var listQuery = ""
-
-    private var allSongs: [ArtistSongListItem] {
-        model.songList(for: artist)
-    }
+    /// Cached catalog∪downloads — avoid hitting SQLite on every letter-tag click.
+    @State private var songs: [ArtistSongListItem] = []
 
     private var availableInitials: [String] {
         var letters = Set<Character>()
-        for song in allSongs {
+        for song in songs {
             if let letter = Self.initialLetter(for: song.title) {
                 letters.insert(letter)
             }
@@ -28,17 +26,14 @@ struct ArtistView: View {
     }
 
     private var filteredSongs: [ArtistSongListItem] {
-        var result = allSongs
         let query = listQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         // Name search spans the whole catalog; letter tags only apply when the field is empty.
         if !query.isEmpty {
             let folded = SearchText.fold(query)
-            return result.filter { SearchText.fold($0.title).contains(folded) }
+            return songs.filter { SearchText.fold($0.title).contains(folded) }
         }
-        if let selectedInitial {
-            result = result.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
-        }
-        return result
+        guard let selectedInitial else { return songs }
+        return songs.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
     }
 
     private var resolvedArtist: StoredArtist {
@@ -50,7 +45,7 @@ struct ArtistView: View {
     }
 
     private var headerCountText: String {
-        let total = max(allSongs.count, resolvedArtist.listCount)
+        let total = max(songs.count, resolvedArtist.listCount)
         let downloaded = resolvedArtist.songCount
         if total == 0 {
             return "Nenhuma música"
@@ -62,11 +57,13 @@ struct ArtistView: View {
     }
 
     var body: some View {
+        let visibleSongs = filteredSongs
+
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                if allSongs.isEmpty {
+                if songs.isEmpty {
                     ContentUnavailableView(
                         isSyncingCatalog ? "Buscando cifras…" : "Sem músicas",
                         systemImage: "music.note",
@@ -87,7 +84,7 @@ struct ArtistView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
-                    if filteredSongs.isEmpty {
+                    if visibleSongs.isEmpty {
                         ContentUnavailableView(
                             "Nenhum resultado",
                             systemImage: "magnifyingglass",
@@ -98,17 +95,23 @@ struct ArtistView: View {
                         .glassEffect(.regular, in: .rect(cornerRadius: 18))
                     } else {
                         LazyVStack(spacing: 0) {
-                            ForEach(filteredSongs) { song in
+                            ForEach(Array(visibleSongs.enumerated()), id: \.element.id) { offset, song in
                                 ArtistSongRow(song: song) {
                                     model.openArtistSong(song)
                                 }
-                                if song.id != filteredSongs.last?.id {
+                                if offset < visibleSongs.count - 1 {
                                     Divider().opacity(0.35).padding(.leading, 12)
                                 }
                             }
                         }
                         .padding(.vertical, 4)
                         .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                        // Letter changes rebuild hundreds of rows — skip list animation.
+                        .transaction { transaction in
+                            if listQuery.isEmpty {
+                                transaction.animation = nil
+                            }
+                        }
                     }
                 }
             }
@@ -116,7 +119,6 @@ struct ArtistView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
             .animation(.smooth(duration: 0.18), value: isSearchPresented)
-            .animation(.smooth(duration: 0.15), value: selectedInitial)
         }
         .background {
             ZStack {
@@ -130,6 +132,7 @@ struct ArtistView: View {
             selectedInitial = nil
             listQuery = ""
             isSearchPresented = false
+            reloadSongs()
             await model.ensureArtistArtwork(artist)
             await loadBackdrop()
             withAnimation(.easeOut(duration: 0.35)) {
@@ -138,15 +141,26 @@ struct ArtistView: View {
             isSyncingCatalog = true
             await model.ensureArtistCatalog(artist)
             isSyncingCatalog = false
+            reloadSongs()
         }
         .task(id: coverURL?.absoluteString) {
             await loadBackdrop()
+        }
+        .onChange(of: resolvedArtist.songCount) { _, _ in
+            reloadSongs()
+        }
+        .onChange(of: resolvedArtist.catalogCount) { _, _ in
+            reloadSongs()
         }
         .onChange(of: availableInitials) { _, letters in
             if let selectedInitial, !letters.contains(selectedInitial) {
                 self.selectedInitial = nil
             }
         }
+    }
+
+    private func reloadSongs() {
+        songs = model.songList(for: artist)
     }
 
     private var filterBar: some View {
@@ -215,21 +229,23 @@ struct ArtistView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .foregroundStyle(isSelected ? Color.black.opacity(0.9) : .primary)
+                .background {
+                    if isSelected {
+                        Capsule(style: .continuous)
+                            .fill(AppTheme.accent)
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(.white.opacity(0.06))
+                    }
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(.white.opacity(isSelected ? 0 : 0.08), lineWidth: 1)
+                }
+                // Whole capsule is tappable, not just the glyph.
+                .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
-        .background {
-            if isSelected {
-                Capsule(style: .continuous)
-                    .fill(AppTheme.accent)
-            } else {
-                Capsule(style: .continuous)
-                    .fill(.white.opacity(0.06))
-            }
-        }
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(.white.opacity(isSelected ? 0 : 0.08), lineWidth: 1)
-        }
     }
 
     private func loadBackdrop() async {
