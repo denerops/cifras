@@ -107,6 +107,11 @@ struct SmokeTests {
             let searchArtist = try store.search("oas")
             check("sqlite search artist", searchArtist.artists.count == 1)
             check("sqlite search artist also lists songs", !searchArtist.songs.isEmpty)
+            let shortPrefix = try store.search("w")
+            check("sqlite search ignores 1-char prefix", shortPrefix.isEmpty)
+            let capped = try store.search("so", artistLimit: 2, songLimit: 3)
+            check("sqlite search respects song cap", capped.songs.count <= 3)
+            check("sqlite search respects artist cap", capped.artists.count <= 2)
 
             // Artist catalog list + merge
             let catalogFixture = URL(fileURLWithPath: #filePath)
@@ -141,6 +146,21 @@ struct SmokeTests {
             )
             let refreshed = try store.artists()
             check("catalog count on artist", refreshed.first?.catalogCount == catalogEntries.count)
+
+            let catalogSearch = try store.search("anger")
+            check(
+                "search finds catalog-only song",
+                catalogSearch.songs.contains(where: { $0.title == "Don't Look Back In Anger" && !$0.isDownloaded })
+            )
+            let wonderSearch = try store.search("wond")
+            check(
+                "search prefers downloaded when both exist",
+                wonderSearch.songs.contains(where: { $0.title == "Wonderwall" && $0.isDownloaded })
+            )
+            check(
+                "search does not duplicate wonderwall",
+                wonderSearch.songs.filter { $0.title == "Wonderwall" }.count == 1
+            )
         } catch {
             print("FAIL sqlite \(error)")
             failures += 1

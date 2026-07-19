@@ -44,7 +44,6 @@ public final class SongStore: @unchecked Sendable {
         db = handle
         try execute("PRAGMA foreign_keys = ON;")
         try migrate()
-        try repairEscapedText()
     }
 
     deinit {
@@ -448,7 +447,12 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
-    public func search(_ query: String, limit: Int = 50) throws -> LibrarySearchResults {
+    /// Spotlight search. Caps keep short prefixes from flooding the UI while typing.
+    public func search(
+        _ query: String,
+        artistLimit: Int = 5,
+        songLimit: Int = 8
+    ) throws -> LibrarySearchResults {
         try queue.sync {
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
@@ -456,20 +460,30 @@ public final class SongStore: @unchecked Sendable {
             }
 
             let folded = SearchText.fold(trimmed)
+            // One-character prefixes match half the catalog — wait for a real stub.
+            guard folded.count >= 2 else {
+                return LibrarySearchResults(artists: [], songs: [])
+            }
+
             let escaped = escapeLIKE(folded)
             let contains = "%\(escaped)%"
             let prefix = "\(escaped)%"
+            let safeArtistLimit = max(1, artistLimit)
+            let safeSongLimit = max(1, songLimit)
 
             // Accent-insensitive match via *_normalized columns.
+            // Artists with catalog-only entries (no downloads yet) still appear.
             let artistSQL = """
             SELECT a.id, a.name,
-                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM songs s WHERE s.artist_id = a.id) AS song_count,
                    (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
                    a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
-            JOIN songs s ON s.artist_id = a.id
             WHERE a.name_normalized LIKE ? ESCAPE '\\'
-            GROUP BY a.id
+              AND (
+                EXISTS (SELECT 1 FROM songs s WHERE s.artist_id = a.id)
+                OR EXISTS (SELECT 1 FROM artist_catalog c WHERE c.artist_id = a.id)
+              )
             ORDER BY
               CASE WHEN a.name_normalized LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END,
               a.name COLLATE NOCASE ASC
@@ -479,38 +493,126 @@ public final class SongStore: @unchecked Sendable {
             defer { sqlite3_finalize(artistStatement) }
             bind(artistStatement, 1, contains)
             bind(artistStatement, 2, prefix)
-            bind(artistStatement, 3, Int64(limit))
+            bind(artistStatement, 3, Int64(safeArtistLimit))
 
             var artists: [StoredArtist] = []
             while sqlite3_step(artistStatement) == SQLITE_ROW {
                 artists.append(storedArtist(from: artistStatement))
             }
 
-            // Title hits rank first; artist-name hits still included.
-            let songSQL = """
-            SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
-            FROM songs s
-            JOIN artists a ON a.id = s.artist_id
-            WHERE s.title_normalized LIKE ? ESCAPE '\\'
-               OR a.name_normalized LIKE ? ESCAPE '\\'
-            ORDER BY
-              CASE
-                WHEN s.title_normalized LIKE ? ESCAPE '\\' THEN 0
-                WHEN s.title_normalized LIKE ? ESCAPE '\\' THEN 1
-                ELSE 2
-              END,
-              s.title COLLATE NOCASE ASC
-            LIMIT ?;
-            """
+            // Title hits first. Artist-name matches only for longer queries so typing
+            // "ca…" doesn't dump every song by Caetano into the song list.
+            let matchArtistName = folded.count >= 3
+            let songSQL: String
+            if matchArtistName {
+                songSQL = """
+                SELECT * FROM (
+                  SELECT
+                    s.id AS song_id,
+                    s.title AS title,
+                    s.artist_id AS artist_id,
+                    a.name AS artist_name,
+                    s.source_url AS source_url,
+                    s.key_name AS key_name,
+                    s.capo AS capo,
+                    CASE
+                      WHEN s.title_normalized LIKE ? ESCAPE '\\' THEN 0
+                      WHEN s.title_normalized LIKE ? ESCAPE '\\' THEN 1
+                      ELSE 2
+                    END AS rank
+                  FROM songs s
+                  JOIN artists a ON a.id = s.artist_id
+                  WHERE s.title_normalized LIKE ? ESCAPE '\\'
+                     OR a.name_normalized LIKE ? ESCAPE '\\'
+
+                  UNION ALL
+
+                  SELECT
+                    NULL AS song_id,
+                    c.title AS title,
+                    c.artist_id AS artist_id,
+                    a.name AS artist_name,
+                    c.source_url AS source_url,
+                    '' AS key_name,
+                    0 AS capo,
+                    CASE
+                      WHEN c.title_normalized LIKE ? ESCAPE '\\' THEN 0
+                      ELSE 1
+                    END AS rank
+                  FROM artist_catalog c
+                  JOIN artists a ON a.id = c.artist_id
+                  WHERE c.title_normalized LIKE ? ESCAPE '\\'
+                    AND NOT EXISTS (
+                      SELECT 1 FROM songs s WHERE s.source_url = c.source_url
+                    )
+                )
+                ORDER BY rank ASC, title COLLATE NOCASE ASC
+                LIMIT ?;
+                """
+            } else {
+                songSQL = """
+                SELECT * FROM (
+                  SELECT
+                    s.id AS song_id,
+                    s.title AS title,
+                    s.artist_id AS artist_id,
+                    a.name AS artist_name,
+                    s.source_url AS source_url,
+                    s.key_name AS key_name,
+                    s.capo AS capo,
+                    CASE
+                      WHEN s.title_normalized LIKE ? ESCAPE '\\' THEN 0
+                      ELSE 1
+                    END AS rank
+                  FROM songs s
+                  JOIN artists a ON a.id = s.artist_id
+                  WHERE s.title_normalized LIKE ? ESCAPE '\\'
+
+                  UNION ALL
+
+                  SELECT
+                    NULL AS song_id,
+                    c.title AS title,
+                    c.artist_id AS artist_id,
+                    a.name AS artist_name,
+                    c.source_url AS source_url,
+                    '' AS key_name,
+                    0 AS capo,
+                    CASE
+                      WHEN c.title_normalized LIKE ? ESCAPE '\\' THEN 0
+                      ELSE 1
+                    END AS rank
+                  FROM artist_catalog c
+                  JOIN artists a ON a.id = c.artist_id
+                  WHERE c.title_normalized LIKE ? ESCAPE '\\'
+                    AND NOT EXISTS (
+                      SELECT 1 FROM songs s WHERE s.source_url = c.source_url
+                    )
+                )
+                ORDER BY rank ASC, title COLLATE NOCASE ASC
+                LIMIT ?;
+                """
+            }
+
             let songStatement = try prepare(songSQL)
             defer { sqlite3_finalize(songStatement) }
-            bind(songStatement, 1, contains)
-            bind(songStatement, 2, contains)
-            bind(songStatement, 3, prefix)
-            bind(songStatement, 4, contains)
-            bind(songStatement, 5, Int64(limit))
+            if matchArtistName {
+                bind(songStatement, 1, prefix)
+                bind(songStatement, 2, contains)
+                bind(songStatement, 3, contains)
+                bind(songStatement, 4, contains)
+                bind(songStatement, 5, prefix)
+                bind(songStatement, 6, contains)
+                bind(songStatement, 7, Int64(safeSongLimit))
+            } else {
+                bind(songStatement, 1, prefix)
+                bind(songStatement, 2, contains)
+                bind(songStatement, 3, prefix)
+                bind(songStatement, 4, contains)
+                bind(songStatement, 5, Int64(safeSongLimit))
+            }
 
-            return LibrarySearchResults(artists: artists, songs: mapSongSummaries(songStatement))
+            return LibrarySearchResults(artists: artists, songs: mapSearchSongs(songStatement))
         }
     }
 
@@ -563,6 +665,9 @@ public final class SongStore: @unchecked Sendable {
         );
         """)
         try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_artist ON artist_catalog(artist_id);")
+        try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_title_normalized ON artist_catalog(title_normalized);")
+        // Repair escaped titles before rebuilding *_normalized (search depends on them).
+        try repairEscapedText()
         try rebuildSearchNormalization()
         try purgeInvalidArtists()
     }
@@ -709,11 +814,16 @@ public final class SongStore: @unchecked Sendable {
         }
 
         for item in repairs {
-            let update = try prepare("UPDATE songs SET title = ?, payload_json = ? WHERE id = ?;")
+            let update = try prepare("""
+            UPDATE songs
+            SET title = ?, title_normalized = ?, payload_json = ?
+            WHERE id = ?;
+            """)
             defer { sqlite3_finalize(update) }
             bind(update, 1, item.title)
-            bind(update, 2, item.payload)
-            bind(update, 3, item.id)
+            bind(update, 2, SearchText.fold(item.title))
+            bind(update, 3, item.payload)
+            bind(update, 4, item.id)
             guard sqlite3_step(update) == SQLITE_DONE else {
                 throw SongStoreError.stepFailed(errmsg())
             }
@@ -835,6 +945,28 @@ public final class SongStore: @unchecked Sendable {
                     key: columnText(statement, 6),
                     capo: Int(sqlite3_column_int(statement, 7)),
                     accessedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 8))
+                )
+            )
+        }
+        return result
+    }
+
+    private func mapSearchSongs(_ statement: OpaquePointer?) -> [LibrarySearchSong] {
+        var result: [LibrarySearchSong] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let urlString = columnText(statement, 4)
+            let storedID: Int64? = sqlite3_column_type(statement, 0) == SQLITE_NULL
+                ? nil
+                : sqlite3_column_int64(statement, 0)
+            result.append(
+                LibrarySearchSong(
+                    storedSongID: storedID,
+                    title: TextUnescape.javaScriptString(columnText(statement, 1)),
+                    artistID: sqlite3_column_int64(statement, 2),
+                    artistName: TextUnescape.javaScriptString(columnText(statement, 3)),
+                    sourceURL: URL(string: urlString) ?? URL(string: "https://www.cifraclub.com.br")!,
+                    key: columnText(statement, 5),
+                    capo: Int(sqlite3_column_int(statement, 6))
                 )
             )
         }

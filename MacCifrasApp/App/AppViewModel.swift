@@ -131,6 +131,14 @@ final class AppViewModel {
         openStoredSong(id: summary.id)
     }
 
+    func openSearchSong(_ song: LibrarySearchSong) {
+        if let storedID = song.storedSongID {
+            openStoredSong(id: storedID)
+            return
+        }
+        Task { await load(from: song.sourceURL.absoluteString) }
+    }
+
     func openArtistSong(_ item: ArtistSongListItem) {
         if let storedID = item.storedSongID, item.isDownloaded {
             openStoredSong(id: storedID)

@@ -87,6 +87,13 @@ final class ArtistCatalogTests: XCTestCase {
         XCTAssertEqual(refreshed.catalogCount, 2)
         XCTAssertEqual(refreshed.songCount, 1)
         XCTAssertEqual(refreshed.listCount, 2)
+
+        let catalogHit = try store.search("live")
+        XCTAssertTrue(catalogHit.songs.contains(where: { $0.title == "Live Forever" && !$0.isDownloaded }))
+
+        let downloadedHit = try store.search("wond")
+        XCTAssertEqual(downloadedHit.songs.filter { $0.title == "Wonderwall" }.count, 1)
+        XCTAssertTrue(downloadedHit.songs.contains(where: { $0.title == "Wonderwall" && $0.isDownloaded }))
     }
 
     private func loadFixture(_ name: String) throws -> String {

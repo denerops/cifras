@@ -94,7 +94,12 @@ struct ReaderView: View {
                     pageIndex = 0
                     invalidatePages(for: song)
                 }
-                .onKeyPress(.space) {
+                .onKeyPress(keys: [.space], phases: .down) { keyPress in
+                    // ⌥Space opens library search; bare Space = Spotify play/pause.
+                    if keyPress.modifiers.contains(.option) {
+                        model.openSearch()
+                        return .handled
+                    }
                     Task { await playback.togglePlay() }
                     return .handled
                 }

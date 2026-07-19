@@ -68,11 +68,44 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Spotlight hit: downloaded cifra and/or catalog stub (open by URL when not downloaded).
+public struct LibrarySearchSong: Identifiable, Hashable, Sendable {
+    public var id: String { sourceURL.absoluteString }
+
+    public let storedSongID: Int64?
+    public let title: String
+    public let artistID: Int64
+    public let artistName: String
+    public let sourceURL: URL
+    public let key: String
+    public let capo: Int
+
+    public init(
+        storedSongID: Int64?,
+        title: String,
+        artistID: Int64,
+        artistName: String,
+        sourceURL: URL,
+        key: String = "",
+        capo: Int = 0
+    ) {
+        self.storedSongID = storedSongID
+        self.title = title
+        self.artistID = artistID
+        self.artistName = artistName
+        self.sourceURL = sourceURL
+        self.key = key
+        self.capo = capo
+    }
+
+    public var isDownloaded: Bool { storedSongID != nil }
+}
+
 public struct LibrarySearchResults: Sendable {
     public let artists: [StoredArtist]
-    public let songs: [StoredSongSummary]
+    public let songs: [LibrarySearchSong]
 
-    public init(artists: [StoredArtist], songs: [StoredSongSummary]) {
+    public init(artists: [StoredArtist], songs: [LibrarySearchSong]) {
         self.artists = artists
         self.songs = songs
     }

@@ -12,7 +12,6 @@ struct ArtistView: View {
     @State private var selectedInitial: String? = nil
     @State private var isSearchPresented = false
     @State private var listQuery = ""
-    @FocusState private var isListSearchFocused: Bool
 
     private var allSongs: [ArtistSongListItem] {
         model.songList(for: artist)
@@ -30,13 +29,14 @@ struct ArtistView: View {
 
     private var filteredSongs: [ArtistSongListItem] {
         var result = allSongs
-        if let selectedInitial {
-            result = result.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
-        }
         let query = listQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Name search spans the whole catalog; letter tags only apply when the field is empty.
         if !query.isEmpty {
             let folded = SearchText.fold(query)
-            result = result.filter { SearchText.fold($0.title).contains(folded) }
+            return result.filter { SearchText.fold($0.title).contains(folded) }
+        }
+        if let selectedInitial {
+            result = result.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
         }
         return result
     }
@@ -168,11 +168,8 @@ struct ArtistView: View {
             Button {
                 withAnimation(.smooth(duration: 0.18)) {
                     isSearchPresented.toggle()
-                    if isSearchPresented {
-                        isListSearchFocused = true
-                    } else {
+                    if !isSearchPresented {
                         listQuery = ""
-                        isListSearchFocused = false
                     }
                 }
             } label: {
@@ -190,9 +187,12 @@ struct ArtistView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Buscar músicas…", text: $listQuery)
-                .textFieldStyle(.plain)
-                .focused($isListSearchFocused)
+            LiveTextField(
+                text: $listQuery,
+                placeholder: "Buscar músicas…",
+                autoFocus: true
+            )
+            .frame(maxWidth: .infinity, minHeight: 20)
             if !listQuery.isEmpty {
                 Button {
                     listQuery = ""

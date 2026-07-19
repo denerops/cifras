@@ -2,23 +2,25 @@ import SwiftUI
 import MacCifrasCore
 
 private enum SpotlightItem: Hashable {
-    case song(StoredSongSummary)
+    case song(LibrarySearchSong)
     case artist(StoredArtist)
 }
 
 struct SpotlightSearchView: View {
     @Bindable var model: AppViewModel
-    @FocusState private var isSearchFocused: Bool
     @State private var selectedIndex: Int = 0
+    /// Local snapshot so AppKit keystroke callbacks always force a SwiftUI redraw.
+    @State private var displayedQuery: String = ""
+    @State private var displayedResults = LibrarySearchResults(artists: [], songs: [])
+    @State private var resultsEpoch: Int = 0
 
     private var query: String {
-        model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var items: [SpotlightItem] {
-        // Artists first — searching a name should surface the artist, then their songs.
-        model.searchResults.artists.map(SpotlightItem.artist)
-            + model.searchResults.songs.map(SpotlightItem.song)
+        displayedResults.artists.map(SpotlightItem.artist)
+            + displayedResults.songs.map(SpotlightItem.song)
     }
 
     private var showsResultsPanel: Bool {
@@ -39,31 +41,25 @@ struct SpotlightSearchView: View {
                 if showsResultsPanel {
                     Divider().opacity(0.35)
                     resultsList
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .id(resultsEpoch)
                 }
             }
             .frame(width: 560, alignment: .top)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+            // Glass on a background layer so growing results aren't clipped by the effect.
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.clear)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: .black.opacity(0.25), radius: 36, y: 16)
             .padding(.horizontal, 24)
             .padding(.top, 56)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(.smooth(duration: 0.16), value: showsResultsPanel)
         }
         .transition(.opacity)
         .onAppear {
-            isSearchFocused = true
-            selectedIndex = 0
-            model.updateSearch()
-        }
-        .onChange(of: model.searchQuery) { _, _ in
-            selectedIndex = 0
-            model.updateSearch()
-        }
-        .onChange(of: items.count) { _, _ in
-            if selectedIndex >= items.count {
-                selectedIndex = max(0, items.count - 1)
-            }
+            syncDisplayedResults()
         }
         .onExitCommand {
             model.closeSearch()
@@ -76,18 +72,20 @@ struct SpotlightSearchView: View {
                 .font(.title2)
                 .foregroundStyle(.secondary)
 
-            TextField("Buscar músicas e artistas", text: $model.searchQuery)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($isSearchFocused)
-                .onSubmit {
-                    activateSelection()
-                }
+            LiveTextField(
+                text: $model.searchQuery,
+                placeholder: "Buscar músicas e artistas",
+                font: .systemFont(ofSize: 17, weight: .regular),
+                autoFocus: true,
+                onSubmit: activateSelection,
+                onTextChange: syncDisplayedResults
+            )
+            .frame(maxWidth: .infinity, minHeight: 24)
 
-            if !model.searchQuery.isEmpty {
+            if !displayedQuery.isEmpty {
                 Button {
                     model.searchQuery = ""
-                    model.updateSearch()
+                    syncDisplayedResults()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -102,7 +100,7 @@ struct SpotlightSearchView: View {
     @ViewBuilder
     private var resultsList: some View {
         if items.isEmpty {
-            Text("Nenhum resultado para “\(model.searchQuery)”")
+            Text("Nenhum resultado para “\(displayedQuery)”")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,13 +110,14 @@ struct SpotlightSearchView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        if !model.searchResults.artists.isEmpty {
+                        if !displayedResults.artists.isEmpty {
                             sectionLabel("Artistas")
-                            ForEach(Array(model.searchResults.artists.enumerated()), id: \.element.id) { offset, artist in
+                            ForEach(Array(displayedResults.artists.enumerated()), id: \.element.id) { offset, artist in
+                                let count = artist.listCount
                                 resultRow(
                                     index: offset,
                                     title: artist.name,
-                                    subtitle: artist.songCount == 1 ? "1 música" : "\(artist.songCount) músicas",
+                                    subtitle: count == 1 ? "1 música" : "\(count) músicas",
                                     artist: artist
                                 ) {
                                     selectArtist(artist)
@@ -130,10 +129,10 @@ struct SpotlightSearchView: View {
                             }
                         }
 
-                        if !model.searchResults.songs.isEmpty {
+                        if !displayedResults.songs.isEmpty {
                             sectionLabel("Músicas")
-                            ForEach(Array(model.searchResults.songs.enumerated()), id: \.element.id) { offset, song in
-                                let index = model.searchResults.artists.count + offset
+                            ForEach(Array(displayedResults.songs.enumerated()), id: \.element.id) { offset, song in
+                                let index = displayedResults.artists.count + offset
                                 resultRow(
                                     index: index,
                                     title: song.title,
@@ -148,14 +147,13 @@ struct SpotlightSearchView: View {
                     }
                     .padding(8)
                 }
-                .frame(maxHeight: min(CGFloat(items.count) * 54 + 40, 320))
+                .frame(maxHeight: min(CGFloat(max(items.count, 1)) * 54 + 40, 320))
                 .onChange(of: selectedIndex) { _, newValue in
                     withAnimation(.easeOut(duration: 0.12)) {
                         proxy.scrollTo(newValue, anchor: .center)
                     }
                 }
             }
-            .focusable()
             .onKeyPress(.upArrow) {
                 moveSelection(by: -1)
                 return .handled
@@ -165,6 +163,14 @@ struct SpotlightSearchView: View {
                 return .handled
             }
         }
+    }
+
+    private func syncDisplayedResults() {
+        model.updateSearch()
+        displayedQuery = model.searchQuery
+        displayedResults = model.searchResults
+        selectedIndex = 0
+        resultsEpoch &+= 1
     }
 
     private func sectionLabel(_ title: String) -> some View {
@@ -227,6 +233,8 @@ struct SpotlightSearchView: View {
     }
 
     private func activateSelection() {
+        // Ensure Enter uses the latest query even if a keystroke callback was coalesced.
+        syncDisplayedResults()
         guard items.indices.contains(selectedIndex) else { return }
         switch items[selectedIndex] {
         case .artist(let artist):
@@ -241,8 +249,8 @@ struct SpotlightSearchView: View {
         model.openArtist(artist)
     }
 
-    private func selectSong(_ song: StoredSongSummary) {
+    private func selectSong(_ song: LibrarySearchSong) {
         model.closeSearch()
-        model.openStoredSong(song)
+        model.openSearchSong(song)
     }
 }
