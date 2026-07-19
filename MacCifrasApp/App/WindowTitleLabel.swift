@@ -15,12 +15,12 @@ struct WindowTitleLabel: View {
                     Button(action: onArtistTap) {
                         Text(artistName)
                             .font(.headline)
-                            .foregroundStyle(isArtistHovered ? Color.accentColor : Color.secondary)
-                            .underline(isArtistHovered, color: .accentColor)
+                            .foregroundStyle(isArtistHovered ? AppTheme.accent : Color.secondary)
                             .lineLimit(1)
                     }
                     .buttonStyle(.plain)
                     .onHover { isArtistHovered = $0 }
+                    .animation(.easeOut(duration: 0.12), value: isArtistHovered)
                     .help("Ver músicas de \(artistName)")
                 } else {
                     Text(artistName)

@@ -61,7 +61,7 @@ struct AppNotificationHandlers: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasSetColumns)) { notification in
                 guard let count = notification.object as? Int else { return }
-                model.columnCount = max(1, min(3, count))
+                model.setColumnCount(count)
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasTransposeUp)) { _ in
                 model.transpose(1)
@@ -73,7 +73,7 @@ struct AppNotificationHandlers: ViewModifier {
                 model.resetTranspose()
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleTablature)) { _ in
-                model.hideTablature.toggle()
+                model.setHideTablature(!model.hideTablature)
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasShowHelp)) { _ in
                 onShowHelp()

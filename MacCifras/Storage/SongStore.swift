@@ -162,6 +162,84 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    public func songID(forSourceURL url: URL) throws -> Int64? {
+        try queue.sync {
+            let sql = "SELECT id FROM songs WHERE source_url = ? LIMIT 1;"
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, url.absoluteString)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+            return sqlite3_column_int64(statement, 0)
+        }
+    }
+
+    public func loadPrefs(songID: Int64) throws -> ReaderSongPrefs? {
+        try queue.sync {
+            let sql = """
+            SELECT song_id, transpose, column_count, font_size, instrument, hide_tablature,
+                   content_mode, scroll_mode, scroll_speed, metronome_bpm
+            FROM song_prefs
+            WHERE song_id = ?
+            LIMIT 1;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, songID)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+            let contentMode = ReaderContentMode(rawValue: columnText(statement, 6)) ?? .full
+            let scrollMode = ReaderScrollMode(rawValue: columnText(statement, 7)) ?? .pages
+            let instrumentRaw = Int(sqlite3_column_int(statement, 4))
+            return ReaderSongPrefs(
+                songID: sqlite3_column_int64(statement, 0),
+                transpose: Int(sqlite3_column_int(statement, 1)),
+                columnCount: Int(sqlite3_column_int(statement, 2)),
+                fontSize: sqlite3_column_double(statement, 3),
+                instrument: InstrumentKind(rawValue: instrumentRaw) ?? .guitar,
+                hideTablature: sqlite3_column_int(statement, 5) != 0,
+                contentMode: contentMode,
+                scrollMode: scrollMode,
+                scrollSpeed: sqlite3_column_double(statement, 8),
+                metronomeBPM: Int(sqlite3_column_int(statement, 9))
+            )
+        }
+    }
+
+    public func upsertPrefs(_ prefs: ReaderSongPrefs) throws {
+        try queue.sync {
+            let sql = """
+            INSERT INTO song_prefs (
+              song_id, transpose, column_count, font_size, instrument, hide_tablature,
+              content_mode, scroll_mode, scroll_speed, metronome_bpm
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(song_id) DO UPDATE SET
+              transpose = excluded.transpose,
+              column_count = excluded.column_count,
+              font_size = excluded.font_size,
+              instrument = excluded.instrument,
+              hide_tablature = excluded.hide_tablature,
+              content_mode = excluded.content_mode,
+              scroll_mode = excluded.scroll_mode,
+              scroll_speed = excluded.scroll_speed,
+              metronome_bpm = excluded.metronome_bpm;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, prefs.songID)
+            bind(statement, 2, Int64(prefs.transpose))
+            bind(statement, 3, Int64(prefs.columnCount))
+            bind(statement, 4, prefs.fontSize)
+            bind(statement, 5, Int64(prefs.instrument.rawValue))
+            bind(statement, 6, Int64(prefs.hideTablature ? 1 : 0))
+            bind(statement, 7, prefs.contentMode.rawValue)
+            bind(statement, 8, prefs.scrollMode.rawValue)
+            bind(statement, 9, prefs.scrollSpeed)
+            bind(statement, 10, Int64(prefs.metronomeBPM))
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
     public func recentSongs(limit: Int = 10) throws -> [StoredSongSummary] {
         try queue.sync {
             let sql = """
@@ -666,6 +744,20 @@ public final class SongStore: @unchecked Sendable {
         """)
         try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_artist ON artist_catalog(artist_id);")
         try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_title_normalized ON artist_catalog(title_normalized);")
+        try execute("""
+        CREATE TABLE IF NOT EXISTS song_prefs (
+          song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+          transpose INTEGER NOT NULL DEFAULT 0,
+          column_count INTEGER NOT NULL DEFAULT 2,
+          font_size REAL NOT NULL DEFAULT 15,
+          instrument INTEGER NOT NULL DEFAULT 1,
+          hide_tablature INTEGER NOT NULL DEFAULT 0,
+          content_mode TEXT NOT NULL DEFAULT 'full',
+          scroll_mode TEXT NOT NULL DEFAULT 'pages',
+          scroll_speed REAL NOT NULL DEFAULT 1.0,
+          metronome_bpm INTEGER NOT NULL DEFAULT 90
+        );
+        """)
         // Repair escaped titles before rebuilding *_normalized (search depends on them).
         try repairEscapedText()
         try rebuildSearchNormalization()

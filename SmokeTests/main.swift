@@ -101,6 +101,28 @@ struct SmokeTests {
             check("sqlite artist songs", artistSongs.count == 1)
             check("sqlite artist slug", artists[0].slug == "oasis")
 
+            let songID = try store.songID(forSourceURL: song.sourceURL)
+            check("sqlite song id lookup", songID != nil)
+            if let songID {
+                let prefs = ReaderSongPrefs(
+                    songID: songID,
+                    transpose: 2,
+                    columnCount: 3,
+                    fontSize: 18,
+                    instrument: .guitar,
+                    hideTablature: true,
+                    contentMode: .lyricsOnly,
+                    scrollMode: .continuous,
+                    scrollSpeed: 1.5,
+                    metronomeBPM: 110
+                )
+                try store.upsertPrefs(prefs)
+                let loaded = try store.loadPrefs(songID: songID)
+                check("sqlite prefs load transpose", loaded?.transpose == 2)
+                check("sqlite prefs load content", loaded?.contentMode == .lyricsOnly)
+                check("sqlite prefs load scroll", loaded?.scrollMode == .continuous)
+            }
+
             let search = try store.search("wond")
             check("sqlite search song", search.songs.count == 1)
             check("sqlite search song not artist", search.artists.isEmpty)

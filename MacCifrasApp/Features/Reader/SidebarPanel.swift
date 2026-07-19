@@ -13,19 +13,16 @@ struct SidebarPanel: View {
                             transposeControls
                         }
 
-                        controlBlock(title: "Colunas", systemImage: "rectangle.split.3x1") {
-                            Picker("Colunas", selection: $model.columnCount) {
-                                Text("1").tag(1)
-                                Text("2").tag(2)
-                                Text("3").tag(3)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .help("Atalhos: 1, 2 e 3")
+                        controlBlock(title: "Exibição", systemImage: "eye") {
+                            displayControls
+                        }
+
+                        controlBlock(title: "Layout", systemImage: "rectangle.split.3x1") {
+                            layoutControls
                         }
 
                         controlBlock(title: "Instrumento", systemImage: "guitars") {
-                            Picker("Instrumento", selection: $model.selectedInstrument) {
+                            Picker("Instrumento", selection: instrumentBinding) {
                                 ForEach(model.instrumentsForPicker) { instrument in
                                     Text(instrument.displayName).tag(instrument)
                                 }
@@ -35,16 +32,12 @@ struct SidebarPanel: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
-                        controlBlock(title: "Exibição", systemImage: "eye") {
-                            Toggle(isOn: $model.hideTablature) {
-                                Label("Ocultar tablaturas", systemImage: "guitars")
-                            }
-                            .toggleStyle(.switch)
-                            .help("Esconde blocos de tablatura da cifra (Tab)")
-                        }
-
                         controlBlock(title: "Texto", systemImage: "textformat.size") {
                             fontControls
+                        }
+
+                        controlBlock(title: "Metrônomo", systemImage: "metronome") {
+                            metronomeControls
                         }
                     }
                     .padding(16)
@@ -75,6 +68,26 @@ struct SidebarPanel: View {
                 Text(transposeCaption)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(model.transposeSemitones == 0 ? .secondary : .primary)
+            }
+
+            if let song = model.song {
+                HStack(spacing: 10) {
+                    if song.capo > 0 {
+                        Text("Capo \(song.capo)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(.white.opacity(0.08)))
+                    }
+                    if !song.tuning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(song.tuning)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
             }
 
             HStack(spacing: 8) {
@@ -113,6 +126,81 @@ struct SidebarPanel: View {
         }
     }
 
+    private var displayControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Conteúdo", selection: contentModeBinding) {
+                ForEach(ReaderContentMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Toggle(isOn: hideTablatureBinding) {
+                Label("Ocultar tablaturas", systemImage: "guitars")
+            }
+            .toggleStyle(.switch)
+            .help("Esconde blocos de tablatura da cifra (Tab)")
+            .disabled(model.contentMode == .chordsOnly)
+        }
+    }
+
+    private var layoutControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Modo", selection: scrollModeBinding) {
+                ForEach(ReaderScrollMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Picker("Colunas", selection: columnCountBinding) {
+                Text("1").tag(1)
+                Text("2").tag(2)
+                Text("3").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(model.scrollMode == .continuous)
+            .opacity(model.scrollMode == .continuous ? 0.45 : 1)
+            .help(model.scrollMode == .continuous ? "Colunas só no modo Páginas" : "Atalhos: 1, 2 e 3")
+
+            if model.scrollMode == .continuous {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Velocidade")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(String(format: "%.1f×", model.scrollSpeed))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(
+                        value: scrollSpeedBinding,
+                        in: 0.4...3.0,
+                        step: 0.1
+                    )
+                    .controlSize(.small)
+
+                    Button {
+                        model.toggleAutoScroll()
+                    } label: {
+                        Label(
+                            model.isAutoScrolling ? "Pausar scroll" : "Rolar automaticamente",
+                            systemImage: model.isAutoScrolling ? "pause.fill" : "play.fill"
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help("Atalho: S")
+                }
+            }
+        }
+    }
+
     private var fontControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -130,10 +218,7 @@ struct SidebarPanel: View {
             }
 
             Slider(
-                value: Binding(
-                    get: { model.fontSize },
-                    set: { model.fontSize = $0.rounded() }
-                ),
+                value: fontSizeBinding,
                 in: 11...28,
                 step: 1
             )
@@ -165,12 +250,96 @@ struct SidebarPanel: View {
         }
     }
 
+    private var metronomeControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(model.metronome.beatPulse ? AppTheme.accent : Color.secondary.opacity(0.25))
+                    .frame(width: 14, height: 14)
+                    .animation(.easeOut(duration: 0.08), value: model.metronome.beatPulse)
+
+                Text("\(model.metronomeBPM) BPM")
+                    .font(.title3.monospacedDigit().weight(.semibold))
+
+                Spacer()
+
+                Button {
+                    model.toggleMetronome()
+                } label: {
+                    Image(systemName: model.metronome.isRunning ? "stop.fill" : "play.fill")
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.borderedProminent)
+                .help(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
+            }
+
+            Slider(
+                value: Binding(
+                    get: { Double(model.metronomeBPM) },
+                    set: { model.setMetronomeBPM(Int($0.rounded())) }
+                ),
+                in: 40...240,
+                step: 1
+            )
+            .controlSize(.small)
+        }
+    }
+
     private var transposeCaption: String {
         if model.transposeSemitones == 0 {
             return "original"
         }
         let value = model.transposeSemitones
         return value > 0 ? "+\(value)" : "\(value)"
+    }
+
+    private var columnCountBinding: Binding<Int> {
+        Binding(
+            get: { model.columnCount },
+            set: { model.setColumnCount($0) }
+        )
+    }
+
+    private var hideTablatureBinding: Binding<Bool> {
+        Binding(
+            get: { model.hideTablature },
+            set: { model.setHideTablature($0) }
+        )
+    }
+
+    private var instrumentBinding: Binding<InstrumentKind> {
+        Binding(
+            get: { model.selectedInstrument },
+            set: { model.setSelectedInstrument($0) }
+        )
+    }
+
+    private var contentModeBinding: Binding<ReaderContentMode> {
+        Binding(
+            get: { model.contentMode },
+            set: { model.setContentMode($0) }
+        )
+    }
+
+    private var scrollModeBinding: Binding<ReaderScrollMode> {
+        Binding(
+            get: { model.scrollMode },
+            set: { model.setScrollMode($0) }
+        )
+    }
+
+    private var scrollSpeedBinding: Binding<Double> {
+        Binding(
+            get: { model.scrollSpeed },
+            set: { model.setScrollSpeed($0) }
+        )
+    }
+
+    private var fontSizeBinding: Binding<Double> {
+        Binding(
+            get: { model.fontSize },
+            set: { model.setFontSize($0) }
+        )
     }
 
     @ViewBuilder

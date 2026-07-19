@@ -6,10 +6,12 @@ struct ReaderView: View {
     @Bindable var playback: SpotifyPlaybackModel
     @State private var pageIndex = 0
     @State private var pageCount = 1
-    /// Cached pages with pre-chunked columns — rebuilt only when content/layout inputs change.
     @State private var pages: [RenderedPage] = [RenderedPage(columns: [])]
+    @State private var continuousPage: RenderedPage = RenderedPage(columns: [])
     @State private var layoutKey: PageLayoutKey?
     @State private var lastViewportHeight: CGFloat = 0
+    @State private var scrollAnchor = 0
+    @State private var autoScrollTask: Task<Void, Never>?
     @FocusState private var isReaderFocused: Bool
 
     private struct PageLayoutKey: Equatable {
@@ -17,120 +19,15 @@ struct ReaderView: View {
         var fontSizeTenths: Int
         var columnCount: Int
         var hideTablature: Bool
+        var contentMode: ReaderContentMode
+        var scrollMode: ReaderScrollMode
         var linesPerColumn: Int
     }
 
     var body: some View {
         Group {
             if let song = model.song {
-                GeometryReader { geo in
-                    let count = max(pages.count, 1)
-                    let safePage = min(pageIndex, count - 1)
-                    let page = pages.indices.contains(safePage)
-                        ? pages[safePage]
-                        : RenderedPage(columns: [])
-
-                    ZStack {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            // `.equatable()` skips canvas body while the split-view width animates.
-                            ReaderPageCanvas(
-                                page: page,
-                                fontSize: model.fontSize,
-                                transposeSemitones: model.transposeSemitones,
-                                instrument: model.selectedInstrument,
-                                song: song
-                            )
-                            .equatable()
-                            .padding(.horizontal, 24)
-                            .padding(.top, PagePaginator.readerTopPadding)
-                            .padding(.bottom, PagePaginator.readerBottomPadding)
-                            // Center in the full reader width — right chrome/help overlay must not shift this.
-                            .frame(minWidth: geo.size.width, maxHeight: .infinity, alignment: .top)
-                            .id("\(song.id).p\(safePage)")
-                            .transition(.opacity)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-
-                        pageChrome(pageIndex: safePage, pageCount: count)
-                            .fixedSize()
-                            .position(
-                                x: geo.size.width - Self.pageChromeTrailingInset - Self.pageChromeWidth / 2,
-                                y: geo.size.height / 2
-                            )
-                    }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .onAppear {
-                        refreshPages(song: song, height: geo.size.height)
-                    }
-                    .onChange(of: geo.size.height) { _, height in
-                        refreshPages(song: song, height: height)
-                    }
-                }
-                .focusable()
-                .focused($isReaderFocused)
-                .focusEffectDisabled()
-                .onAppear {
-                    isReaderFocused = true
-                    model.isReaderTitleHidden = false
-                }
-                .onChange(of: model.song?.id) { _, _ in
-                    pageIndex = 0
-                    layoutKey = nil
-                    isReaderFocused = true
-                    if let song = model.song {
-                        refreshPages(song: song, height: lastViewportHeight)
-                    }
-                }
-                .onChange(of: model.columnCount) { _, _ in
-                    pageIndex = 0
-                    invalidatePages(for: song)
-                }
-                .onChange(of: model.fontSize) { _, _ in
-                    pageIndex = 0
-                    invalidatePages(for: song)
-                }
-                .onChange(of: model.hideTablature) { _, _ in
-                    pageIndex = 0
-                    invalidatePages(for: song)
-                }
-                .onKeyPress(keys: [.space], phases: .down) { keyPress in
-                    // ⌥Space opens library search; bare Space = Spotify play/pause.
-                    if keyPress.modifiers.contains(.option) {
-                        model.openSearch()
-                        return .handled
-                    }
-                    Task { await playback.togglePlay() }
-                    return .handled
-                }
-                .onKeyPress(.leftArrow) {
-                    Task {
-                        await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs)
-                    }
-                    return .handled
-                }
-                .onKeyPress(.rightArrow) {
-                    Task {
-                        await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs)
-                    }
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    goToPreviousPage()
-                    return .handled
-                }
-                .onKeyPress(.downArrow) {
-                    goToNextPage()
-                    return .handled
-                }
-                .onKeyPress(.pageUp) {
-                    goToPreviousPage()
-                    return .handled
-                }
-                .onKeyPress(.pageDown) {
-                    goToNextPage()
-                    return .handled
-                }
+                readerSurface(song: song)
             } else {
                 Color.clear
             }
@@ -138,13 +35,167 @@ struct ReaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func invalidatePages(for song: SongDocument) {
-        layoutKey = nil
-        refreshPages(song: song, height: lastViewportHeight)
+    private func readerSurface(song: SongDocument) -> some View {
+        GeometryReader { geo in
+            Group {
+                if model.scrollMode == .continuous {
+                    continuousReader(song: song, width: geo.size.width)
+                } else {
+                    pagedReader(song: song, width: geo.size.width, height: geo.size.height)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .onAppear {
+                refreshLayout(song: song, height: geo.size.height)
+            }
+            .onChange(of: geo.size.height) { _, height in
+                refreshLayout(song: song, height: height)
+            }
+        }
+        .focusable()
+        .focused($isReaderFocused)
+        .focusEffectDisabled()
+        .onAppear {
+            isReaderFocused = true
+            model.isReaderTitleHidden = false
+            syncAutoScrollTask()
+        }
+        .onDisappear {
+            stopAutoScrollTask()
+        }
+        .onChange(of: model.song?.id) { _, _ in
+            resetForSongChange()
+        }
+        .onChange(of: model.columnCount) { _, _ in
+            pageIndex = 0
+            invalidateLayout(for: song)
+        }
+        .onChange(of: model.fontSize) { _, _ in
+            pageIndex = 0
+            invalidateLayout(for: song)
+        }
+        .onChange(of: model.hideTablature) { _, _ in
+            pageIndex = 0
+            invalidateLayout(for: song)
+        }
+        .onChange(of: model.contentMode) { _, _ in
+            pageIndex = 0
+            scrollAnchor = 0
+            invalidateLayout(for: song)
+        }
+        .onChange(of: model.scrollMode) { _, _ in
+            pageIndex = 0
+            scrollAnchor = 0
+            invalidateLayout(for: song)
+            syncAutoScrollTask()
+        }
+        .onChange(of: model.isAutoScrolling) { _, _ in
+            syncAutoScrollTask()
+        }
+        .onChange(of: model.scrollSpeed) { _, _ in
+            if model.isAutoScrolling {
+                syncAutoScrollTask()
+            }
+        }
+        .modifier(ReaderKeyHandlers(
+            model: model,
+            playback: playback,
+            onPreviousPage: goToPreviousPage,
+            onNextPage: goToNextPage
+        ))
     }
 
-    /// Rebuild cached pages only when the layout key changes.
-    private func refreshPages(song: SongDocument, height: CGFloat) {
+    private func resetForSongChange() {
+        pageIndex = 0
+        scrollAnchor = 0
+        layoutKey = nil
+        isReaderFocused = true
+        if let song = model.song {
+            refreshLayout(song: song, height: lastViewportHeight)
+        }
+        syncAutoScrollTask()
+    }
+
+    @ViewBuilder
+    private func pagedReader(song: SongDocument, width: CGFloat, height: CGFloat) -> some View {
+        let count = max(pages.count, 1)
+        let safePage = min(pageIndex, count - 1)
+        let page = pages.indices.contains(safePage)
+            ? pages[safePage]
+            : RenderedPage(columns: [])
+
+        ZStack {
+            ScrollView(.horizontal, showsIndicators: false) {
+                ReaderPageCanvas(
+                    page: page,
+                    fontSize: model.fontSize,
+                    transposeSemitones: model.transposeSemitones,
+                    instrument: model.selectedInstrument,
+                    song: song
+                )
+                .equatable()
+                .padding(.horizontal, 24)
+                .padding(.top, PagePaginator.readerTopPadding)
+                .padding(.bottom, PagePaginator.readerBottomPadding)
+                .frame(minWidth: width, maxHeight: .infinity, alignment: .top)
+                .id("\(song.id).p\(safePage)")
+                .transition(.opacity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+
+            pageChrome(pageIndex: safePage, pageCount: count)
+                .fixedSize()
+                .position(
+                    x: width - Self.pageChromeTrailingInset - Self.pageChromeWidth / 2,
+                    y: height / 2
+                )
+        }
+    }
+
+    @ViewBuilder
+    private func continuousReader(song: SongDocument, width: CGFloat) -> some View {
+        let chunks = continuousPage.columns.first?.chunks ?? []
+
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                ContinuousScrollCanvas(
+                    chunks: chunks,
+                    fontSize: model.fontSize,
+                    transposeSemitones: model.transposeSemitones,
+                    instrument: model.selectedInstrument,
+                    song: song
+                )
+                .padding(.horizontal, 24)
+                .padding(.top, PagePaginator.readerTopPadding)
+                .padding(.bottom, PagePaginator.readerBottomPadding)
+                .frame(minWidth: width, maxWidth: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: scrollAnchor) { _, newValue in
+                withAnimation(.linear(duration: 0.12)) {
+                    proxy.scrollTo(Self.scrollID(newValue), anchor: .top)
+                }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if model.isAutoScrolling {
+                Label("Auto-scroll", systemImage: "arrow.down")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(16)
+            }
+        }
+    }
+
+    private func invalidateLayout(for song: SongDocument) {
+        layoutKey = nil
+        refreshLayout(song: song, height: lastViewportHeight)
+    }
+
+    private func refreshLayout(song: SongDocument, height: CGFloat) {
         if height > 0 {
             lastViewportHeight = height
         }
@@ -159,23 +210,32 @@ struct ReaderView: View {
             fontSizeTenths: Int((model.fontSize * 10).rounded()),
             columnCount: model.columnCount,
             hideTablature: model.hideTablature,
+            contentMode: model.contentMode,
+            scrollMode: model.scrollMode,
             linesPerColumn: linesPerColumn
         )
         guard key != layoutKey else { return }
         layoutKey = key
 
-        let built = PagePaginator.paginate(
-            tokens: song.tokens,
-            options: PagePaginatorOptions(
-                columnCount: model.columnCount,
-                linesPerColumn: linesPerColumn,
-                hideTablature: model.hideTablature
-            )
+        let options = PagePaginatorOptions(
+            columnCount: model.scrollMode == .continuous ? 1 : model.columnCount,
+            linesPerColumn: model.scrollMode == .continuous ? 10_000 : linesPerColumn,
+            hideTablature: model.hideTablature,
+            contentMode: model.contentMode
         )
-        pages = built
-        pageCount = max(built.count, 1)
-        if pageIndex >= pageCount {
-            pageIndex = max(0, pageCount - 1)
+        let built = PagePaginator.paginate(tokens: song.tokens, options: options)
+
+        if model.scrollMode == .continuous {
+            continuousPage = built.first ?? RenderedPage(columns: [])
+            pages = [continuousPage]
+            pageCount = 1
+            pageIndex = 0
+        } else {
+            pages = built
+            pageCount = max(built.count, 1)
+            if pageIndex >= pageCount {
+                pageIndex = max(0, pageCount - 1)
+            }
         }
     }
 
@@ -234,5 +294,93 @@ struct ReaderView: View {
         withAnimation(.easeOut(duration: 0.14)) {
             pageIndex += 1
         }
+    }
+
+    private static func scrollID(_ index: Int) -> String {
+        "scroll-line-\(index)"
+    }
+
+    private func syncAutoScrollTask() {
+        stopAutoScrollTask()
+        guard model.scrollMode == .continuous, model.isAutoScrolling else { return }
+
+        let chunkCount = continuousPage.columns.first?.chunks.count ?? 0
+        guard chunkCount > 1 else {
+            model.isAutoScrolling = false
+            return
+        }
+
+        autoScrollTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let seconds = max(0.12, 0.9 / model.scrollSpeed)
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                guard model.isAutoScrolling, model.scrollMode == .continuous else { return }
+
+                let maxIndex = max((continuousPage.columns.first?.chunks.count ?? 1) - 1, 0)
+                if scrollAnchor >= maxIndex {
+                    model.isAutoScrolling = false
+                    return
+                }
+                scrollAnchor += 1
+            }
+        }
+    }
+
+    private func stopAutoScrollTask() {
+        autoScrollTask?.cancel()
+        autoScrollTask = nil
+    }
+}
+
+private struct ReaderKeyHandlers: ViewModifier {
+    @Bindable var model: AppViewModel
+    @Bindable var playback: SpotifyPlaybackModel
+    var onPreviousPage: () -> Void
+    var onNextPage: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onKeyPress(keys: [.space], phases: .down) { keyPress in
+                if keyPress.modifiers.contains(.option) {
+                    model.openSearch()
+                    return .handled
+                }
+                Task { await playback.togglePlay() }
+                return .handled
+            }
+            .onKeyPress(keys: [KeyEquivalent("s"), KeyEquivalent("S")], phases: .down) { _ in
+                guard model.scrollMode == .continuous else { return .ignored }
+                model.toggleAutoScroll()
+                return .handled
+            }
+            .onKeyPress(.leftArrow) {
+                Task { await playback.seekBy(deltaMs: -SpotifyPlaybackModel.seekStepMs) }
+                return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                Task { await playback.seekBy(deltaMs: SpotifyPlaybackModel.seekStepMs) }
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                guard model.scrollMode == .pages else { return .ignored }
+                onPreviousPage()
+                return .handled
+            }
+            .onKeyPress(.downArrow) {
+                guard model.scrollMode == .pages else { return .ignored }
+                onNextPage()
+                return .handled
+            }
+            .onKeyPress(.pageUp) {
+                guard model.scrollMode == .pages else { return .ignored }
+                onPreviousPage()
+                return .handled
+            }
+            .onKeyPress(.pageDown) {
+                guard model.scrollMode == .pages else { return .ignored }
+                onNextPage()
+                return .handled
+            }
     }
 }

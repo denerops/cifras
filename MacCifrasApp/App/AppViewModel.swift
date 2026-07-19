@@ -18,6 +18,12 @@ final class AppViewModel {
     var selectedInstrument: InstrumentKind = .guitar
     var columnCount: Int = 2
     var hideTablature: Bool = false
+    var contentMode: ReaderContentMode = .full
+    var scrollMode: ReaderScrollMode = .pages
+    var scrollSpeed: Double = 1.0
+    var isAutoScrolling = false
+    var metronomeBPM: Int = 90
+    let metronome = MetronomeEngine()
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
@@ -31,6 +37,9 @@ final class AppViewModel {
     private let store: SongStore
     private var artworkFetchIDs: Set<Int64> = []
     private var catalogSyncIDs: Set<Int64> = []
+    private var storedSongID: Int64?
+    private var prefsSaveTask: Task<Void, Never>?
+    private var isApplyingPrefs = false
 
     init(store: SongStore? = nil) {
         do {
@@ -60,7 +69,6 @@ final class AppViewModel {
         return "Mac Cifras"
     }
 
-
     var displayedKey: String {
         guard let song else { return "" }
         return Transpose.key(song.key, by: transposeSemitones)
@@ -87,10 +95,9 @@ final class AppViewModel {
     }
 
     func goHome() {
+        leaveReader()
         isSpotlightPresented = false
         isReaderTitleHidden = false
-        song = nil
-        transposeSemitones = 0
         path.removeAll()
         refreshLibrary()
     }
@@ -108,9 +115,9 @@ final class AppViewModel {
     }
 
     func openArtist(_ artist: StoredArtist) {
+        leaveReader()
         isSpotlightPresented = false
         isReaderTitleHidden = false
-        song = nil
         path = [.artist(artist)]
     }
 
@@ -158,7 +165,7 @@ final class AppViewModel {
                 // Older cached parses stripped newlines / lacked tablature markers.
                 Task { await load(from: sourceURL.absoluteString) }
             case .ready(let document):
-                present(document)
+                present(document, storedSongID: id)
                 path.removeAll()
                 refreshLibrary()
             }
@@ -177,7 +184,8 @@ final class AppViewModel {
 
         do {
             let document = try await library.openRemote(urlString: trimmed)
-            present(document)
+            let songID = try? store.songID(forSourceURL: document.sourceURL)
+            present(document, storedSongID: songID)
             path.removeAll()
             refreshLibrary()
         } catch {
@@ -298,28 +306,172 @@ final class AppViewModel {
 
     func transpose(_ delta: Int) {
         transposeSemitones = max(-11, min(11, transposeSemitones + delta))
+        schedulePrefsSave()
     }
 
     func resetTranspose() {
         transposeSemitones = 0
+        schedulePrefsSave()
     }
 
     func increaseFont() {
         fontSize = min(28, fontSize + 1)
+        schedulePrefsSave()
     }
 
     func decreaseFont() {
         fontSize = max(11, fontSize - 1)
+        schedulePrefsSave()
     }
 
-    private func present(_ document: SongDocument) {
-        song = document
+    func setColumnCount(_ value: Int) {
+        columnCount = max(1, min(3, value))
+        schedulePrefsSave()
+    }
+
+    func setHideTablature(_ value: Bool) {
+        hideTablature = value
+        schedulePrefsSave()
+    }
+
+    func setSelectedInstrument(_ value: InstrumentKind) {
+        selectedInstrument = value
+        schedulePrefsSave()
+    }
+
+    func setContentMode(_ value: ReaderContentMode) {
+        contentMode = value
+        schedulePrefsSave()
+    }
+
+    func setScrollMode(_ value: ReaderScrollMode) {
+        scrollMode = value
+        if value == .pages {
+            isAutoScrolling = false
+        }
+        schedulePrefsSave()
+    }
+
+    func setScrollSpeed(_ value: Double) {
+        scrollSpeed = min(3.0, max(0.4, value))
+        schedulePrefsSave()
+    }
+
+    func setFontSize(_ value: Double) {
+        fontSize = min(28, max(11, value.rounded()))
+        schedulePrefsSave()
+    }
+
+    func setMetronomeBPM(_ value: Int) {
+        metronomeBPM = max(40, min(240, value))
+        metronome.setBPM(metronomeBPM)
+        schedulePrefsSave()
+    }
+
+    func toggleMetronome() {
+        metronome.setBPM(metronomeBPM)
+        metronome.toggle()
+    }
+
+    func toggleAutoScroll() {
+        guard scrollMode == .continuous else { return }
+        isAutoScrolling.toggle()
+    }
+
+    /// Call from bindings that mutate prefs fields directly (sliders/pickers).
+    func notePrefsChanged() {
+        schedulePrefsSave()
+    }
+
+    private func leaveReader() {
+        prefsSaveTask?.cancel()
+        savePrefsNow()
+        metronome.stop()
+        isAutoScrolling = false
+        song = nil
+        storedSongID = nil
         transposeSemitones = 0
+    }
+
+    private func present(_ document: SongDocument, storedSongID: Int64?) {
+        prefsSaveTask?.cancel()
+        savePrefsNow()
+        metronome.stop()
+        isAutoScrolling = false
+
+        song = document
+        self.storedSongID = storedSongID
         isReaderTitleHidden = false
-        if let preferred = document.availableInstruments.first {
-            selectedInstrument = preferred
+
+        let preferred = document.availableInstruments.first ?? .guitar
+        if let storedSongID,
+           let prefs = try? store.loadPrefs(songID: storedSongID) {
+            applyPrefs(prefs, preferredInstrument: preferred)
+        } else if let storedSongID {
+            applyPrefs(
+                .defaults(songID: storedSongID, preferredInstrument: preferred),
+                preferredInstrument: preferred
+            )
         } else {
-            selectedInstrument = .guitar
+            isApplyingPrefs = true
+            transposeSemitones = 0
+            selectedInstrument = preferred
+            contentMode = .full
+            scrollMode = .pages
+            scrollSpeed = 1.0
+            metronomeBPM = 90
+            isApplyingPrefs = false
+        }
+        metronome.setBPM(metronomeBPM)
+    }
+
+    private func applyPrefs(_ prefs: ReaderSongPrefs, preferredInstrument: InstrumentKind) {
+        isApplyingPrefs = true
+        transposeSemitones = max(-11, min(11, prefs.transpose))
+        columnCount = max(1, min(3, prefs.columnCount))
+        fontSize = min(28, max(11, prefs.fontSize))
+        let allowed = song?.availableInstruments ?? []
+        if allowed.contains(prefs.instrument) {
+            selectedInstrument = prefs.instrument
+        } else {
+            selectedInstrument = preferredInstrument
+        }
+        hideTablature = prefs.hideTablature
+        contentMode = prefs.contentMode
+        scrollMode = prefs.scrollMode
+        scrollSpeed = min(3.0, max(0.4, prefs.scrollSpeed))
+        metronomeBPM = max(40, min(240, prefs.metronomeBPM))
+        isApplyingPrefs = false
+    }
+
+    private func schedulePrefsSave() {
+        guard !isApplyingPrefs, storedSongID != nil else { return }
+        prefsSaveTask?.cancel()
+        prefsSaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            savePrefsNow()
+        }
+    }
+
+    private func savePrefsNow() {
+        guard let storedSongID, song != nil else { return }
+        let prefs = ReaderSongPrefs(
+            songID: storedSongID,
+            transpose: transposeSemitones,
+            columnCount: columnCount,
+            fontSize: fontSize,
+            instrument: selectedInstrument,
+            hideTablature: hideTablature,
+            contentMode: contentMode,
+            scrollMode: scrollMode,
+            scrollSpeed: scrollSpeed,
+            metronomeBPM: metronomeBPM
+        )
+        do {
+            try store.upsertPrefs(prefs)
+        } catch {
+            // Non-fatal — reader keeps working without persistence.
         }
     }
 }

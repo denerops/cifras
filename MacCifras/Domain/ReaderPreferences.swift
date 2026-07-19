@@ -1,0 +1,72 @@
+import Foundation
+
+public enum ReaderContentMode: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case full
+    case lyricsOnly
+    case chordsOnly
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .full: return "Completa"
+        case .lyricsOnly: return "Só letra"
+        case .chordsOnly: return "Só acordes"
+        }
+    }
+}
+
+public enum ReaderScrollMode: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case pages
+    case continuous
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .pages: return "Páginas"
+        case .continuous: return "Scroll"
+        }
+    }
+}
+
+public struct ReaderSongPrefs: Hashable, Sendable {
+    public var songID: Int64
+    public var transpose: Int
+    public var columnCount: Int
+    public var fontSize: Double
+    public var instrument: InstrumentKind
+    public var hideTablature: Bool
+    public var contentMode: ReaderContentMode
+    public var scrollMode: ReaderScrollMode
+    public var scrollSpeed: Double
+    public var metronomeBPM: Int
+
+    public init(
+        songID: Int64,
+        transpose: Int = 0,
+        columnCount: Int = 2,
+        fontSize: Double = 15,
+        instrument: InstrumentKind = .guitar,
+        hideTablature: Bool = false,
+        contentMode: ReaderContentMode = .full,
+        scrollMode: ReaderScrollMode = .pages,
+        scrollSpeed: Double = 1.0,
+        metronomeBPM: Int = 90
+    ) {
+        self.songID = songID
+        self.transpose = transpose
+        self.columnCount = columnCount
+        self.fontSize = fontSize
+        self.instrument = instrument
+        self.hideTablature = hideTablature
+        self.contentMode = contentMode
+        self.scrollMode = scrollMode
+        self.scrollSpeed = scrollSpeed
+        self.metronomeBPM = metronomeBPM
+    }
+
+    public static func defaults(songID: Int64, preferredInstrument: InstrumentKind) -> ReaderSongPrefs {
+        ReaderSongPrefs(songID: songID, instrument: preferredInstrument)
+    }
+}

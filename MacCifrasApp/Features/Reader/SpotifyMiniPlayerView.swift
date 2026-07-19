@@ -43,7 +43,7 @@ struct SpotifyMiniPlayerView: View {
         }
         .padding(.trailing, 16)
         .padding(.bottom, 14)
-        .frame(maxWidth: 420, alignment: .trailing)
+        .frame(maxWidth: 340, alignment: .trailing)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .animation(.smooth(duration: 0.18), value: showsSeekControls)

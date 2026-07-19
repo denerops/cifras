@@ -5,11 +5,18 @@ public struct PagePaginatorOptions: Equatable, Sendable {
     public var columnCount: Int
     public var linesPerColumn: Int
     public var hideTablature: Bool
+    public var contentMode: ReaderContentMode
 
-    public init(columnCount: Int, linesPerColumn: Int, hideTablature: Bool) {
+    public init(
+        columnCount: Int,
+        linesPerColumn: Int,
+        hideTablature: Bool,
+        contentMode: ReaderContentMode = .full
+    ) {
         self.columnCount = columnCount
         self.linesPerColumn = linesPerColumn
         self.hideTablature = hideTablature
+        self.contentMode = contentMode
     }
 }
 
@@ -32,7 +39,11 @@ public enum PagePaginator {
         tokens: [CifraToken],
         options: PagePaginatorOptions
     ) -> [RenderedPage] {
-        let lines = visibleLines(from: tokens, hideTablature: options.hideTablature)
+        let lines = visibleLines(
+            from: tokens,
+            hideTablature: options.hideTablature,
+            contentMode: options.contentMode
+        )
         return buildPages(
             lines: lines,
             columnCount: options.columnCount,
@@ -116,30 +127,78 @@ public enum PagePaginator {
 
     public static func visibleLines(
         from tokens: [CifraToken],
-        hideTablature: Bool
+        hideTablature: Bool,
+        contentMode: ReaderContentMode = .full
     ) -> [[CifraToken]] {
-        let all = lines(from: tokens)
-        guard hideTablature else { return collapseBlankLines(all) }
+        // Chords-only drops tab staff; lyrics-only still respects the tablature toggle.
+        let hideTabs = hideTablature || contentMode == .chordsOnly
+        var working = lines(from: tokens)
 
-        var result: [[CifraToken]] = []
-        var index = 0
-        while index < all.count {
-            let line = all[index]
-            if TabLineClassifier.isTabLine(line) {
-                if let last = result.last, TabLineClassifier.isChordOnlyLine(last) {
-                    result.removeLast()
+        if hideTabs {
+            var stripped: [[CifraToken]] = []
+            var index = 0
+            while index < working.count {
+                let line = working[index]
+                if TabLineClassifier.isTabLine(line) {
+                    if let last = stripped.last, TabLineClassifier.isChordOnlyLine(last) {
+                        stripped.removeLast()
+                    }
+                    index += 1
+                    continue
                 }
+                if TabLineClassifier.isTabDecorationLine(line) {
+                    index += 1
+                    continue
+                }
+                stripped.append(line)
                 index += 1
-                continue
             }
-            if TabLineClassifier.isTabDecorationLine(line) {
-                index += 1
-                continue
-            }
-            result.append(line)
-            index += 1
+            working = stripped
         }
-        return collapseBlankLines(result)
+
+        switch contentMode {
+        case .full:
+            break
+        case .lyricsOnly:
+            working = working.compactMap { line in
+                if TabLineClassifier.isChordOnlyLine(line) { return nil }
+                let filtered = line.compactMap { token -> CifraToken? in
+                    switch token.kind {
+                    case .chord, .tablatureChord:
+                        return nil
+                    default:
+                        return token
+                    }
+                }
+                return filtered.isEmpty ? nil : filtered
+            }
+        case .chordsOnly:
+            working = working.compactMap { line in
+                if TabLineClassifier.isBlankLine(line) { return nil }
+                let hasChord = line.contains { token in
+                    switch token.kind {
+                    case .chord, .tablatureChord: return true
+                    default: return false
+                    }
+                }
+                guard hasChord || TabLineClassifier.isChordOnlyLine(line) else { return nil }
+                let filtered = line.compactMap { token -> CifraToken? in
+                    switch token.kind {
+                    case .chord, .tablatureChord:
+                        return token
+                    case .text(let value), .tablatureText(let value):
+                        // Keep spacing between chords for rough alignment.
+                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                        return trimmed.isEmpty ? token : CifraToken(kind: .text(String(repeating: " ", count: max(value.count, 1))))
+                    case .lineBreak:
+                        return token
+                    }
+                }
+                return filtered.isEmpty ? nil : filtered
+            }
+        }
+
+        return collapseBlankLines(working)
     }
 
     public static func lines(from tokens: [CifraToken]) -> [[CifraToken]] {

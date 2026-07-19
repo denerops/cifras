@@ -37,10 +37,10 @@ struct HelpSheetView: View {
 
                         shortcutSection("Como usar", rows: [
                             ("1.", "Cole um link (⌘V) ou busque na biblioteca (⌥Space)."),
-                            ("2.", "Abra o menu lateral (M) para tom, colunas e texto."),
-                            ("3.", "Passe o mouse nos acordes para ver o diagrama."),
-                            ("4.", "Navegue a cifra por páginas com ↑ ↓."),
-                            ("5.", "Clique no artista na barra de título."),
+                            ("2.", "Abra o menu lateral (M) para tom, layout, scroll e metrônomo."),
+                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra."),
+                            ("4.", "Passe o mouse nos acordes para ver o diagrama."),
+                            ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
                         ])
                     }
@@ -48,6 +48,7 @@ struct HelpSheetView: View {
 
                     shortcutSection("Leitura da cifra", rows: [
                         ("↑ ↓", "Mudar de página"),
+                        ("S", "Play / pause do auto-scroll (modo Scroll)"),
                         ("Space", "Play / pause no Spotify"),
                         ("← →", "Voltar / avançar 10s no Spotify"),
                         ("1 / 2 / 3", "Usar 1, 2 ou 3 colunas"),

@@ -61,6 +61,54 @@ final class PagePaginatorTests: XCTestCase {
         XCTAssertFalse(TabLineClassifier.isTabLine(line))
     }
 
+    func testLyricsOnlyDropsChordsAndChordOnlyLines() {
+        let tokens: [CifraToken] = [
+            .init(kind: .chord("Em")),
+            .init(kind: .chord("G")),
+            .init(kind: .lineBreak),
+            .init(kind: .text("hoje a noite")),
+            .init(kind: .lineBreak),
+            .init(kind: .chord("C")),
+            .init(kind: .text(" não tem luar")),
+            .init(kind: .lineBreak),
+        ]
+        let lines = PagePaginator.visibleLines(
+            from: tokens,
+            hideTablature: false,
+            contentMode: .lyricsOnly
+        )
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(TabLineClassifier.lineText(lines[0]), "hoje a noite")
+        XCTAssertEqual(TabLineClassifier.lineText(lines[1]), " não tem luar")
+        XCTAssertFalse(lines[1].contains(where: {
+            if case .chord = $0.kind { return true }
+            return false
+        }))
+    }
+
+    func testChordsOnlyKeepsChordsDropsPureLyrics() {
+        let tokens: [CifraToken] = [
+            .init(kind: .chord("Em")),
+            .init(kind: .lineBreak),
+            .init(kind: .text("only lyrics")),
+            .init(kind: .lineBreak),
+            .init(kind: .chord("G")),
+            .init(kind: .text(" with words")),
+            .init(kind: .lineBreak),
+        ]
+        let lines = PagePaginator.visibleLines(
+            from: tokens,
+            hideTablature: false,
+            contentMode: .chordsOnly
+        )
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertTrue(TabLineClassifier.isChordOnlyLine(lines[0]))
+        XCTAssertTrue(lines[1].contains(where: {
+            if case .chord("G") = $0.kind { return true }
+            return false
+        }))
+    }
+
     func testLinesPerColumnLeavesBottomSlack() {
         let fontSize = 15.0
         let height: CGFloat = 600
