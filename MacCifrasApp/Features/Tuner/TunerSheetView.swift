@@ -52,15 +52,23 @@ struct TunerSheetView: View {
         .padding(.bottom, 8)
     }
 
+    private var needlePosition: Double {
+        engine.hasSignal ? engine.gaugePosition : 0
+    }
+
     private var gauge: some View {
         VStack(spacing: 6) {
             TunerGauge(
-                position: engine.gaugePosition,
+                position: needlePosition,
                 isInTune: engine.isInTune,
                 hasSignal: engine.hasSignal
             )
-            .frame(height: 168)
+            .frame(height: 180)
             .padding(.top, 4)
+            .animation(
+                .spring(response: 0.42, dampingFraction: 0.78, blendDuration: 0),
+                value: needlePosition
+            )
 
             Text(engine.noteName)
                 .font(.system(size: 72, weight: .bold, design: .rounded))
@@ -129,17 +137,33 @@ struct TunerSheetView: View {
 }
 
 /// Semicircle tachometer: left = flat, center = in tune, right = sharp.
-private struct TunerGauge: View {
+/// `Animatable` lets SwiftUI interpolate `position` so the needle sweeps the arc.
+private struct TunerGauge: View, @MainActor Animatable {
     var position: Double
     var isInTune: Bool
     var hasSignal: Bool
+
+    var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
 
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
             Canvas { context, canvasSize in
-                let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height * 0.92)
-                let radius = min(canvasSize.width * 0.46, canvasSize.height * 0.95)
+                // Keep stroke (10pt) + outer ticks inside the canvas so the arc crown isn't clipped.
+                let topInset: CGFloat = 12
+                let bottomInset: CGFloat = 18
+                let sideInset: CGFloat = 14
+                let radius = min(
+                    (canvasSize.width - sideInset * 2) / 2,
+                    canvasSize.height - topInset - bottomInset
+                )
+                let center = CGPoint(
+                    x: canvasSize.width / 2,
+                    y: topInset + radius
+                )
 
                 drawArcTrack(context: context, center: center, radius: radius)
                 drawTicks(context: context, center: center, radius: radius)
@@ -147,7 +171,7 @@ private struct TunerGauge: View {
                     context: context,
                     center: center,
                     radius: radius,
-                    position: hasSignal ? position : 0
+                    position: position
                 )
                 drawHub(context: context, center: center)
             }

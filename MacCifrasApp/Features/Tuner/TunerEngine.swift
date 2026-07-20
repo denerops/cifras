@@ -26,36 +26,59 @@ final class TunerEngine {
         return max(-1, min(1, cents / PitchConstants.gaugeCentsSpan))
     }
 
-    private var engine: AVAudioEngine?
+    /// Audio work stays off the MainActor so AVAudioEngine taps never trip isolation checks.
+    private let capture = TunerCapture()
+    private var detectionContinuation: AsyncStream<PitchDetector.Result?>.Continuation?
+    private var listenTask: Task<Void, Never>?
     private var smoothedFrequency: Double?
     private var lastPublish = Date.distantPast
-    /// Serial queue for pitch math — never touch MainActor state from the audio tap.
-    private let analysisQueue = DispatchQueue(label: "br.com.maccifras.tuner.analysis", qos: .userInteractive)
 
     func start() {
         guard !isRunning else { return }
         errorMessage = nil
         permissionDenied = false
 
-        Task { @MainActor in
+        listenTask?.cancel()
+        listenTask = Task { @MainActor in
             let granted = await Self.requestMicrophoneAccess()
+            guard !Task.isCancelled else { return }
             guard granted else {
                 permissionDenied = true
                 errorMessage = "Permita o microfone nas Configurações do Sistema para usar o afinador."
                 return
             }
+
+            let (stream, continuation) = AsyncStream.makeStream(
+                of: PitchDetector.Result?.self,
+                bufferingPolicy: .bufferingNewest(1)
+            )
+            detectionContinuation = continuation
+
             do {
-                try beginEngine()
+                // Pass the Sendable continuation itself — never a MainActor-isolated closure.
+                try capture.start(yieldingTo: continuation)
             } catch {
+                detectionContinuation = nil
+                continuation.finish()
                 errorMessage = error.localizedDescription
-                stop()
+                return
+            }
+
+            isRunning = true
+            for await detected in stream {
+                guard !Task.isCancelled else { break }
+                publish(detected)
             }
         }
     }
 
     func stop() {
         isRunning = false
-        teardownEngine()
+        listenTask?.cancel()
+        listenTask = nil
+        detectionContinuation?.finish()
+        detectionContinuation = nil
+        capture.stop()
         frequency = nil
         noteName = "—"
         octave = nil
@@ -63,65 +86,6 @@ final class TunerEngine {
         amplitude = 0
         hasSignal = false
         smoothedFrequency = nil
-    }
-
-    private func teardownEngine() {
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        self.engine = nil
-    }
-
-    private func beginEngine() throws {
-        teardownEngine()
-
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        // Query format only after mic permission; a zero rate means input isn't ready yet.
-        let format = input.inputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else {
-            throw TunerError.noInput
-        }
-
-        let sampleRate = format.sampleRate
-        let minFrequency = PitchConstants.minFrequency
-        let maxFrequency = PitchConstants.maxFrequency
-        let silenceRMS = PitchConstants.silenceRMS
-        let analysisQueue = analysisQueue
-
-        // `format: nil` keeps the hardware input format (avoids mismatch crashes).
-        input.installTap(onBus: 0, bufferSize: 2_048, format: nil) { buffer, _ in
-            guard let channelData = buffer.floatChannelData?[0] else { return }
-            let frameCount = Int(buffer.frameLength)
-            guard frameCount > 32 else { return }
-
-            // Copy off the realtime buffer before leaving the audio callback.
-            let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
-
-            analysisQueue.async {
-                let detected = PitchDetector.detect(
-                    samples: samples,
-                    sampleRate: sampleRate,
-                    minFrequency: minFrequency,
-                    maxFrequency: maxFrequency,
-                    silenceRMS: silenceRMS
-                )
-                Task { @MainActor [weak self] in
-                    self?.publish(detected)
-                }
-            }
-        }
-
-        do {
-            engine.prepare()
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            throw error
-        }
-
-        self.engine = engine
-        isRunning = true
     }
 
     private func publish(_ detected: PitchDetector.Result?) {
@@ -171,6 +135,85 @@ final class TunerEngine {
         }
     }
 }
+
+// MARK: - Audio capture (nonisolated)
+
+/// Owns AVAudioEngine. Must not be MainActor-isolated — tap callbacks run on an audio realtime queue.
+private final class TunerCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var engine: AVAudioEngine?
+    private var hasTap = false
+    private let analysisQueue = DispatchQueue(
+        label: "br.com.maccifras.tuner.analysis",
+        qos: .userInteractive
+    )
+
+    func start(yieldingTo continuation: AsyncStream<PitchDetector.Result?>.Continuation) throws {
+        stop()
+
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        let format = input.inputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            throw TunerError.noInput
+        }
+
+        let sampleRate = format.sampleRate
+        let minFrequency = PitchConstants.minFrequency
+        let maxFrequency = PitchConstants.maxFrequency
+        let silenceRMS = PitchConstants.silenceRMS
+        let analysisQueue = analysisQueue
+
+        // This method is nonisolated, so the tap closure is not MainActor-isolated.
+        input.installTap(onBus: 0, bufferSize: 2_048, format: nil) { buffer, _ in
+            guard let channelData = buffer.floatChannelData?[0] else { return }
+            let frameCount = Int(buffer.frameLength)
+            guard frameCount > 32 else { return }
+
+            let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
+            analysisQueue.async {
+                let detected = PitchDetector.detect(
+                    samples: samples,
+                    sampleRate: sampleRate,
+                    minFrequency: minFrequency,
+                    maxFrequency: maxFrequency,
+                    silenceRMS: silenceRMS
+                )
+                continuation.yield(detected)
+            }
+        }
+
+        do {
+            engine.prepare()
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            throw error
+        }
+
+        lock.lock()
+        self.engine = engine
+        self.hasTap = true
+        lock.unlock()
+    }
+
+    func stop() {
+        lock.lock()
+        let engine = self.engine
+        let hasTap = self.hasTap
+        self.engine = nil
+        self.hasTap = false
+        lock.unlock()
+
+        guard let engine else { return }
+        if hasTap {
+            engine.inputNode.removeTap(onBus: 0)
+        }
+        engine.stop()
+    }
+}
+
+// MARK: - Pitch math
 
 private enum PitchConstants: Sendable {
     static let referenceA4: Double = 440
