@@ -34,6 +34,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>O Mac Cifras lê a URL da aba atual do Safari para abrir a cifra com o atalho ⌥⌘C.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O Mac Cifras usa o microfone para detectar a nota no afinador de instrumentos.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -32,6 +32,7 @@ struct HelpSheetView: View {
                             ("⌥⌘C", "Abrir a aba atual do Safari"),
                             ("⌘I", "Ir para a página inicial"),
                             ("M", "Abrir ou fechar o menu lateral"),
+                            ("T", "Abrir o afinador"),
                             ("H", "Abrir esta ajuda"),
                         ])
 
@@ -42,6 +43,7 @@ struct HelpSheetView: View {
                             ("4.", "Passe o mouse nos acordes para ver o diagrama."),
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
+                            ("7.", "Use o afinador (T) para afinar o instrumento pelo microfone."),
                         ])
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

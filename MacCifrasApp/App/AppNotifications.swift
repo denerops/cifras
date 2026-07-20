@@ -17,6 +17,7 @@ extension Notification.Name {
     static let macCifrasTransposeReset = Notification.Name("macCifrasTransposeReset")
     static let macCifrasToggleTablature = Notification.Name("macCifrasToggleTablature")
     static let macCifrasShowHelp = Notification.Name("macCifrasShowHelp")
+    static let macCifrasShowTuner = Notification.Name("macCifrasShowTuner")
 }
 
 /// Wires menu / global shortcut notifications into the main app model.
@@ -25,17 +26,30 @@ struct AppNotificationHandlers: ViewModifier {
     var spotify: SpotifyPlaybackModel
     var onToggleSidebar: () -> Void
     var onShowHelp: () -> Void
+    var onShowTuner: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(LibraryNotificationHandlers(model: model, spotify: spotify))
+            .modifier(
+                ReaderNotificationHandlers(
+                    model: model,
+                    onToggleSidebar: onToggleSidebar,
+                    onShowHelp: onShowHelp,
+                    onShowTuner: onShowTuner
+                )
+            )
+    }
+}
+
+private struct LibraryNotificationHandlers: ViewModifier {
+    @Bindable var model: AppViewModel
+    var spotify: SpotifyPlaybackModel
 
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasPasteAndOpen)) { _ in
                 Task { await model.pasteAndOpen() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .macCifrasIncreaseFont)) { _ in
-                model.increaseFont()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .macCifrasDecreaseFont)) { _ in
-                model.decreaseFont()
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasOpenSearch)) { _ in
                 model.openSearch()
@@ -55,6 +69,23 @@ struct AppNotificationHandlers: ViewModifier {
                     }
                     await model.openIncomingURL(url)
                 }
+            }
+    }
+}
+
+private struct ReaderNotificationHandlers: ViewModifier {
+    @Bindable var model: AppViewModel
+    var onToggleSidebar: () -> Void
+    var onShowHelp: () -> Void
+    var onShowTuner: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .macCifrasIncreaseFont)) { _ in
+                model.increaseFont()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .macCifrasDecreaseFont)) { _ in
+                model.decreaseFont()
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleSidebar)) { _ in
                 onToggleSidebar()
@@ -77,6 +108,9 @@ struct AppNotificationHandlers: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasShowHelp)) { _ in
                 onShowHelp()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .macCifrasShowTuner)) { _ in
+                onShowTuner()
             }
     }
 }

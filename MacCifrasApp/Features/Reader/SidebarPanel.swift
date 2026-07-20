@@ -39,14 +39,26 @@ struct SidebarPanel: View {
                         controlBlock(title: "Metrônomo", systemImage: "metronome") {
                             metronomeControls
                         }
+
+                        controlBlock(title: "Afinador", systemImage: "tuningfork") {
+                            tunerControls
+                        }
                     }
                     .padding(16)
                 }
             } else {
-                ContentUnavailableView {
-                    Label("Controles", systemImage: "slider.horizontal.3")
-                } description: {
-                    Text("Abra uma cifra para ajustar tom, colunas e tamanho do texto.")
+                VStack(spacing: 20) {
+                    ContentUnavailableView {
+                        Label("Controles", systemImage: "slider.horizontal.3")
+                    } description: {
+                        Text("Abra uma cifra para ajustar tom, colunas e tamanho do texto.")
+                    }
+
+                    controlBlock(title: "Afinador", systemImage: "tuningfork") {
+                        tunerControls
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
                 }
             }
         }
@@ -283,6 +295,24 @@ struct SidebarPanel: View {
             )
             .controlSize(.small)
         }
+    }
+
+    private var tunerControls: some View {
+        Button {
+            NotificationCenter.default.post(name: .macCifrasShowTuner, object: nil)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "tuningfork")
+                Text("Abrir afinador")
+                Spacer()
+                Text("T")
+                    .font(.caption.weight(.semibold).monospaced())
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .help("Afinador (T)")
     }
 
     private var transposeCaption: String {

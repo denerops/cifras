@@ -101,6 +101,11 @@ struct MacCifrasApp: App {
 
                 Divider()
 
+                Button("Afinador…") {
+                    NotificationCenter.default.post(name: .macCifrasShowTuner, object: nil)
+                }
+                .keyboardShortcut("t", modifiers: [])
+
                 Button("Alternar barra lateral") {
                     NotificationCenter.default.post(name: .macCifrasToggleSidebar, object: nil)
                 }

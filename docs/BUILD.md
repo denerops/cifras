@@ -17,11 +17,19 @@ Mata qualquer instância, rebuilda, empacota e abre **uma** janela:
 ./Scripts/relaunch-app.sh debug
 ```
 
-Release:
+Release (rebuild + empacota + abre):
 
 ```bash
 ./Scripts/relaunch-app.sh release
 ```
+
+### Build de release (só gerar o `.app`)
+
+```bash
+./Scripts/build-release.sh
+```
+
+Gera `.build/release/MacCifras.app` sem abrir o app.
 
 ### Só buildar
 

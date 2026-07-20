@@ -5,6 +5,8 @@ struct ContentView: View {
     @State private var spotify = SpotifyPlaybackModel()
     @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
     @State private var isHelpPresented = false
+    @State private var isTunerPresented = false
+    @State private var tuner = TunerEngine()
 
     var body: some View {
         mainSplit
@@ -29,8 +31,10 @@ struct ContentView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .overlay { tunerOverlay }
             .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
             .animation(.smooth(duration: 0.2), value: model.isReading)
+            .animation(.smooth(duration: 0.18), value: isTunerPresented)
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
                 HelpSheetView()
@@ -63,7 +67,8 @@ struct ContentView: View {
                     model: model,
                     spotify: spotify,
                     onToggleSidebar: toggleSidebar,
-                    onShowHelp: { isHelpPresented = true }
+                    onShowHelp: { isHelpPresented = true },
+                    onShowTuner: { isTunerPresented = true }
                 )
             )
     }
@@ -129,6 +134,15 @@ struct ContentView: View {
 
         ToolbarItem(placement: .primaryAction) {
             Button {
+                isTunerPresented = true
+            } label: {
+                Image(systemName: "tuningfork")
+            }
+            .help("Afinador (T)")
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button {
                 model.openSearch()
             } label: {
                 Image(systemName: "magnifyingglass")
@@ -166,6 +180,16 @@ struct ContentView: View {
         if model.isSpotlightPresented {
             SpotlightSearchView(model: model)
                 .zIndex(10)
+        }
+    }
+
+    @ViewBuilder
+    private var tunerOverlay: some View {
+        if isTunerPresented {
+            TunerSheetView(engine: tuner) {
+                isTunerPresented = false
+            }
+            .zIndex(20)
         }
     }
 
