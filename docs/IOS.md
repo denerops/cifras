@@ -12,8 +12,9 @@ O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
 - Diagramas de acorde no toque
 - Afinador (microfone)
 - Metrônomo (BPM por cifra)
+- Compartilhar link do Safari → importa a cifra (Share Extension)
 
-Ainda não portado: Safari hotkey, Spotify, modo páginas multi-coluna.
+Ainda não portado: Safari hotkey (macOS), Spotify, modo páginas multi-coluna.
 
 ## Pré-requisitos
 
@@ -39,5 +40,8 @@ O scheme **MacCifras** continua sendo o app macOS (inalterado).
 | `MacCifras` | macOS | `MacCifrasApp/` |
 | `MacCifrasCoreIOS` | iOS | `MacCifras/` (mesmo código, módulo `MacCifrasCore`) |
 | `MacCifrasIOS` | iOS | `MacCifrasIOS/` |
+| `MacCifrasIOSShare` | iOS app extension | `MacCifrasIOSShare/` (share sheet → `maccifras://open?url=…`) |
+
+No Safari: Compartilhar → **Mac Cifras** (se não aparecer, toque em Editar na folha de compartilhamento e ative). O link do Cifra Club abre o app e importa como “Colar link”.
 
 `Package.swift` permanece macOS-only — o fluxo `swift build` / `./Scripts/relaunch-app.sh` do desktop não muda.

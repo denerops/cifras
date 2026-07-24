@@ -35,6 +35,20 @@
                ReferencedContainer = "container:MacCifras.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "0D8E546DEE9DF14E2D33B131"
+               BuildableName = "MacCifrasIOSShare.appex"
+               BlueprintName = "MacCifrasIOSShare"
+               ReferencedContainer = "container:MacCifras.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

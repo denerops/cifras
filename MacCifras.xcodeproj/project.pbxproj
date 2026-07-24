@@ -16,6 +16,7 @@
 		122F24D3D0B4204EA0E6DEDC /* ReaderPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */; };
 		12584245860B2996035D6BB3 /* AppNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9421A4B073B04A536A89F9 /* AppNotifications.swift */; };
 		12F70062E8B8F570CAB4315D /* SongLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8BDF210889BE82ADA2AA54 /* SongLibrary.swift */; };
+		1AA89B26429E639239065E63 /* MacCifrasIOSShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FE70F8C38C17C01FBE054241 /* MacCifrasIOSShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1DF7BE5C0A69764856F24141 /* SpotifyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */; };
 		204127B68F2120A27B29A812 /* SongCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */; };
 		21155A2979D50F3D54277BFF /* TransposeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F05FBCF017E6CC843047B7F /* TransposeTests.swift */; };
@@ -34,6 +35,7 @@
 		47DDBD55A0ECF7519B1A4048 /* CifraClubClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383C6D302ACA3A7FC50DD98E /* CifraClubClient.swift */; };
 		4A93B821CF6F4A0801A545D7 /* ArtistCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D3802B4DDB4C5242A44EA0F /* ArtistCatalogTests.swift */; };
 		4D0EE0C39C7EB170243B8568 /* MacCifrasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F03F6D7FEE3A87542591097 /* MacCifrasApp.swift */; };
+		4D6B02473019099659B86835 /* IncomingURLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AB3CCB459A51853E6C62BC /* IncomingURLParser.swift */; };
 		4DCF88134798B0AE46E47EDF /* WindowTitleLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC72DDAB19D2C48F12EFBB /* WindowTitleLabel.swift */; };
 		4E684BEEC8C2C1D5CE9A872C /* SpotifyConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BC2BFFA4D0C5E8ADF73F1F0 /* SpotifyConfig.swift */; };
 		4F72E1921D5B25190C8D43D8 /* CifraClubParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = C077B97470D6D958FAB15EED /* CifraClubParser.swift */; };
@@ -49,6 +51,7 @@
 		64460A8FE0C74EED6D1EB252 /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED49850019B6E7732443D4EE /* ReaderView.swift */; };
 		68D6F42BB06E8BAF7EEDC96E /* Chord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F6AF9A9809E0E666CCCDB7 /* Chord.swift */; };
 		6A213BE5104594ADB94F347F /* KeyboardKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D38137643DDE4461248709DC /* KeyboardKeysView.swift */; };
+		6BB3F05E2A31FD2CD4F6B1C2 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFAE49A5AB7986F780011607 /* ShareViewController.swift */; };
 		704AFFF015D92D12E3C355CC /* SpotifyAuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25319020889E614DE36BDF35 /* SpotifyAuthSession.swift */; };
 		71D2D8EA5333AC98C716C323 /* ReaderPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */; };
 		72042B7FB597C32390C20935 /* ArtistImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A205AAD59BB73CD99C8080E0 /* ArtistImageCache.swift */; };
@@ -146,6 +149,13 @@
 			remoteGlobalIDString = F9BCD5B6D0958A24B12DB0F8;
 			remoteInfo = MacCifrasCore;
 		};
+		A4F29DC0BAAA5EDDF7FC0180 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5674F53969A1B07D89CE5829 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0D8E546DEE9DF14E2D33B131;
+			remoteInfo = MacCifrasIOSShare;
+		};
 		E60D6812E908F9184FCDC9DA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 5674F53969A1B07D89CE5829 /* Project object */;
@@ -176,6 +186,17 @@
 				8E2B50879B04474755D7F502 /* MacCifrasCoreIOS.framework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B7C622FF701E566C9DAB22D1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1AA89B26429E639239065E63 /* MacCifrasIOSShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D8853B74D9D1EAB9D4FEFC23 /* Embed Frameworks */ = {
@@ -266,6 +287,7 @@
 		C276991F6358ED5CABCF3BC4 /* MetronomeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetronomeEngine.swift; sourceTree = "<group>"; };
 		C5F0F3A63ED02AEAF335605F /* SpotifyPlaybackModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyPlaybackModel.swift; sourceTree = "<group>"; };
 		C79779359BE4C220FC3F96A3 /* TablatureBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablatureBlockView.swift; sourceTree = "<group>"; };
+		CFAE49A5AB7986F780011607 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		D0573D44C7EFC8262639CE51 /* SidebarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarPanel.swift; sourceTree = "<group>"; };
 		D191757AB43AF58D903882B7 /* SearchSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSheetView.swift; sourceTree = "<group>"; };
 		D38137643DDE4461248709DC /* KeyboardKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardKeysView.swift; sourceTree = "<group>"; };
@@ -287,6 +309,7 @@
 		F395BA95117FB063EBD68547 /* AmbientBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientBackground.swift; sourceTree = "<group>"; };
 		F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyClientTests.swift; sourceTree = "<group>"; };
 		FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreferences.swift; sourceTree = "<group>"; };
+		FE70F8C38C17C01FBE054241 /* MacCifrasIOSShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MacCifrasIOSShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -538,6 +561,7 @@
 				0D9CB4B3B7E1E90BC94ACF7D /* MacCifrasCore.framework */,
 				BD8BC9725C57B81B6954E43D /* MacCifrasCoreIOS.framework */,
 				1E1F0F3E265778F64CF3F033 /* MacCifrasIOS.app */,
+				FE70F8C38C17C01FBE054241 /* MacCifrasIOSShare.appex */,
 				69A541ED728AC2079AE6A318 /* MacCifrasTests.xctest */,
 			);
 			name = Products;
@@ -561,9 +585,18 @@
 				D03133046DF5374E0F4A0AAD /* MacCifras */,
 				D1956B1416980E19A60C73E6 /* MacCifrasApp */,
 				FECF6FEBA5D0812FB575DFED /* MacCifrasIOS */,
+				C39C211127EEFD75DD907186 /* MacCifrasIOSShare */,
 				1144B51171BA4FDD2C8C5C36 /* MacCifrasTests */,
 				7ADB0ADB0446A571B4D940BC /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C39C211127EEFD75DD907186 /* MacCifrasIOSShare */ = {
+			isa = PBXGroup;
+			children = (
+				CFAE49A5AB7986F780011607 /* ShareViewController.swift */,
+			);
+			path = MacCifrasIOSShare;
 			sourceTree = "<group>";
 		};
 		D03133046DF5374E0F4A0AAD /* MacCifras */ = {
@@ -621,6 +654,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0D8E546DEE9DF14E2D33B131 /* MacCifrasIOSShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2C614A158758A6B864B3F275 /* Build configuration list for PBXNativeTarget "MacCifrasIOSShare" */;
+			buildPhases = (
+				E6F80AAD77211AB80C4C6BF1 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MacCifrasIOSShare;
+			packageProductDependencies = (
+			);
+			productName = MacCifrasIOSShare;
+			productReference = FE70F8C38C17C01FBE054241 /* MacCifrasIOSShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		487E878B54AEEC64D506A425 /* MacCifrasIOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = EE62CAFEE26D2F161A991C11 /* Build configuration list for PBXNativeTarget "MacCifrasIOS" */;
@@ -628,12 +678,14 @@
 				2AF919CCB6675D7B805974F2 /* Sources */,
 				0C463E47E10DFB9050B3C586 /* Resources */,
 				CB621AD47C06ECCD94C76BC5 /* Frameworks */,
+				B7C622FF701E566C9DAB22D1 /* Embed Foundation Extensions */,
 				743332728AD513F480A97F5F /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				90F2C6CA234E16298A3EDFF3 /* PBXTargetDependency */,
+				49E5041633044B82A6B8C9C6 /* PBXTargetDependency */,
 			);
 			name = MacCifrasIOS;
 			packageProductDependencies = (
@@ -726,6 +778,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					0D8E546DEE9DF14E2D33B131 = {
+						DevelopmentTeam = 57XK6QZTFK;
+						ProvisioningStyle = Automatic;
+					};
 					487E878B54AEEC64D506A425 = {
 						DevelopmentTeam = 57XK6QZTFK;
 						ProvisioningStyle = Automatic;
@@ -755,6 +811,7 @@
 				C405309E7BC086183D263F68 /* MacCifrasTests */,
 				BE352B16369A6FB74C42D882 /* MacCifrasCoreIOS */,
 				487E878B54AEEC64D506A425 /* MacCifrasIOS */,
+				0D8E546DEE9DF14E2D33B131 /* MacCifrasIOSShare */,
 			);
 		};
 /* End PBXProject section */
@@ -928,6 +985,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E6F80AAD77211AB80C4C6BF1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D6B02473019099659B86835 /* IncomingURLParser.swift in Sources */,
+				6BB3F05E2A31FD2CD4F6B1C2 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -935,6 +1001,11 @@
 			isa = PBXTargetDependency;
 			target = F9BCD5B6D0958A24B12DB0F8 /* MacCifrasCore */;
 			targetProxy = 6A4BB09CDF37EC562777FFB6 /* PBXContainerItemProxy */;
+		};
+		49E5041633044B82A6B8C9C6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0D8E546DEE9DF14E2D33B131 /* MacCifrasIOSShare */;
+			targetProxy = A4F29DC0BAAA5EDDF7FC0180 /* PBXContainerItemProxy */;
 		};
 		6573F3A98368C2AB19C52349 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1010,6 +1081,44 @@
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
 				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		3A2351CB30481BA320744FF5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MacCifrasIOSShare/MacCifrasIOSShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 57XK6QZTFK;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MacCifrasIOSShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.com.maccifras.ios.share;
+				PRODUCT_NAME = MacCifrasShare;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4E0A2BD99EF819606D043CCC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MacCifrasIOSShare/MacCifrasIOSShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 57XK6QZTFK;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MacCifrasIOSShare/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.com.maccifras.ios.share;
+				PRODUCT_NAME = MacCifrasShare;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -1297,6 +1406,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		2C614A158758A6B864B3F275 /* Build configuration list for PBXNativeTarget "MacCifrasIOSShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E0A2BD99EF819606D043CCC /* Debug */,
+				3A2351CB30481BA320744FF5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		42938E44FFFAA640EA802CF9 /* Build configuration list for PBXNativeTarget "MacCifras" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
