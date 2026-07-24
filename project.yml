@@ -3,11 +3,13 @@ options:
   bundleIdPrefix: br.com.maccifras
   deploymentTarget:
     macOS: "26.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "26.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
 targets:
   MacCifrasCore:
     type: framework
@@ -60,6 +62,48 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.tests
         GENERATE_INFOPLIST_FILE: YES
+  # iOS: same MacCifras/ sources, separate framework so the macOS targets stay untouched.
+  MacCifrasCoreIOS:
+    type: framework
+    platform: iOS
+    sources:
+      - path: MacCifras
+        excludes:
+          - Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.core.ios
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_NAME: MacCifrasCore
+        PRODUCT_MODULE_NAME: MacCifrasCore
+        DEFINES_MODULE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 57XK6QZTFK
+  MacCifrasIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: MacCifrasIOS
+        excludes:
+          - Resources/MacCifrasIOS.entitlements
+          - Resources/Info.plist
+    dependencies:
+      - target: MacCifrasCoreIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.maccifras.ios
+        PRODUCT_NAME: MacCifrasIOS
+        INFOPLIST_FILE: MacCifrasIOS/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 57XK6QZTFK
+        CODE_SIGN_ENTITLEMENTS: MacCifrasIOS/Resources/MacCifrasIOS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 schemes:
   MacCifras:
     build:
@@ -70,3 +114,8 @@ schemes:
     test:
       targets:
         - MacCifrasTests
+  MacCifrasIOS:
+    build:
+      targets:
+        MacCifrasCoreIOS: all
+        MacCifrasIOS: all

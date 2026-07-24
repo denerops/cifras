@@ -1,0 +1,172 @@
+import MacCifrasCore
+import SwiftUI
+
+struct ReaderView: View {
+    @Bindable var model: AppViewModel
+    @State private var continuousPage: RenderedPage = RenderedPage(columns: [])
+    @State private var layoutKey: PageLayoutKey?
+    @State private var scrollAnchor = 0
+    @State private var autoScrollTask: Task<Void, Never>?
+
+    private let horizontalPadding: CGFloat = 16
+
+    private struct PageLayoutKey: Equatable {
+        var songID: String
+        var fontSizeTenths: Int
+        var hideTablature: Bool
+        var contentMode: ReaderContentMode
+    }
+
+    var body: some View {
+        Group {
+            if let song = model.song {
+                readerSurface(song: song)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func readerSurface(song: SongDocument) -> some View {
+        GeometryReader { geo in
+            continuousReader(song: song, width: geo.size.width)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .onAppear {
+                    refreshLayout(song: song)
+                }
+        }
+        .onAppear {
+            syncAutoScrollTask()
+        }
+        .onDisappear {
+            stopAutoScrollTask()
+        }
+        .onChange(of: model.song?.id) { _, _ in
+            scrollAnchor = 0
+            layoutKey = nil
+            if let song = model.song {
+                refreshLayout(song: song)
+            }
+            syncAutoScrollTask()
+        }
+        .onChange(of: model.fontSize) { _, _ in
+            invalidateLayout()
+        }
+        .onChange(of: model.hideTablature) { _, _ in
+            invalidateLayout()
+        }
+        .onChange(of: model.contentMode) { _, _ in
+            scrollAnchor = 0
+            invalidateLayout()
+        }
+        .onChange(of: model.isAutoScrolling) { _, _ in
+            syncAutoScrollTask()
+        }
+        .onChange(of: model.scrollSpeed) { _, _ in
+            if model.isAutoScrolling {
+                syncAutoScrollTask()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func continuousReader(song: SongDocument, width: CGFloat) -> some View {
+        let chunks = continuousPage.columns.first?.chunks ?? []
+        let contentWidth = max(width - horizontalPadding * 2, 1)
+
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                ContinuousScrollCanvas(
+                    chunks: chunks,
+                    fontSize: model.fontSize,
+                    transposeSemitones: model.transposeSemitones,
+                    instrument: model.selectedInstrument,
+                    song: song,
+                    contentWidth: contentWidth
+                )
+                .frame(width: contentWidth, alignment: .topLeading)
+                .padding(.horizontal, horizontalPadding)
+                .padding(.top, PagePaginator.readerTopPadding)
+                .padding(.bottom, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: scrollAnchor) { _, newValue in
+                withAnimation(.linear(duration: 0.12)) {
+                    proxy.scrollTo(Self.scrollID(newValue), anchor: .top)
+                }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if model.isAutoScrolling {
+                Label("Auto-scroll", systemImage: "arrow.down")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .padding(16)
+            }
+        }
+    }
+
+    private func invalidateLayout() {
+        layoutKey = nil
+        if let song = model.song {
+            refreshLayout(song: song)
+        }
+    }
+
+    private func refreshLayout(song: SongDocument) {
+        let key = PageLayoutKey(
+            songID: song.id,
+            fontSizeTenths: Int((model.fontSize * 10).rounded()),
+            hideTablature: model.hideTablature,
+            contentMode: model.contentMode
+        )
+        guard key != layoutKey else { return }
+        layoutKey = key
+
+        let options = PagePaginatorOptions(
+            columnCount: 1,
+            linesPerColumn: 10_000,
+            hideTablature: model.hideTablature,
+            contentMode: model.contentMode
+        )
+        let built = PagePaginator.paginate(tokens: song.tokens, options: options)
+        continuousPage = built.first ?? RenderedPage(columns: [])
+    }
+
+    private static func scrollID(_ index: Int) -> String {
+        "scroll-line-\(index)"
+    }
+
+    private func syncAutoScrollTask() {
+        stopAutoScrollTask()
+        guard model.isAutoScrolling else { return }
+
+        let chunkCount = continuousPage.columns.first?.chunks.count ?? 0
+        guard chunkCount > 1 else {
+            model.isAutoScrolling = false
+            return
+        }
+
+        autoScrollTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let seconds = max(0.12, 0.9 / model.scrollSpeed)
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled else { return }
+                let next = scrollAnchor + 1
+                if next >= chunkCount {
+                    model.isAutoScrolling = false
+                    return
+                }
+                scrollAnchor = next
+            }
+        }
+    }
+
+    private func stopAutoScrollTask() {
+        autoScrollTask?.cancel()
+        autoScrollTask = nil
+    }
+}

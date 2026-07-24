@@ -1,0 +1,41 @@
+# Mac Cifras — iOS
+
+Cliente iOS SwiftUI que reutiliza o mesmo core (`MacCifras/`) do app macOS.
+O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
+
+## Escopo atual
+
+- Biblioteca local (SQLite) + busca
+- Abrir cifra por URL, colar link ou `maccifras://open?url=...`
+- Reader em scroll contínuo (1 coluna)
+- Transpose, fonte, conteúdo, tablatura, auto-scroll
+- Diagramas de acorde no toque
+
+Ainda não portado: Safari hotkey, Spotify, afinador, metrônomo, modo páginas multi-coluna.
+
+## Pré-requisitos
+
+- Xcode completo (SDK iOS) — Command Line Tools sozinho não basta
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+
+## Build
+
+```bash
+xcodegen generate
+./Scripts/build-ios.sh
+```
+
+No Xcode: abra `MacCifras.xcodeproj`, scheme **MacCifrasIOS**, rode no Simulator ou device.
+
+O scheme **MacCifras** continua sendo o app macOS (inalterado).
+
+## Arquitetura
+
+| Target | Plataforma | Fontes |
+|--------|------------|--------|
+| `MacCifrasCore` | macOS | `MacCifras/` |
+| `MacCifras` | macOS | `MacCifrasApp/` |
+| `MacCifrasCoreIOS` | iOS | `MacCifras/` (mesmo código, módulo `MacCifrasCore`) |
+| `MacCifrasIOS` | iOS | `MacCifrasIOS/` |
+
+`Package.swift` permanece macOS-only — o fluxo `swift build` / `./Scripts/relaunch-app.sh` do desktop não muda.

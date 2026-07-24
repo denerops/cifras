@@ -1,0 +1,441 @@
+import Foundation
+import MacCifrasCore
+import Observation
+import UIKit
+
+enum LibraryRoute: Hashable {
+    case artist(StoredArtist)
+    case reader
+}
+
+@MainActor
+@Observable
+final class AppViewModel {
+    static let defaultFontSize: Double = 15
+    static let minFontSize: Double = 11
+    static let maxFontSize: Double = 28
+
+    var song: SongDocument?
+    var isLoading = false
+    var errorMessage: String?
+    var fontSize: Double = AppViewModel.defaultFontSize
+    var transposeSemitones: Int = 0
+    var selectedInstrument: InstrumentKind = .guitar
+    var hideTablature: Bool = false
+    var contentMode: ReaderContentMode = .full
+    var scrollSpeed: Double = 1.0
+    var isAutoScrolling = false
+    var isControlsPresented = false
+
+    var recentSongs: [StoredSongSummary] = []
+    var artists: [StoredArtist] = []
+    var searchQuery: String = ""
+    var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
+    var isSearchPresented = false
+    var path: [LibraryRoute] = []
+    var openURLDraft: String = ""
+    var isOpenURLPresented = false
+
+    private let library: SongLibrary
+    private let store: SongStore
+    private var artworkFetchIDs: Set<Int64> = []
+    private var catalogSyncIDs: Set<Int64> = []
+    private var storedSongID: Int64?
+    private var prefsSaveTask: Task<Void, Never>?
+    private var isApplyingPrefs = false
+
+    init(store: SongStore? = nil) {
+        do {
+            let resolved = try store ?? SongStore()
+            self.store = resolved
+            self.library = SongLibrary(store: resolved)
+            refreshLibrary()
+        } catch {
+            let temp = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mac-cifras-ios-fallback.sqlite")
+            let fallback = try! SongStore(databaseURL: temp)
+            self.store = fallback
+            self.library = SongLibrary(store: fallback)
+            errorMessage = error.localizedDescription
+            refreshLibrary()
+        }
+    }
+
+    var navigationTitle: String {
+        if let song {
+            return "\(song.artist) — \(song.title)"
+        }
+        if case .artist(let artist) = path.last {
+            return artist.name
+        }
+        return "Mac Cifras"
+    }
+
+    var displayedKey: String {
+        guard let song else { return "" }
+        return Transpose.key(song.key, by: transposeSemitones)
+    }
+
+    var instrumentsForPicker: [InstrumentKind] {
+        if let available = song?.availableInstruments, !available.isEmpty {
+            return available
+        }
+        return InstrumentKind.allCases.filter { $0 != .unknown }
+    }
+
+    var isReading: Bool {
+        song != nil
+    }
+
+    func refreshLibrary() {
+        do {
+            recentSongs = try store.recentSongs()
+            artists = try store.artists()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func goHome() {
+        leaveReader()
+        isSearchPresented = false
+        isControlsPresented = false
+        path.removeAll()
+        refreshLibrary()
+    }
+
+    /// Leaves the reader and keeps library navigation (e.g. artist page).
+    func closeReader() {
+        leaveReader()
+        isSearchPresented = false
+        path.removeAll { if case .reader = $0 { return true } else { return false } }
+        refreshLibrary()
+    }
+
+    /// Keeps song state in sync when the user swipes back in the navigation stack.
+    func syncReaderWithNavigationPath() {
+        let hasReader = path.contains { if case .reader = $0 { return true } else { return false } }
+        guard !hasReader, song != nil else { return }
+        leaveReader()
+        isSearchPresented = false
+        refreshLibrary()
+    }
+
+    func openSearch() {
+        searchQuery = ""
+        searchResults = LibrarySearchResults(artists: [], songs: [])
+        isSearchPresented = true
+    }
+
+    func closeSearch() {
+        isSearchPresented = false
+        searchQuery = ""
+        searchResults = LibrarySearchResults(artists: [], songs: [])
+    }
+
+    func openArtist(_ artist: StoredArtist) {
+        leaveReader()
+        isSearchPresented = false
+        path = [.artist(artist)]
+    }
+
+    func openStoredSong(_ summary: StoredSongSummary) {
+        openStoredSong(id: summary.id)
+    }
+
+    func openSearchSong(_ song: LibrarySearchSong) {
+        if let storedID = song.storedSongID {
+            openStoredSong(id: storedID)
+            return
+        }
+        Task { await load(from: song.sourceURL.absoluteString) }
+    }
+
+    func openArtistSong(_ item: ArtistSongListItem) {
+        if let storedID = item.storedSongID, item.isDownloaded {
+            openStoredSong(id: storedID)
+            return
+        }
+        Task { await load(from: item.sourceURL.absoluteString) }
+    }
+
+    private func openStoredSong(id: Int64) {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            switch try library.openStored(id: id) {
+            case .stale(let sourceURL):
+                Task { await load(from: sourceURL.absoluteString) }
+            case .ready(let document):
+                present(document, storedSongID: id)
+                refreshLibrary()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func load(from rawURL: String) async {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        errorMessage = nil
+        isLoading = true
+        defer { isLoading = false }
+
+        do {
+            let document = try await library.openRemote(urlString: trimmed)
+            let songID = try? store.songID(forSourceURL: document.sourceURL)
+            present(document, storedSongID: songID)
+            refreshLibrary()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func pasteAndOpen() async {
+        guard let pasted = UIPasteboard.general.string else {
+            errorMessage = "A área de transferência está vazia."
+            return
+        }
+        await handlePaste(pasted)
+    }
+
+    func handlePaste(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SongLibrary.looksLikeCifraClubURL(trimmed) else {
+            errorMessage = "Cole um link do Cifra Club."
+            return
+        }
+        await load(from: trimmed)
+    }
+
+    func openIncomingURL(_ url: URL) async {
+        guard let cifraURL = IncomingURLParser.cifraURLString(from: url) else {
+            errorMessage = "Link inválido. Use uma URL do Cifra Club."
+            return
+        }
+        await load(from: cifraURL)
+    }
+
+    func submitOpenURLDraft() async {
+        let trimmed = openURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        isOpenURLPresented = false
+        openURLDraft = ""
+        await load(from: trimmed)
+    }
+
+    func updateSearch() {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            searchResults = LibrarySearchResults(artists: [], songs: [])
+            return
+        }
+        do {
+            searchResults = try store.search(query)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func songs(for artist: StoredArtist) -> [StoredSongSummary] {
+        do {
+            return try store.songs(forArtistID: artist.id)
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
+        }
+    }
+
+    func songList(for artist: StoredArtist) -> [ArtistSongListItem] {
+        do {
+            return try store.songList(forArtistID: artist.id)
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
+        }
+    }
+
+    func ensureArtistCatalog(_ artist: StoredArtist) async {
+        guard !catalogSyncIDs.contains(artist.id) else { return }
+        catalogSyncIDs.insert(artist.id)
+        defer { catalogSyncIDs.remove(artist.id) }
+
+        _ = await library.syncArtistCatalogIfNeeded(artist: artist)
+        refreshLibrary()
+    }
+
+    func ensureArtistArtwork(_ artist: StoredArtist) async {
+        let current = artists.first(where: { $0.id == artist.id }) ?? artist
+        guard current.imageURL == nil else { return }
+        guard !artworkFetchIDs.contains(artist.id) else { return }
+        artworkFetchIDs.insert(artist.id)
+        defer { artworkFetchIDs.remove(artist.id) }
+
+        guard let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL else { return }
+
+        do {
+            guard let imageURL = try await library.fetchArtistImage(from: songURL) else { return }
+            try store.updateArtistImage(artistID: artist.id, imageURL: imageURL)
+            refreshLibrary()
+            if !searchResults.artists.isEmpty {
+                updateSearch()
+            }
+        } catch {
+            // Silent — monogram fallback stays visible.
+        }
+    }
+
+    func transpose(_ delta: Int) {
+        transposeSemitones = max(-11, min(11, transposeSemitones + delta))
+        schedulePrefsSave()
+    }
+
+    func resetTranspose() {
+        transposeSemitones = 0
+        schedulePrefsSave()
+    }
+
+    func increaseFont() {
+        fontSize = min(Self.maxFontSize, fontSize + 1)
+        schedulePrefsSave()
+    }
+
+    func decreaseFont() {
+        fontSize = max(Self.minFontSize, fontSize - 1)
+        schedulePrefsSave()
+    }
+
+    func resetFontSize() {
+        fontSize = Self.defaultFontSize
+        schedulePrefsSave()
+    }
+
+    func setFontSize(_ value: Double) {
+        fontSize = min(Self.maxFontSize, max(Self.minFontSize, value.rounded()))
+        schedulePrefsSave()
+    }
+
+    func setHideTablature(_ value: Bool) {
+        hideTablature = value
+        schedulePrefsSave()
+    }
+
+    func setSelectedInstrument(_ value: InstrumentKind) {
+        selectedInstrument = value
+        schedulePrefsSave()
+    }
+
+    func setContentMode(_ value: ReaderContentMode) {
+        contentMode = value
+        schedulePrefsSave()
+    }
+
+    func setScrollSpeed(_ value: Double) {
+        scrollSpeed = min(3.0, max(0.4, value))
+        schedulePrefsSave()
+    }
+
+    func toggleAutoScroll() {
+        isAutoScrolling.toggle()
+    }
+
+    func notePrefsChanged() {
+        schedulePrefsSave()
+    }
+
+    private func leaveReader() {
+        prefsSaveTask?.cancel()
+        savePrefsNow()
+        isAutoScrolling = false
+        isControlsPresented = false
+        song = nil
+        storedSongID = nil
+        transposeSemitones = 0
+    }
+
+    private func present(_ document: SongDocument, storedSongID: Int64?) {
+        prefsSaveTask?.cancel()
+        savePrefsNow()
+        isAutoScrolling = false
+        isControlsPresented = false
+
+        song = document
+        self.storedSongID = storedSongID
+
+        let preferred = document.availableInstruments.first ?? .guitar
+        if let storedSongID,
+           let prefs = try? store.loadPrefs(songID: storedSongID) {
+            applyPrefs(prefs, preferredInstrument: preferred)
+        } else if let storedSongID {
+            applyPrefs(
+                .defaults(songID: storedSongID, preferredInstrument: preferred),
+                preferredInstrument: preferred
+            )
+        } else {
+            isApplyingPrefs = true
+            transposeSemitones = 0
+            selectedInstrument = preferred
+            contentMode = .full
+            scrollSpeed = 1.0
+            isApplyingPrefs = false
+        }
+
+        pushReaderRoute()
+    }
+
+    private func pushReaderRoute() {
+        path.removeAll { if case .reader = $0 { return true } else { return false } }
+        path.append(.reader)
+    }
+
+    private func applyPrefs(_ prefs: ReaderSongPrefs, preferredInstrument: InstrumentKind) {
+        isApplyingPrefs = true
+        transposeSemitones = max(-11, min(11, prefs.transpose))
+        fontSize = min(Self.maxFontSize, max(Self.minFontSize, prefs.fontSize))
+        let allowed = song?.availableInstruments ?? []
+        if allowed.contains(prefs.instrument) {
+            selectedInstrument = prefs.instrument
+        } else {
+            selectedInstrument = preferredInstrument
+        }
+        hideTablature = prefs.hideTablature
+        contentMode = prefs.contentMode
+        scrollSpeed = min(3.0, max(0.4, prefs.scrollSpeed))
+        isApplyingPrefs = false
+    }
+
+    private func schedulePrefsSave() {
+        guard !isApplyingPrefs, storedSongID != nil else { return }
+        prefsSaveTask?.cancel()
+        prefsSaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            savePrefsNow()
+        }
+    }
+
+    private func savePrefsNow() {
+        guard let storedSongID, song != nil else { return }
+        let prefs = ReaderSongPrefs(
+            songID: storedSongID,
+            transpose: transposeSemitones,
+            columnCount: 1,
+            fontSize: fontSize,
+            instrument: selectedInstrument,
+            hideTablature: hideTablature,
+            contentMode: contentMode,
+            scrollMode: .continuous,
+            scrollSpeed: scrollSpeed,
+            metronomeBPM: 90
+        )
+        do {
+            try store.upsertPrefs(prefs)
+        } catch {
+            // Non-fatal.
+        }
+    }
+}
