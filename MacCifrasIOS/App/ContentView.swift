@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var model: AppViewModel
+    @State private var tuner = TunerEngine()
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -54,6 +55,11 @@ struct ContentView: View {
         .sheet(isPresented: $model.isOpenURLPresented) {
             OpenURLSheet(model: model)
         }
+        .sheet(isPresented: $model.isTunerPresented) {
+            TunerSheetView(engine: tuner)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
     }
 
     private var errorPresented: Binding<Bool> {
@@ -74,7 +80,15 @@ private struct ReaderScreen: View {
             .navigationTitle(model.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        model.isTunerPresented = true
+                    } label: {
+                        Image(systemName: "tuningfork")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Afinador")
+
                     Button {
                         model.isControlsPresented = true
                     } label: {

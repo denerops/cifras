@@ -10,8 +10,9 @@ O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
 - Reader em scroll contínuo (1 coluna)
 - Transpose, fonte, conteúdo, tablatura, auto-scroll
 - Diagramas de acorde no toque
+- Afinador (microfone)
 
-Ainda não portado: Safari hotkey, Spotify, afinador, metrônomo, modo páginas multi-coluna.
+Ainda não portado: Safari hotkey, Spotify, metrônomo, modo páginas multi-coluna.
 
 ## Pré-requisitos
 

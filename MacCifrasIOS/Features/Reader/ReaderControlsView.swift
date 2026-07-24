@@ -132,6 +132,18 @@ struct ReaderControlsView: View {
                             .frame(width: 40, alignment: .trailing)
                     }
                 }
+
+                Section {
+                    Button {
+                        model.isControlsPresented = false
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            model.isTunerPresented = true
+                        }
+                    } label: {
+                        Label("Afinador", systemImage: "tuningfork")
+                    }
+                }
             }
             .navigationTitle("Controles")
             .navigationBarTitleDisplayMode(.inline)

@@ -26,6 +26,7 @@ final class AppViewModel {
     var scrollSpeed: Double = 1.0
     var isAutoScrolling = false
     var isControlsPresented = false
+    var isTunerPresented = false
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []

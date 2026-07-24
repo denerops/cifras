@@ -72,7 +72,14 @@ struct HomeView: View {
                     Image(systemName: "plus")
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    model.isTunerPresented = true
+                } label: {
+                    Image(systemName: "tuningfork")
+                }
+                .accessibilityLabel("Afinador")
+
                 Button {
                     model.openSearch()
                 } label: {
