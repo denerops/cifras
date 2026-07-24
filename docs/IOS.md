@@ -13,8 +13,9 @@ O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
 - Afinador (microfone)
 - Metrônomo (BPM por cifra)
 - Compartilhar link do Safari → importa a cifra (Share Extension)
+- Mini player Spotify Connect (Premium; OAuth PKCE + Web API)
 
-Ainda não portado: Safari hotkey (macOS), Spotify, modo páginas multi-coluna.
+Ainda não portado: Safari hotkey (macOS), modo páginas multi-coluna.
 
 ## Pré-requisitos
 

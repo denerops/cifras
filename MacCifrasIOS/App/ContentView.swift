@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var model: AppViewModel
+    @Bindable var spotify: SpotifyPlaybackModel
     @State private var tuner = TunerEngine()
 
     var body: some View {
@@ -13,7 +14,7 @@ struct ContentView: View {
                     case .artist(let artist):
                         ArtistView(model: model, artist: artist)
                     case .reader:
-                        ReaderScreen(model: model)
+                        ReaderScreen(model: model, spotify: spotify)
                     }
                 }
         }
@@ -78,35 +79,80 @@ struct ContentView: View {
 /// Pushed onto the main `NavigationStack` so the system edge-swipe back gesture works.
 private struct ReaderScreen: View {
     @Bindable var model: AppViewModel
+    @Bindable var spotify: SpotifyPlaybackModel
+    @AppStorage("spotify.playerDocked") private var isPlayerDocked = false
 
     var body: some View {
-        ReaderView(model: model)
-            .background(AppTheme.canvas.ignoresSafeArea())
-            .navigationTitle(model.navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        model.isTunerPresented = true
-                    } label: {
-                        Image(systemName: "tuningfork")
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("Afinador")
+        ZStack {
+            AmbientBackground()
+                .ignoresSafeArea()
 
-                    Button {
-                        model.isControlsPresented = true
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("Controles")
+            VStack(spacing: 0) {
+                ReaderView(model: model)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if !isPlayerDocked {
+                    SpotifyMiniPlayerView(
+                        playback: spotify,
+                        song: model.song,
+                        onConnect: {
+                            Task { await spotify.connect(andSearch: model.song) }
+                        },
+                        chrome: .bar,
+                        isDocked: $isPlayerDocked
+                    )
                 }
             }
-            .sheet(isPresented: $model.isControlsPresented) {
-                ReaderControlsView(model: model)
-                    .presentationDetents([.medium, .large])
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .navigationTitle(model.navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    model.isTunerPresented = true
+                } label: {
+                    Image(systemName: "tuningfork")
+                }
+                .accessibilityLabel("Afinador")
+
+                Button {
+                    model.isControlsPresented = true
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .accessibilityLabel("Controles")
             }
+        }
+        .overlay(alignment: .trailing) {
+            if isPlayerDocked {
+                SpotifyMiniPlayerView(
+                    playback: spotify,
+                    song: model.song,
+                    onConnect: {
+                        Task { await spotify.connect(andSearch: model.song) }
+                    },
+                    chrome: .dock,
+                    isDocked: $isPlayerDocked
+                )
+                .padding(.bottom, 28)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.28), value: isPlayerDocked)
+        .sheet(isPresented: $model.isControlsPresented) {
+            ReaderControlsView(model: model)
+                .presentationDetents([.medium, .large])
+        }
+        .onAppear {
+            spotify.bind(song: model.song)
+        }
+        .onDisappear {
+            Task { await spotify.stopPlayback() }
+        }
+        .onChange(of: model.song?.id) { _, _ in
+            spotify.bind(song: model.song)
+        }
     }
 }
 

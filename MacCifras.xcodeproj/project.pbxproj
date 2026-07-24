@@ -13,15 +13,18 @@
 		0597219D4B46E965264D5BC4 /* SearchText.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDB8491F291148902493511C /* SearchText.swift */; };
 		06C2B5B053EEDE25A49E96A7 /* TunerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F06EA170EAC1929FFA32B32 /* TunerSheetView.swift */; };
 		0EF09D0B7E40EAD36CBE7C43 /* SidebarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0573D44C7EFC8262639CE51 /* SidebarPanel.swift */; };
+		0F84CD82B3C993CBEC453484 /* AmbientBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C543803DD98B0E11FD6F0F /* AmbientBackground.swift */; };
 		122F24D3D0B4204EA0E6DEDC /* ReaderPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */; };
 		12584245860B2996035D6BB3 /* AppNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9421A4B073B04A536A89F9 /* AppNotifications.swift */; };
 		12F70062E8B8F570CAB4315D /* SongLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8BDF210889BE82ADA2AA54 /* SongLibrary.swift */; };
+		133E1C066897256436E41243 /* SpotifyAuthController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89FBA0C829338A4CB2CC403D /* SpotifyAuthController.swift */; };
 		1AA89B26429E639239065E63 /* MacCifrasIOSShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FE70F8C38C17C01FBE054241 /* MacCifrasIOSShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1DF7BE5C0A69764856F24141 /* SpotifyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */; };
 		204127B68F2120A27B29A812 /* SongCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */; };
 		21155A2979D50F3D54277BFF /* TransposeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F05FBCF017E6CC843047B7F /* TransposeTests.swift */; };
 		2374213F12C1C3A2602A6A59 /* ArtistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742877BBABCA366CD9320F8D /* ArtistView.swift */; };
 		283BD9080D6AAC0EFF031EDE /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A202F55211E49E9B92752BBF /* AppTheme.swift */; };
+		2B4A480351A0AB9450F02324 /* SpotifyPlaybackModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB03F6AF0820B7032DE90EF0 /* SpotifyPlaybackModel.swift */; };
 		2ED4888240477B465724A357 /* SongDocumentValidity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C607D01605AFA5B72EA623 /* SongDocumentValidity.swift */; };
 		2FB6BC481BDD8D8EEAB4E843 /* Transpose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37EA35FD5B672E6FEB5EC3C0 /* Transpose.swift */; };
 		32398BD7C85131EE68C99B7B /* LibraryAtmosphere.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A794D17E88E04A56AA576E /* LibraryAtmosphere.swift */; };
@@ -107,6 +110,7 @@
 		AC86F8E5395B6A7D5272D88E /* MetronomeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C276991F6358ED5CABCF3BC4 /* MetronomeEngine.swift */; };
 		B5B293E498FD4DBCCA292AB5 /* ContinuousScrollCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE8D5A3DEA0CCC870607BFE /* ContinuousScrollCanvas.swift */; };
 		B6B4961601A36F744BB681B0 /* SongDocumentValidityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C5E81F44D3675E9AC39423F /* SongDocumentValidityTests.swift */; };
+		BCB200BD47AAFE9E3A7C1119 /* SpotifyMiniPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0484F8BA77B0BD004F5F5AA6 /* SpotifyMiniPlayerView.swift */; };
 		C0ADDDBD9E7C29CC5BF8C587 /* SpotifyPendingOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D08AEF2940C099EC1F3B885 /* SpotifyPendingOAuth.swift */; };
 		C34D86C075D193DAEA4E8B1A /* SpotifyPlaybackModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F0F3A63ED02AEAF335605F /* SpotifyPlaybackModel.swift */; };
 		C47C53990EEE4A4E652D7734 /* TablatureBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA6922003017DF3BA738967 /* TablatureBlockView.swift */; };
@@ -213,6 +217,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0484F8BA77B0BD004F5F5AA6 /* SpotifyMiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyMiniPlayerView.swift; sourceTree = "<group>"; };
 		07C607D01605AFA5B72EA623 /* SongDocumentValidity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDocumentValidity.swift; sourceTree = "<group>"; };
 		0D9CB4B3B7E1E90BC94ACF7D /* MacCifrasCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MacCifrasCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		0F05FBCF017E6CC843047B7F /* TransposeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransposeTests.swift; sourceTree = "<group>"; };
@@ -228,6 +233,7 @@
 		2CC38A05FD8B7055B20B98D7 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		2D3802B4DDB4C5242A44EA0F /* ArtistCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtistCatalogTests.swift; sourceTree = "<group>"; };
 		2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyClient.swift; sourceTree = "<group>"; };
+		31C543803DD98B0E11FD6F0F /* AmbientBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientBackground.swift; sourceTree = "<group>"; };
 		349DEA633D853CB64E90FBA8 /* FretboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FretboardView.swift; sourceTree = "<group>"; };
 		35FDE64F86AB4B0C73814C99 /* ArtistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtistView.swift; sourceTree = "<group>"; };
 		37EA35FD5B672E6FEB5EC3C0 /* Transpose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transpose.swift; sourceTree = "<group>"; };
@@ -266,6 +272,7 @@
 		7F06EA170EAC1929FFA32B32 /* TunerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerSheetView.swift; sourceTree = "<group>"; };
 		824E8CA83CF477A79D14FDCE /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
 		86F6AF9A9809E0E666CCCDB7 /* Chord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chord.swift; sourceTree = "<group>"; };
+		89FBA0C829338A4CB2CC403D /* SpotifyAuthController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyAuthController.swift; sourceTree = "<group>"; };
 		8A9421A4B073B04A536A89F9 /* AppNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNotifications.swift; sourceTree = "<group>"; };
 		8E801843E67F59E27AEAC5D0 /* LibraryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryModels.swift; sourceTree = "<group>"; };
 		8FF7E6D501B42568B966955B /* CifraClubParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CifraClubParserTests.swift; sourceTree = "<group>"; };
@@ -287,6 +294,7 @@
 		C276991F6358ED5CABCF3BC4 /* MetronomeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetronomeEngine.swift; sourceTree = "<group>"; };
 		C5F0F3A63ED02AEAF335605F /* SpotifyPlaybackModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyPlaybackModel.swift; sourceTree = "<group>"; };
 		C79779359BE4C220FC3F96A3 /* TablatureBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablatureBlockView.swift; sourceTree = "<group>"; };
+		CB03F6AF0820B7032DE90EF0 /* SpotifyPlaybackModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyPlaybackModel.swift; sourceTree = "<group>"; };
 		CFAE49A5AB7986F780011607 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		D0573D44C7EFC8262639CE51 /* SidebarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarPanel.swift; sourceTree = "<group>"; };
 		D191757AB43AF58D903882B7 /* SearchSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSheetView.swift; sourceTree = "<group>"; };
@@ -414,6 +422,8 @@
 				137712233148749392B48DBF /* MetronomeEngine.swift */,
 				629E76DE1135653A7A479ECF /* ReaderControlsView.swift */,
 				ED49850019B6E7732443D4EE /* ReaderView.swift */,
+				0484F8BA77B0BD004F5F5AA6 /* SpotifyMiniPlayerView.swift */,
+				CB03F6AF0820B7032DE90EF0 /* SpotifyPlaybackModel.swift */,
 				C79779359BE4C220FC3F96A3 /* TablatureBlockView.swift */,
 			);
 			path = Reader;
@@ -449,6 +459,7 @@
 		2F7D52CCB5D9142981E0D2A0 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				31C543803DD98B0E11FD6F0F /* AmbientBackground.swift */,
 				A202F55211E49E9B92752BBF /* AppTheme.swift */,
 				635E3B0A0D76D5A64087E372 /* AppViewModel.swift */,
 				6E13522A254A8B46CB7BED32 /* ContentView.swift */,
@@ -591,6 +602,14 @@
 			);
 			sourceTree = "<group>";
 		};
+		BD2BF35993C88EE3ECFCEA2B /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				89FBA0C829338A4CB2CC403D /* SpotifyAuthController.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
 		C39C211127EEFD75DD907186 /* MacCifrasIOSShare */ = {
 			isa = PBXGroup;
 			children = (
@@ -646,6 +665,7 @@
 			children = (
 				2F7D52CCB5D9142981E0D2A0 /* App */,
 				72ABD2EB5F5001BDB43C29E3 /* Features */,
+				BD2BF35993C88EE3ECFCEA2B /* Networking */,
 				1ED40181F4AC2D6D9D13CBBF /* Resources */,
 			);
 			path = MacCifrasIOS;
@@ -881,6 +901,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0F84CD82B3C993CBEC453484 /* AmbientBackground.swift in Sources */,
 				283BD9080D6AAC0EFF031EDE /* AppTheme.swift in Sources */,
 				E5046E5AB52B7418139A5B44 /* AppViewModel.swift in Sources */,
 				9CB23626AFD933CF3002C849 /* ArtistAvatar.swift in Sources */,
@@ -899,6 +920,9 @@
 				FEDB06CF04B6B3EE3B90EC09 /* ReaderControlsView.swift in Sources */,
 				64460A8FE0C74EED6D1EB252 /* ReaderView.swift in Sources */,
 				97142FA0E5F51D76207DE3A0 /* SearchSheetView.swift in Sources */,
+				133E1C066897256436E41243 /* SpotifyAuthController.swift in Sources */,
+				BCB200BD47AAFE9E3A7C1119 /* SpotifyMiniPlayerView.swift in Sources */,
+				2B4A480351A0AB9450F02324 /* SpotifyPlaybackModel.swift in Sources */,
 				C4FD361D0A81C37D3865E081 /* TablatureBlockView.swift in Sources */,
 				D77A01E676022DF5EEF67305 /* TunerEngine.swift in Sources */,
 				06C2B5B053EEDE25A49E96A7 /* TunerSheetView.swift in Sources */,
