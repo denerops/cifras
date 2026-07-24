@@ -25,6 +25,8 @@ final class AppViewModel {
     var contentMode: ReaderContentMode = .full
     var scrollSpeed: Double = 1.0
     var isAutoScrolling = false
+    var metronomeBPM: Int = 90
+    let metronome = MetronomeEngine()
     var isControlsPresented = false
     var isTunerPresented = false
 
@@ -340,6 +342,17 @@ final class AppViewModel {
         schedulePrefsSave()
     }
 
+    func setMetronomeBPM(_ value: Int) {
+        metronomeBPM = max(40, min(240, value))
+        metronome.setBPM(metronomeBPM)
+        schedulePrefsSave()
+    }
+
+    func toggleMetronome() {
+        metronome.setBPM(metronomeBPM)
+        metronome.toggle()
+    }
+
     func toggleAutoScroll() {
         isAutoScrolling.toggle()
     }
@@ -351,6 +364,7 @@ final class AppViewModel {
     private func leaveReader() {
         prefsSaveTask?.cancel()
         savePrefsNow()
+        metronome.stop()
         isAutoScrolling = false
         isControlsPresented = false
         song = nil
@@ -361,6 +375,7 @@ final class AppViewModel {
     private func present(_ document: SongDocument, storedSongID: Int64?) {
         prefsSaveTask?.cancel()
         savePrefsNow()
+        metronome.stop()
         isAutoScrolling = false
         isControlsPresented = false
 
@@ -382,8 +397,10 @@ final class AppViewModel {
             selectedInstrument = preferred
             contentMode = .full
             scrollSpeed = 1.0
+            metronomeBPM = 90
             isApplyingPrefs = false
         }
+        metronome.setBPM(metronomeBPM)
 
         pushReaderRoute()
     }
@@ -406,6 +423,7 @@ final class AppViewModel {
         hideTablature = prefs.hideTablature
         contentMode = prefs.contentMode
         scrollSpeed = min(3.0, max(0.4, prefs.scrollSpeed))
+        metronomeBPM = max(40, min(240, prefs.metronomeBPM))
         isApplyingPrefs = false
     }
 
@@ -431,7 +449,7 @@ final class AppViewModel {
             contentMode: contentMode,
             scrollMode: .continuous,
             scrollSpeed: scrollSpeed,
-            metronomeBPM: 90
+            metronomeBPM: metronomeBPM
         )
         do {
             try store.upsertPrefs(prefs)

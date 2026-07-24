@@ -60,6 +60,11 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .onChange(of: model.isTunerPresented) { _, presented in
+            if presented {
+                model.metronome.stop()
+            }
+        }
     }
 
     private var errorPresented: Binding<Bool> {

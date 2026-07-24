@@ -133,6 +133,40 @@ struct ReaderControlsView: View {
                     }
                 }
 
+                Section("Metrônomo") {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(model.metronome.beatPulse ? AppTheme.accent : Color.secondary.opacity(0.25))
+                            .frame(width: 14, height: 14)
+                            .animation(.easeOut(duration: 0.08), value: model.metronome.beatPulse)
+
+                        Text("\(model.metronomeBPM) BPM")
+                            .font(.title3.monospacedDigit().weight(.semibold))
+
+                        Spacer()
+
+                        Button {
+                            model.toggleMetronome()
+                        } label: {
+                            Image(systemName: model.metronome.isRunning ? "stop.fill" : "play.fill")
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppTheme.accent)
+                        .foregroundStyle(.black)
+                        .accessibilityLabel(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(model.metronomeBPM) },
+                            set: { model.setMetronomeBPM(Int($0.rounded())) }
+                        ),
+                        in: 40...240,
+                        step: 1
+                    )
+                }
+
                 Section {
                     Button {
                         model.isControlsPresented = false

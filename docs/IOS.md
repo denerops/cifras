@@ -11,8 +11,9 @@ O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
 - Transpose, fonte, conteúdo, tablatura, auto-scroll
 - Diagramas de acorde no toque
 - Afinador (microfone)
+- Metrônomo (BPM por cifra)
 
-Ainda não portado: Safari hotkey, Spotify, metrônomo, modo páginas multi-coluna.
+Ainda não portado: Safari hotkey, Spotify, modo páginas multi-coluna.
 
 ## Pré-requisitos
 
