@@ -56,34 +56,38 @@ struct HomeView: View {
         .navigationTitle("Biblioteca")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Button {
-                        model.isOpenURLPresented = true
+            // Root stays mounted in NavigationStack — only contribute items on the home screen
+            // so the tuning fork (and + / search) don't leak onto artist/reader toolbars.
+            if model.path.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button {
+                            model.isOpenURLPresented = true
+                        } label: {
+                            Label("Abrir URL", systemImage: "link")
+                        }
+                        Button {
+                            Task { await model.pasteAndOpen() }
+                        } label: {
+                            Label("Colar link", systemImage: "doc.on.clipboard")
+                        }
                     } label: {
-                        Label("Abrir URL", systemImage: "link")
+                        Image(systemName: "plus")
                     }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        Task { await model.pasteAndOpen() }
+                        model.isTunerPresented = true
                     } label: {
-                        Label("Colar link", systemImage: "doc.on.clipboard")
+                        Image(systemName: "tuningfork")
                     }
-                } label: {
-                    Image(systemName: "plus")
-                }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    model.isTunerPresented = true
-                } label: {
-                    Image(systemName: "tuningfork")
-                }
-                .accessibilityLabel("Afinador")
+                    .accessibilityLabel("Afinador")
 
-                Button {
-                    model.openSearch()
-                } label: {
-                    Image(systemName: "magnifyingglass")
+                    Button {
+                        model.openSearch()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
                 }
             }
         }

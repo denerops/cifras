@@ -52,8 +52,10 @@ struct TunerSheetView: View {
             )
             .frame(height: 200)
             .padding(.top, 12)
+            // Remount on note change so the needle snaps (no arc sweep through intermediates).
+            .id("\(engine.noteName)-\(engine.octave ?? -1)")
             .animation(
-                .spring(response: 0.42, dampingFraction: 0.78, blendDuration: 0),
+                .interactiveSpring(response: 0.18, dampingFraction: 0.86, blendDuration: 0),
                 value: needlePosition
             )
 
@@ -62,8 +64,8 @@ struct TunerSheetView: View {
                 .monospacedDigit()
                 .foregroundStyle(noteColor)
                 .shadow(color: engine.isInTune ? AppTheme.accent.opacity(0.45) : .clear, radius: 18)
-                .animation(.easeOut(duration: 0.18), value: engine.isInTune)
-                .animation(.easeOut(duration: 0.12), value: engine.noteName)
+                .animation(.easeOut(duration: 0.12), value: engine.isInTune)
+                .contentTransition(.identity)
 
             HStack(spacing: 10) {
                 if let octave = engine.octave, engine.hasSignal {

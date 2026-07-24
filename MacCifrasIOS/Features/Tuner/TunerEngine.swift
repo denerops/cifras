@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 
 /// Live mic pitch detector for the instrument tuner sheet.
 @MainActor
@@ -30,7 +31,10 @@ final class TunerEngine {
     private let capture = TunerCapture()
     private var detectionContinuation: AsyncStream<PitchDetector.Result?>.Continuation?
     private var listenTask: Task<Void, Never>?
-    private var smoothedFrequency: Double?
+    /// Locked equal-tempered MIDI note (integer). Note label snaps to this; never crawls.
+    private var lockedMidiNote: Int?
+    /// Smoothed cents relative to `lockedMidiNote` only (−50…+50 neighborhood).
+    private var smoothedCents: Double?
     private var lastPublish = Date.distantPast
 
     func start() {
@@ -92,46 +96,69 @@ final class TunerEngine {
         cents = 0
         amplitude = 0
         hasSignal = false
-        smoothedFrequency = nil
+        lockedMidiNote = nil
+        smoothedCents = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func publish(_ detected: PitchDetector.Result?) {
         let now = Date()
-        guard now.timeIntervalSince(lastPublish) >= 0.04 else { return }
+        guard now.timeIntervalSince(lastPublish) >= PitchConstants.publishInterval else { return }
         lastPublish = now
 
         guard let detected else {
-            amplitude *= 0.85
+            amplitude *= 0.65
             if amplitude < 0.01 {
                 hasSignal = false
                 frequency = nil
                 noteName = "—"
                 octave = nil
                 cents = 0
-                smoothedFrequency = nil
+                lockedMidiNote = nil
+                smoothedCents = nil
             }
             return
         }
 
         amplitude = Double(detected.rms)
-        let alpha = 0.28
-        let next: Double
-        if let previous = smoothedFrequency {
-            next = previous * (1 - alpha) + detected.frequency * alpha
-        } else {
-            next = detected.frequency
-        }
-        smoothedFrequency = next
-        frequency = next
+        let raw = detected.frequency
+        frequency = raw
 
-        let midi = 12 * log2(next / PitchConstants.referenceA4) + 69
-        let nearest = midi.rounded()
-        let noteIndex = Int(nearest).modulo(12)
-        let octaveValue = Int(nearest) / 12 - 1
+        let midi = 12 * log2(raw / PitchConstants.referenceA4) + 69
+        let nearest = Int(midi.rounded())
+
+        // Lock a pitch class from the raw reading. Never EMA-blend across notes.
+        let noteChanged: Bool
+        if let locked = lockedMidiNote {
+            let centsFromLocked = (midi - Double(locked)) * 100
+            if abs(centsFromLocked) >= 50 + PitchConstants.noteHysteresisCents {
+                lockedMidiNote = nearest
+                noteChanged = true
+            } else {
+                noteChanged = false
+            }
+        } else {
+            lockedMidiNote = nearest
+            noteChanged = true
+        }
+
+        guard let locked = lockedMidiNote else { return }
+
+        let targetCents = (midi - Double(locked)) * 100
+        let nextCents: Double
+        if noteChanged || smoothedCents == nil {
+            nextCents = targetCents
+        } else {
+            let alpha = PitchConstants.centsSmoothAlpha
+            nextCents = smoothedCents! * (1 - alpha) + targetCents * alpha
+        }
+        smoothedCents = nextCents
+
+        let noteIndex = locked.modulo(12)
         noteName = PitchConstants.noteNames[noteIndex]
-        octave = octaveValue
-        cents = (midi - nearest) * 100
+        octave = locked / 12 - 1
+        // Gauge only ever shows neighborhood of the locked note.
+        cents = max(-PitchConstants.gaugeCentsSpan, min(PitchConstants.gaugeCentsSpan, nextCents))
         hasSignal = true
     }
 
@@ -153,6 +180,8 @@ private final class TunerCapture: @unchecked Sendable {
     private let lock = NSLock()
     private var engine: AVAudioEngine?
     private var hasTap = false
+    /// Drop incoming buffers while analysis is still running — prefer freshness over backlog.
+    private let isAnalyzing = OSAllocatedUnfairLock(initialState: false)
     private let analysisQueue = DispatchQueue(
         label: "br.com.maccifras.ios.tuner.analysis",
         qos: .userInteractive
@@ -173,6 +202,7 @@ private final class TunerCapture: @unchecked Sendable {
         let maxFrequency = PitchConstants.maxFrequency
         let silenceRMS = PitchConstants.silenceRMS
         let analysisQueue = analysisQueue
+        let isAnalyzing = isAnalyzing
 
         // This method is nonisolated, so the tap closure is not MainActor-isolated.
         input.installTap(onBus: 0, bufferSize: 2_048, format: nil) { buffer, _ in
@@ -180,8 +210,16 @@ private final class TunerCapture: @unchecked Sendable {
             let frameCount = Int(buffer.frameLength)
             guard frameCount > 32 else { return }
 
+            let shouldAnalyze = isAnalyzing.withLock { busy -> Bool in
+                if busy { return false }
+                busy = true
+                return true
+            }
+            guard shouldAnalyze else { return }
+
             let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
             analysisQueue.async {
+                defer { isAnalyzing.withLock { $0 = false } }
                 let detected = PitchDetector.detect(
                     samples: samples,
                     sampleRate: sampleRate,
@@ -233,6 +271,12 @@ private enum PitchConstants: Sendable {
     static let minFrequency: Double = 60
     static let maxFrequency: Double = 1_200
     static let silenceRMS: Float = 0.012
+    /// ~60 UI updates/s — enough for a responsive needle without thrashing SwiftUI.
+    static let publishInterval: TimeInterval = 1.0 / 60.0
+    /// Light smoothing of cents while staying on the same locked note.
+    static let centsSmoothAlpha: Double = 0.45
+    /// Extra cents past ±50 before switching locked note (avoids boundary flicker).
+    static let noteHysteresisCents: Double = 8
 }
 
 private enum TunerError: LocalizedError {
@@ -273,38 +317,37 @@ private enum PitchDetector: Sendable {
         let maxLag = min(count - 1, Int((sampleRate / minFrequency).rounded(.up)))
         guard minLag < maxLag else { return nil }
 
+        // Coarse NSDF (step 2), then refine ±2 — ~2× faster with negligible pitch error.
         var bestLag = minLag
         var bestCorr: Float = -1
-        for lag in minLag...maxLag {
-            var corr: Float = 0
-            var energy1: Float = 0
-            var energy2: Float = 0
-            let n = count - lag
-            for i in 0..<n {
-                let a = samples[i]
-                let b = samples[i + lag]
-                corr += a * b
-                energy1 += a * a
-                energy2 += b * b
-            }
-            let denom = sqrt(energy1 * energy2)
-            guard denom > 0 else { continue }
-            let normalized = corr / denom
+        var lag = minLag
+        while lag <= maxLag {
+            let normalized = normalizedCorrelation(samples, lag: lag)
             if normalized > bestCorr {
                 bestCorr = normalized
                 bestLag = lag
+            }
+            lag += 2
+        }
+
+        let fineStart = max(minLag, bestLag - 2)
+        let fineEnd = min(maxLag, bestLag + 2)
+        for fineLag in fineStart...fineEnd {
+            let normalized = normalizedCorrelation(samples, lag: fineLag)
+            if normalized > bestCorr {
+                bestCorr = normalized
+                bestLag = fineLag
             }
         }
 
         guard bestCorr > 0.55 else { return nil }
 
-        let lag = bestLag
-        let y1 = correlation(samples, lag: max(minLag, lag - 1))
-        let y2 = correlation(samples, lag: lag)
-        let y3 = correlation(samples, lag: min(maxLag, lag + 1))
+        let y1 = correlation(samples, lag: max(minLag, bestLag - 1))
+        let y2 = correlation(samples, lag: bestLag)
+        let y3 = correlation(samples, lag: min(maxLag, bestLag + 1))
         let denom = 2 * (2 * y2 - y1 - y3)
         let delta = abs(denom) > 1e-6 ? (y1 - y3) / denom : 0
-        let refinedLag = Double(lag) + Double(delta)
+        let refinedLag = Double(bestLag) + Double(delta)
         guard refinedLag > 0 else { return nil }
 
         let frequency = sampleRate / refinedLag
@@ -312,6 +355,23 @@ private enum PitchDetector: Sendable {
             return nil
         }
         return Result(frequency: frequency, rms: rms)
+    }
+
+    nonisolated private static func normalizedCorrelation(_ samples: [Float], lag: Int) -> Float {
+        var corr: Float = 0
+        var energy1: Float = 0
+        var energy2: Float = 0
+        let n = samples.count - lag
+        for i in 0..<n {
+            let a = samples[i]
+            let b = samples[i + lag]
+            corr += a * b
+            energy1 += a * a
+            energy2 += b * b
+        }
+        let denom = sqrt(energy1 * energy2)
+        guard denom > 0 else { return -1 }
+        return corr / denom
     }
 
     nonisolated private static func correlation(_ samples: [Float], lag: Int) -> Float {

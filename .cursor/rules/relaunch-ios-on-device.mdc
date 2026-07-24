@@ -1,0 +1,21 @@
+---
+description: Always run iOS builds on Dener’s physical iPhone, never Simulator
+alwaysApply: true
+---
+
+# Relaunch iOS on physical device
+
+When rebuilding or launching the **iOS** app (`MacCifrasIOS/`, iOS `project.yml` targets, iOS entitlements/Info.plist), **install and run on the connected iPhone named “Dener”** — never the Simulator unless the user explicitly asks for Simulator.
+
+```bash
+./Scripts/relaunch-ios.sh
+```
+
+- Device: **Dener** (`IOS_DEVICE_UDID` default `00008140-000475D40A22801C`)
+- Bundle ID: `br.com.maccifras.ios`
+- Use full permissions (`all`) for codesign / `devicectl` / device install
+- Allow enough time for compile + install (often 60–180s)
+- If the device is locked/unavailable, stop and tell the user — do **not** silently fall back to Simulator
+- Skip only for docs-only, tests-only, or changes that cannot affect the iOS binary
+
+Mac app relaunch remains `./Scripts/relaunch-app.sh debug` (see `relaunch-after-app-changes`).

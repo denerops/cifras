@@ -110,13 +110,6 @@ private struct ReaderScreen: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    model.isTunerPresented = true
-                } label: {
-                    Image(systemName: "tuningfork")
-                }
-                .accessibilityLabel("Afinador")
-
-                Button {
                     model.isControlsPresented = true
                 } label: {
                     Image(systemName: "slider.horizontal.3")

@@ -132,13 +132,15 @@ struct ContentView: View {
             .help("Página inicial (⌘I)")
         }
 
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                isTunerPresented = true
-            } label: {
-                Image(systemName: "tuningfork")
+        if showsHomeTunerButton {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    isTunerPresented = true
+                } label: {
+                    Image(systemName: "tuningfork")
+                }
+                .help("Afinador (T)")
             }
-            .help("Afinador (T)")
         }
 
         ToolbarItem(placement: .primaryAction) {
@@ -195,6 +197,11 @@ struct ContentView: View {
 
     private var showsArtistBackButton: Bool {
         !model.isReading && model.path.last != nil
+    }
+
+    /// Tuning-fork in the window toolbar only on the library home screen.
+    private var showsHomeTunerButton: Bool {
+        !model.isReading && model.path.isEmpty
     }
 
     @ViewBuilder
