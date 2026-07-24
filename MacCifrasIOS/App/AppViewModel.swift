@@ -142,6 +142,19 @@ final class AppViewModel {
         path = [.artist(artist)]
     }
 
+    func openArtistForCurrentSong() {
+        guard let song else { return }
+        do {
+            if let artist = try store.artist(named: song.artist) {
+                openArtist(artist)
+            } else {
+                errorMessage = "Artista não encontrado na biblioteca."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func openStoredSong(_ summary: StoredSongSummary) {
         openStoredSong(id: summary.id)
     }

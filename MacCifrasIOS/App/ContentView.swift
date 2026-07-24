@@ -105,9 +105,17 @@ private struct ReaderScreen: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
-        .navigationTitle(model.navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                if let song = model.song {
+                    WindowTitleLabel(
+                        title: song.title,
+                        artistName: song.artist,
+                        onArtistTap: { model.openArtistForCurrentSong() }
+                    )
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     model.isControlsPresented = true

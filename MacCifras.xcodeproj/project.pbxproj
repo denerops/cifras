@@ -119,6 +119,7 @@
 		CC3D159B0B9B59D22DB3E2B5 /* ArtistArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B6108EFD13666DFC080EF2 /* ArtistArtwork.swift */; };
 		CC7666992E8CC3077305CDB6 /* ChordPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AD40E8B9839EA898FE70BF /* ChordPresentation.swift */; };
 		D1BE43ABC3D1B052EE0BEF43 /* MacCifrasCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0D9CB4B3B7E1E90BC94ACF7D /* MacCifrasCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		D4C04B0B6BA54A6EC89E1092 /* WindowTitleLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */; };
 		D635104EC001F794DD9D22C7 /* SongStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E7E4BF6E34AC3E504C5897 /* SongStore.swift */; };
 		D6E621F8603871272D9B77E0 /* SongLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8BDF210889BE82ADA2AA54 /* SongLibrary.swift */; };
 		D704D65F8B2AAEBA92AA64EA /* PagePaginator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED89B8CAB6A090DA82373FC /* PagePaginator.swift */; };
@@ -243,6 +244,7 @@
 		468658257CA792A9B2D8B63A /* TextUnescape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextUnescape.swift; sourceTree = "<group>"; };
 		4D66598783A3DAF598429470 /* MacCifras.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacCifras.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		50338CD07051AE95AE8B67BF /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
+		548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTitleLabel.swift; sourceTree = "<group>"; };
 		57A53170E3414FBA840E5B7F /* SafariBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariBridge.swift; sourceTree = "<group>"; };
 		589F936E0FDFF517EDD78642 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
 		5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCoding.swift; sourceTree = "<group>"; };
@@ -466,6 +468,7 @@
 				44AB3CCB459A51853E6C62BC /* IncomingURLParser.swift */,
 				E2A794D17E88E04A56AA576E /* LibraryAtmosphere.swift */,
 				E2AB811190B5E684312EF0FC /* MacCifrasIOSApp.swift */,
+				548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -926,6 +929,7 @@
 				C4FD361D0A81C37D3865E081 /* TablatureBlockView.swift in Sources */,
 				D77A01E676022DF5EEF67305 /* TunerEngine.swift in Sources */,
 				06C2B5B053EEDE25A49E96A7 /* TunerSheetView.swift in Sources */,
+				D4C04B0B6BA54A6EC89E1092 /* WindowTitleLabel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
