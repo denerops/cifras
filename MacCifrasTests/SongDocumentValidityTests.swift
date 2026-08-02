@@ -54,6 +54,8 @@ final class SongDocumentValidityTests: XCTestCase {
             tuning: "",
             sourceURL: URL(string: "https://www.cifraclub.com.br/a/t/")!,
             tokens: [
+                .init(kind: .chord("C")),
+                .init(kind: .lineBreak),
                 .init(kind: .text("verse")),
                 .init(kind: .lineBreak),
                 .init(kind: .tablatureText("e|--0--|")),
@@ -66,6 +68,31 @@ final class SongDocumentValidityTests: XCTestCase {
             chords: []
         )
         XCTAssertFalse(document.needsTablatureReparse)
+        XCTAssertFalse(document.needsChordReparse)
         XCTAssertFalse(document.needsRefresh)
+    }
+
+    func testMissingChordMarkersNeedsRefresh() {
+        let longText = String(repeating: "Em7 G D4 A7(4) ", count: 10)
+        let document = SongDocument(
+            id: "1",
+            title: "T",
+            artist: "A",
+            key: "C",
+            capo: 0,
+            tuning: "",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/a/t/")!,
+            tokens: [
+                .init(kind: .text(longText)),
+                .init(kind: .lineBreak),
+                .init(kind: .text("lyrics here")),
+                .init(kind: .lineBreak),
+                .init(kind: .text("more lyrics")),
+                .init(kind: .lineBreak),
+            ],
+            chords: []
+        )
+        XCTAssertTrue(document.needsChordReparse)
+        XCTAssertTrue(document.needsRefresh)
     }
 }

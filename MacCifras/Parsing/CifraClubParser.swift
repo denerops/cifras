@@ -23,20 +23,28 @@ public struct CifraClubParser: Sendable {
         }
 
         let meta = songMetadataBlock(from: html)
+        let titleParts = titleTag(from: html)?.components(separatedBy: " - ")
         let title = decodeText(
             jsString(in: meta ?? html, key: "name")
-                ?? titleTag(from: html)?.components(separatedBy: " - ").first
+                ?? rscString(in: html, key: "song")
+                ?? titleParts?.first
         ) ?? "Sem título"
         let rawArtist = decodeText(
             jsString(in: meta ?? html, key: "artist")
-                ?? titleTag(from: html)?.components(separatedBy: " - ").dropFirst().first
+                ?? rscString(in: html, key: "artist")
+                ?? titleParts?.dropFirst().first
         )
         let artist = rawArtist.flatMap { SearchText.isPlausibleArtistName($0) ? $0 : nil }
             ?? "Artista desconhecido"
         let key = decodeText(jsString(in: meta ?? html, key: "key")) ?? "?"
-        let tuning = decodeText(jsString(in: meta ?? html, key: "tuning")) ?? ""
-        let capo = jsInt(in: meta ?? html, key: "capo") ?? 0
-        let songId = jsInt(in: meta ?? html, key: "songId").map(String.init) ?? sourceURL.absoluteString
+        let tuning = decodeText(
+            jsString(in: meta ?? html, key: "tuning")
+                ?? attributeValue(in: html, name: "data-tuning")
+        ) ?? ""
+        let capo = jsInt(in: meta ?? html, key: "capo") ?? capoCasa(in: html) ?? 0
+        // Legacy pages use `songId`; Next.js `songData` uses `id` beside `chords`.
+        let songId = (jsInt(in: meta ?? html, key: "songId") ?? songDataID(in: meta ?? html))
+            .map(String.init) ?? sourceURL.absoluteString
 
         let tokens = tokenizeCifra(preInner)
         let chords = parseChords(from: html, bodyChordNames: chordNames(in: tokens))
@@ -210,16 +218,16 @@ public struct CifraClubParser: Sendable {
         return ns.substring(with: m.range(at: 1))
     }
 
-    /// Prefer the song config object that contains `contentSelector` / `chords`.
+    /// Prefer the song config object that contains `contentSelector` / `chords` / `songData`.
     private func songMetadataBlock(from html: String) -> String? {
-        guard let anchor = html.range(of: "contentSelector:")
-                ?? html.range(of: "chords:")
-        else { return nil }
+        let anchors = ["contentSelector:", "chords:", "\\\"chords\\\":", "\"chords\":", "songData"]
+        guard let anchor = anchors.lazy.compactMap({ html.range(of: $0) }).first else { return nil }
         let start = html.index(anchor.lowerBound, offsetBy: -1200, limitedBy: html.startIndex) ?? html.startIndex
-        let end = html.index(anchor.upperBound, offsetBy: 400, limitedBy: html.endIndex) ?? html.endIndex
+        let end = html.index(anchor.upperBound, offsetBy: 800, limitedBy: html.endIndex) ?? html.endIndex
         return String(html[start..<end])
     }
 
+    /// Legacy inline JS: `name: 'Wonderwall'`.
     private func jsString(in html: String, key: String) -> String? {
         let pattern = #"\#(key):\s*'((?:\\.|[^'])*)'"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
@@ -238,6 +246,67 @@ public struct CifraClubParser: Sendable {
               m.numberOfRanges > 1
         else { return nil }
         return Int(ns.substring(with: m.range(at: 1)))
+    }
+
+    /// Next.js RSC payload string field: `"song":"Wonderwall"` or escaped `\"song\":\"Wonderwall\"`.
+    private func rscString(in html: String, key: String) -> String? {
+        let patterns = [
+            #""\#(key)"\s*:\s*"((?:\\.|[^"])*)""#,
+            #"\\"\#(key)\\"\s*:\s*\\"((?:\\.|[^"\\])*)\\""#,
+        ]
+        let ns = html as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let m = regex.firstMatch(in: html, range: full),
+                  m.numberOfRanges > 1
+            else { continue }
+            return TextUnescape.javaScriptString(ns.substring(with: m.range(at: 1)))
+        }
+        return nil
+    }
+
+    private func attributeValue(in html: String, name: String) -> String? {
+        let pattern = #"\#(name)\s*=\s*["']([^"']+)["']"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
+        }
+        let ns = html as NSString
+        guard let m = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1
+        else { return nil }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    /// Visible label like `2ª casa` next to Capotraste.
+    private func capoCasa(in html: String) -> Int? {
+        let pattern = #"(\d+)\s*ª\s*casa"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+            return nil
+        }
+        let ns = html as NSString
+        guard let m = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges > 1
+        else { return nil }
+        return Int(ns.substring(with: m.range(at: 1)))
+    }
+
+    /// `songData` id that appears just before the chords array (`"id":1441` … `"chords":`).
+    private func songDataID(in html: String) -> Int? {
+        let patterns = [
+            #""id"\s*:\s*(\d+)[\s\S]{0,400}"chords"\s*:"#,
+            #"\\"id\\"\s*:\s*(\d+)[\s\S]{0,400}\\"chords\\"\s*:"#,
+        ]
+        let ns = html as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let m = regex.firstMatch(in: html, range: full),
+                  m.numberOfRanges > 1
+            else { continue }
+            return Int(ns.substring(with: m.range(at: 1)))
+        }
+        return nil
     }
 
     private func decodeText(_ value: String?) -> String? {
@@ -273,11 +342,11 @@ public struct CifraClubParser: Sendable {
         return tokens
     }
 
-    /// Locates a `<span class="tablatura">…</span>` including nested spans.
+    /// Locates a `<span class="tablatura">` / `<span class="tab">` including nested spans.
     private func tablaturaRange(in html: String, from start: String.Index) -> Range<String.Index>? {
         let slice = html[start...]
         guard let open = slice.range(
-            of: #"<span[^>]*\bclass\s*=\s*["']tablatura["'][^>]*>"#,
+            of: #"<span[^>]*\bclass\s*=\s*["'](?:tablatura|tab)["'][^>]*>"#,
             options: [.regularExpression, .caseInsensitive]
         ) else {
             return nil
@@ -326,7 +395,8 @@ public struct CifraClubParser: Sendable {
     }
 
     private func appendSegment(_ html: String, into tokens: inout [CifraToken], isTablature: Bool) {
-        let pattern = #"<b>(.*?)</b>"#
+        // Site now emits `<b data-chord-name="Em7" …>Em7</b>`; legacy was bare `<b>Em7</b>`.
+        let pattern = #"<b\b([^>]*)>(.*?)</b>"#
         guard let regex = try? NSRegularExpression(
             pattern: pattern,
             options: [.dotMatchesLineSeparators, .caseInsensitive]
@@ -340,8 +410,9 @@ public struct CifraClubParser: Sendable {
         var cursor = 0
 
         regex.enumerateMatches(in: html, options: [], range: full) { match, _, _ in
-            guard let match, match.numberOfRanges > 1 else { return }
-            let chordRange = match.range(at: 1)
+            guard let match, match.numberOfRanges > 2 else { return }
+            let attrsRange = match.range(at: 1)
+            let chordRange = match.range(at: 2)
             let fullRange = match.range(at: 0)
 
             if fullRange.location > cursor {
@@ -349,7 +420,11 @@ public struct CifraClubParser: Sendable {
                 appendText(plain, into: &tokens, isTablature: isTablature)
             }
 
-            let chordName = stripTags(ns.substring(with: chordRange))
+            let attrs = ns.substring(with: attrsRange)
+            let fromAttr = attributeValue(in: attrs, name: "data-chord-name")
+            let chordName = (fromAttr?.trimmingCharacters(in: .whitespacesAndNewlines))
+                .flatMap { $0.isEmpty ? nil : $0 }
+                ?? stripTags(ns.substring(with: chordRange))
             if !chordName.isEmpty {
                 tokens.append(
                     .init(kind: isTablature ? .tablatureChord(chordName) : .chord(chordName))
@@ -471,24 +546,46 @@ public struct CifraClubParser: Sendable {
     }
 
     private func extractChordsJSON(from html: String) -> String? {
-        guard let startRange = html.range(of: "chords:") else { return nil }
-        let after = html[startRange.upperBound...]
-        guard let bracket = after.firstIndex(of: "[") else { return nil }
-
-        var depth = 0
-        var i = bracket
-        while i < after.endIndex {
-            let ch = after[i]
-            if ch == "[" { depth += 1 }
-            else if ch == "]" {
-                depth -= 1
-                if depth == 0 {
-                    return String(after[bracket...i])
-                }
+        // Legacy: `chords: [{...}]`
+        // Next.js RSC: `"chords":[{...}]` or escaped `\"chords\":[{...}]`
+        let markers = ["chords:", "\"chords\":", "\\\"chords\\\":"]
+        for marker in markers {
+            guard let startRange = html.range(of: marker) else { continue }
+            let after = html[startRange.upperBound...]
+            guard let bracket = after.firstIndex(of: "[") else { continue }
+            if let raw = balancedJSONArray(from: after[bracket...]) {
+                return unescapeJSONFragment(raw)
             }
-            i = after.index(after: i)
         }
         return nil
+    }
+
+    private func balancedJSONArray(from start: Substring) -> String? {
+        // Fret/shape strings never contain `[` / `]`, so a plain depth walk is enough
+        // even when the RSC payload still has `\"` escapes.
+        var depth = 0
+        var i = start.startIndex
+        while i < start.endIndex {
+            let ch = start[i]
+            if ch == "[" {
+                depth += 1
+            } else if ch == "]" {
+                depth -= 1
+                if depth == 0 {
+                    return String(start[start.startIndex...i])
+                }
+            }
+            i = start.index(after: i)
+        }
+        return nil
+    }
+
+    /// RSC embeds JSON with `\"` escapes; normalize before decoding.
+    private func unescapeJSONFragment(_ raw: String) -> String {
+        guard raw.contains("\\\"") else { return raw }
+        return raw
+            .replacingOccurrences(of: "\\\"", with: "\"")
+            .replacingOccurrences(of: "\\\\", with: "\\")
     }
 }
 
@@ -498,14 +595,66 @@ private struct RawChord: Decodable {
     let altName: String?
     let name: String
     let shapeList: [RawShapeEntry]?
+
+    private enum CodingKeys: String, CodingKey {
+        case altName, name, shapeList
+        case chord, alt, shapes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        if container.contains(.name) {
+            // Legacy: { "altName", "name", "shapeList":[{instrumentType, shapeTunings}] }
+            name = try container.decode(String.self, forKey: .name)
+            altName = try container.decodeIfPresent(String.self, forKey: .altName)
+            shapeList = try container.decodeIfPresent([RawShapeEntry].self, forKey: .shapeList)
+            return
+        }
+
+        // Current site: { "chord", "alt", "shapes": { "guitar": ["X 0 2 …"], … } }
+        name = try container.decode(String.self, forKey: .chord)
+        altName = try container.decodeIfPresent(String.self, forKey: .alt)
+        if let keyed = try container.decodeIfPresent([String: [String]].self, forKey: .shapes) {
+            shapeList = keyed.compactMap { instrument, frets -> RawShapeEntry? in
+                guard let type = Self.instrumentType(for: instrument) else { return nil }
+                return RawShapeEntry(
+                    instrumentType: type,
+                    shapeTunings: [RawShapeTuning(shapes: frets, tuning: "default")]
+                )
+            }
+        } else {
+            shapeList = nil
+        }
+    }
+
+    private static func instrumentType(for key: String) -> Int? {
+        switch key.lowercased() {
+        case "guitar": return InstrumentKind.guitar.rawValue
+        case "keyboard": return InstrumentKind.keyboard.rawValue
+        case "ukulele": return InstrumentKind.ukulele.rawValue
+        case "cavaco", "cavaquinho": return InstrumentKind.cavaquinho.rawValue
+        default: return nil
+        }
+    }
 }
 
 private struct RawShapeEntry: Decodable {
     let instrumentType: Int
     let shapeTunings: [RawShapeTuning]?
+
+    init(instrumentType: Int, shapeTunings: [RawShapeTuning]?) {
+        self.instrumentType = instrumentType
+        self.shapeTunings = shapeTunings
+    }
 }
 
 private struct RawShapeTuning: Decodable {
     let shapes: [String]?
     let tuning: String?
+
+    init(shapes: [String]?, tuning: String?) {
+        self.shapes = shapes
+        self.tuning = tuning
+    }
 }

@@ -3,7 +3,30 @@ import Foundation
 extension SongDocument {
     /// Cached parse is untrustworthy and should be re-fetched.
     public var needsRefresh: Bool {
-        hasBrokenLineBreaks || needsTablatureReparse
+        hasBrokenLineBreaks || needsTablatureReparse || needsChordReparse
+    }
+
+    /// Site markup changed so chords were stored as plain text (no `<b>` markers).
+    public var needsChordReparse: Bool {
+        let hasChordToken = tokens.contains { token in
+            switch token.kind {
+            case .chord, .tablatureChord:
+                return true
+            default:
+                return false
+            }
+        }
+        if hasChordToken { return false }
+
+        let textChars = tokens.reduce(into: 0) { count, token in
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                count += value.count
+            default:
+                break
+            }
+        }
+        return textChars > 80
     }
 
     /// Older cached parses stripped newlines — few breaks with lots of text.

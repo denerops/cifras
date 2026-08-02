@@ -140,11 +140,6 @@ struct TablatureBlockView: View {
                 ))
                 .foregroundStyle(kind == .fret ? AppTheme.chord : AppTheme.accent.opacity(0.88))
                 .padding(.horizontal, text.count > 1 ? 2 : 1)
-                .background {
-                    Capsule(style: .continuous)
-                        .fill(AppTheme.canvas.opacity(0.92))
-                        .padding(.vertical, 1)
-                }
                 .frame(width: charWidth * CGFloat(max(text.count, 1)), height: rowHeight)
         }
     }

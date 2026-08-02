@@ -33,6 +33,35 @@ final class CifraClubParserTests: XCTestCase {
         )
     }
 
+    func testParseWonderwallNextFixture() throws {
+        let html = try loadFixture("wonderwall-next")
+        let url = URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!
+        let song = try CifraClubParser().parse(html: html, sourceURL: url)
+
+        XCTAssertEqual(song.title, "Wonderwall")
+        XCTAssertEqual(song.artist, "Oasis")
+        XCTAssertEqual(song.capo, 2)
+        XCTAssertEqual(song.tuning, "E A D G B E")
+        XCTAssertEqual(song.id, "1441")
+
+        let chordNames = song.tokens.compactMap { token -> String? in
+            if case .chord(let name) = token.kind { return name }
+            return nil
+        }
+        XCTAssertTrue(chordNames.contains("Em7"))
+        XCTAssertTrue(chordNames.contains("A7(4)"))
+
+        let tabChords = song.tokens.compactMap { token -> String? in
+            if case .tablatureChord(let name) = token.kind { return name }
+            return nil
+        }
+        XCTAssertTrue(tabChords.contains("C9"))
+
+        let a7 = try XCTUnwrap(song.chord(named: "A7(4)"))
+        let guitarShape = try XCTUnwrap(a7.preferredShape(for: .guitar))
+        XCTAssertEqual(guitarShape.frets, ["X", "0", "2", "0", "3", "0"])
+    }
+
     func testNormalizeURLStripsFragment() throws {
         let url = try CifraClubClient.normalizeURL(
             from: "https://www.cifraclub.com.br/oasis/wonderwall/#tabs=false&instrument=keyboard"
