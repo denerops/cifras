@@ -16,6 +16,27 @@ public enum SearchText {
         if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return false }
         if lower.contains(".js") || lower.contains(".css") { return false }
         if trimmed.contains("://") { return false }
+        if looksLikeReactServerRef(trimmed) { return false }
         return true
+    }
+
+    public static func isPlausibleSongTitle(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 160 else { return false }
+        if looksLikeReactServerRef(trimmed) { return false }
+        return true
+    }
+
+    /// Next.js flight refs / leaked RSC payloads mistaken for metadata.
+    public static func looksLikeReactServerRef(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("$") { return true }
+        let lower = trimmed.lowercased()
+        if lower.contains("props:") { return true }
+        if lower.contains("songdata") { return true }
+        if lower.contains("classname") { return true }
+        if lower.contains("gridcontainer") { return true }
+        if lower.contains("\"song\"") || lower.contains("\\\"song\\\"") { return true }
+        return false
     }
 }

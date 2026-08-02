@@ -101,6 +101,15 @@ public enum SpotifyError: LocalizedError, Sendable, Equatable {
             if code == 401 { return "Sessão Spotify expirada. Conecte de novo." }
             if code == 403 { return "Spotify Premium é necessário para controlar a reprodução." }
             if code == 404 { return "Abra o app Spotify neste Mac (ou no celular) e tente de novo." }
+            if code == 400,
+               body?.localizedCaseInsensitiveContains("maximum length") == true
+                || body?.localizedCaseInsensitiveContains("Query exceeds") == true
+            {
+                return "Não consegui buscar essa música no Spotify (nome muito longo)."
+            }
+            if code == 400 {
+                return "Busca Spotify inválida. Tente de novo."
+            }
             return body.map { "Erro Spotify HTTP \(code): \($0)" } ?? "Erro Spotify HTTP \(code)."
         case .noActiveDevice:
             return "Abra o app Spotify neste Mac (ou no celular) e tente de novo."

@@ -3,7 +3,14 @@ import Foundation
 extension SongDocument {
     /// Cached parse is untrustworthy and should be re-fetched.
     public var needsRefresh: Bool {
-        hasBrokenLineBreaks || needsTablatureReparse || needsChordReparse
+        hasBrokenLineBreaks || needsTablatureReparse || needsChordReparse || needsMetadataRefresh
+    }
+
+    /// Title/artist captured from Next.js flight refs instead of real metadata.
+    public var needsMetadataRefresh: Bool {
+        SearchText.looksLikeReactServerRef(title)
+            || SearchText.looksLikeReactServerRef(artist)
+            || !SearchText.isPlausibleSongTitle(title)
     }
 
     /// Site markup changed so chords were stored as plain text (no `<b>` markers).

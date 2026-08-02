@@ -7,6 +7,55 @@ final class SpotifyClientTests: XCTestCase {
         XCTAssertEqual(query, "track:Wonderwall artist:Oasis")
     }
 
+    func testSearchQueryRespectsMaxLength() {
+        let longTitle = String(repeating: "a", count: 120)
+        let longArtist = String(repeating: "b", count: 80)
+        let query = SpotifyClient.searchQuery(title: longTitle, artist: longArtist)
+        XCTAssertLessThanOrEqual(query.count, SpotifyClient.maxSearchQueryLength)
+        XCTAssertTrue(query.hasPrefix("track:"))
+        XCTAssertTrue(query.contains(" artist:"))
+    }
+
+    func testSearchQuerySanitizesWhitespaceAndColons() {
+        let query = SpotifyClient.searchQuery(
+            title: "  Foo:\nBar  ",
+            artist: "  The \"Band\"  "
+        )
+        XCTAssertEqual(query, "track:Foo Bar artist:The Band")
+    }
+
+    func testBestMatchingTrackPrefersTitleArtist() throws {
+        let json = """
+        {
+          "tracks": {
+            "items": [
+              {
+                "id": "other",
+                "uri": "spotify:track:other",
+                "name": "Wonderwall (Live)",
+                "duration_ms": 100,
+                "artists": [{"name": "Cover Band"}],
+                "album": { "images": [] }
+              },
+              {
+                "id": "1q8E1Lf0U7hmJrGSJoSQ0v",
+                "uri": "spotify:track:1q8E1Lf0U7hmJrGSJoSQ0v",
+                "name": "Wonderwall",
+                "duration_ms": 258906,
+                "artists": [{"name": "Oasis"}],
+                "album": { "images": [] }
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+
+        let track = try XCTUnwrap(
+            SpotifyClient.bestMatchingTrack(from: json, title: "Wonderwall", artist: "Oasis")
+        )
+        XCTAssertEqual(track.id, "1q8E1Lf0U7hmJrGSJoSQ0v")
+    }
+
     func testCodeChallengeIsDeterministicS256() {
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
         let challenge = SpotifyAuthSession.codeChallenge(for: verifier)

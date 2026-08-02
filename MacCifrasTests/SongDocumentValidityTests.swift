@@ -95,4 +95,27 @@ final class SongDocumentValidityTests: XCTestCase {
         XCTAssertTrue(document.needsChordReparse)
         XCTAssertTrue(document.needsRefresh)
     }
+
+    func testReactServerRefTitleNeedsMetadataRefresh() {
+        let document = SongDocument(
+            id: "1",
+            title: "$5:props:children:1:props:songData",
+            artist: "Artista desconhecido",
+            key: "C",
+            capo: 0,
+            tuning: "",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/tom-jobim/corcovado/")!,
+            tokens: [
+                .init(kind: .chord("Am6")),
+                .init(kind: .lineBreak),
+                .init(kind: .text("lyrics")),
+                .init(kind: .lineBreak),
+                .init(kind: .text("more")),
+                .init(kind: .lineBreak),
+            ],
+            chords: []
+        )
+        XCTAssertTrue(document.needsMetadataRefresh)
+        XCTAssertTrue(document.needsRefresh)
+    }
 }

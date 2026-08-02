@@ -62,6 +62,26 @@ final class CifraClubParserTests: XCTestCase {
         XCTAssertEqual(guitarShape.frets, ["X", "0", "2", "0", "3", "0"])
     }
 
+    func testParseIgnoresReactSongDataRefsInTitle() throws {
+        // Minimal Next.js flight noise that previously leaked into the title.
+        let html = """
+        <html><head><title>Corcovado - Tom Jobim - Cifra Club</title></head>
+        <body>
+        <div id="cifra"><pre>[Intro] <b data-chord-name="Am6">Am6</b>
+        </pre></div>
+        <script>
+        self.__next_f.push([1,"5:[\\"$\\",\\"$L79\\",null,{\\"song\\":\\"$5:props:children:1:props:songData\\"}],[\\"$\\",\\"$L7e\\",null,{\\"song\\":\\"Corcovado\\",\\"artist\\":\\"Tom Jobim\\"}]]"])
+        </script>
+        <script>window.__song = { chords: [] };</script>
+        </body></html>
+        """
+        let url = URL(string: "https://www.cifraclub.com.br/tom-jobim/corcovado/")!
+        let song = try CifraClubParser().parse(html: html, sourceURL: url)
+        XCTAssertEqual(song.title, "Corcovado")
+        XCTAssertEqual(song.artist, "Tom Jobim")
+        XCTAssertFalse(song.title.contains("props:"))
+    }
+
     func testNormalizeURLStripsFragment() throws {
         let url = try CifraClubClient.normalizeURL(
             from: "https://www.cifraclub.com.br/oasis/wonderwall/#tabs=false&instrument=keyboard"

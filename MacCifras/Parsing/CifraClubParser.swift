@@ -24,17 +24,24 @@ public struct CifraClubParser: Sendable {
 
         let meta = songMetadataBlock(from: html)
         let titleParts = titleTag(from: html)?.components(separatedBy: " - ")
-        let title = decodeText(
-            jsString(in: meta ?? html, key: "name")
-                ?? rscString(in: html, key: "song")
-                ?? titleParts?.first
-        ) ?? "Sem título"
-        let rawArtist = decodeText(
-            jsString(in: meta ?? html, key: "artist")
-                ?? rscString(in: html, key: "artist")
-                ?? titleParts?.dropFirst().first
-        )
-        let artist = rawArtist.flatMap { SearchText.isPlausibleArtistName($0) ? $0 : nil }
+        let rscSongArtist = rscSongAndArtist(in: html)
+        let title = [
+            jsString(in: meta ?? html, key: "name"),
+            rscSongArtist?.song,
+            titleParts?.first,
+            rscMetadataString(in: html, key: "song"),
+        ]
+        .compactMap { decodeText($0) }
+        .first(where: SearchText.isPlausibleSongTitle)
+            ?? "Sem título"
+        let artist = [
+            jsString(in: meta ?? html, key: "artist"),
+            rscSongArtist?.artist,
+            titleParts?.dropFirst().first,
+            rscMetadataString(in: html, key: "artist"),
+        ]
+        .compactMap { decodeText($0) }
+        .first(where: SearchText.isPlausibleArtistName)
             ?? "Artista desconhecido"
         let key = decodeText(jsString(in: meta ?? html, key: "key")) ?? "?"
         let tuning = decodeText(
@@ -248,20 +255,47 @@ public struct CifraClubParser: Sendable {
         return Int(ns.substring(with: m.range(at: 1)))
     }
 
-    /// Next.js RSC payload string field: `"song":"Wonderwall"` or escaped `\"song\":\"Wonderwall\"`.
-    private func rscString(in html: String, key: String) -> String? {
+    /// Prefers the concrete pair `\"song\":\"Corcovado\",\"artist\":\"Tom Jobim\"` over RSC refs.
+    private func rscSongAndArtist(in html: String) -> (song: String, artist: String)? {
         let patterns = [
-            #""\#(key)"\s*:\s*"((?:\\.|[^"])*)""#,
-            #"\\"\#(key)\\"\s*:\s*\\"((?:\\.|[^"\\])*)\\""#,
+            #""song"\s*:\s*"([^"\\]+)"\s*,\s*"artist"\s*:\s*"([^"\\]+)""#,
+            #"\\"song\\"\s*:\s*\\"([^"\\]+)\\"\s*,\s*\\"artist\\"\s*:\s*\\"([^"\\]+)\\""#,
         ]
         let ns = html as NSString
         let full = NSRange(location: 0, length: ns.length)
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let m = regex.firstMatch(in: html, range: full),
-                  m.numberOfRanges > 1
-            else { continue }
-            return TextUnescape.javaScriptString(ns.substring(with: m.range(at: 1)))
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let matches = regex.matches(in: html, options: [], range: full)
+            for match in matches where match.numberOfRanges > 2 {
+                let song = TextUnescape.javaScriptString(ns.substring(with: match.range(at: 1)))
+                let artist = TextUnescape.javaScriptString(ns.substring(with: match.range(at: 2)))
+                if SearchText.isPlausibleSongTitle(song), SearchText.isPlausibleArtistName(artist) {
+                    return (song, artist)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Single RSC string field. Skips React refs like `$5:props:…:songData`.
+    private func rscMetadataString(in html: String, key: String) -> String? {
+        // Do not use `(?:\\.|…)` here: `\"` is the value terminator in escaped RSC payloads,
+        // and treating it as an escape consumes the rest of the flight data as the "title".
+        let patterns = [
+            #""\#(key)"\s*:\s*"([^"\\]+)""#,
+            #"\\"\#(key)\\"\s*:\s*\\"([^"\\]+)\\""#,
+        ]
+        let ns = html as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            let matches = regex.matches(in: html, options: [], range: full)
+            for match in matches where match.numberOfRanges > 1 {
+                let value = TextUnescape.javaScriptString(ns.substring(with: match.range(at: 1)))
+                if key == "song", SearchText.isPlausibleSongTitle(value) { return value }
+                if key == "artist", SearchText.isPlausibleArtistName(value) { return value }
+                if key != "song", key != "artist", !value.isEmpty { return value }
+            }
         }
         return nil
     }

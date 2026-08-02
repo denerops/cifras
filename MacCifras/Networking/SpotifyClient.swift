@@ -7,10 +7,34 @@ public struct SpotifyClient: Sendable {
         self.session = session
     }
 
+    /// Spotify `/search` rejects `q` above this decoded length (undocumented; historically 100).
+    public static let maxSearchQueryLength = 100
+
     public static func searchQuery(title: String, artist: String) -> String {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "track:\(t) artist:\(a)"
+        let cleanedTitle = sanitizeSearchComponent(title)
+        let cleanedArtist = sanitizeSearchComponent(artist)
+
+        // Reserve room for field prefixes: `track:` + ` artist:`.
+        let overhead = 6 + (cleanedArtist.isEmpty ? 0 : 8)
+        let budget = max(0, maxSearchQueryLength - overhead)
+
+        var titlePart = cleanedTitle
+        var artistPart = cleanedArtist
+
+        if titlePart.count + artistPart.count > budget {
+            // Keep artist when possible — it's usually the stronger disambiguator.
+            let artistBudget = min(artistPart.count, max(16, budget / 3))
+            artistPart = truncate(artistPart, maxLength: artistBudget)
+            titlePart = truncate(titlePart, maxLength: max(0, budget - artistPart.count))
+        }
+
+        if artistPart.isEmpty {
+            return truncate("track:\(titlePart)", maxLength: maxSearchQueryLength)
+        }
+        if titlePart.isEmpty {
+            return truncate("artist:\(artistPart)", maxLength: maxSearchQueryLength)
+        }
+        return "track:\(titlePart) artist:\(artistPart)"
     }
 
     public func searchTrack(
@@ -26,16 +50,110 @@ public struct SpotifyClient: Sendable {
         components.queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "type", value: "track"),
-            URLQueryItem(name: "limit", value: "1"),
+            URLQueryItem(name: "limit", value: "5"),
         ]
         guard let url = components.url else {
             throw SpotifyError.transport("URL de busca inválida.")
         }
         let data = try await authorizedData(url: url, method: "GET", accessToken: accessToken, body: nil)
-        guard let track = Self.parseFirstTrack(from: data) else {
+        guard let track = Self.bestMatchingTrack(
+            from: data,
+            title: title,
+            artist: artist
+        ) else {
             throw SpotifyError.trackNotFound
         }
         return track
+    }
+
+    /// Collapse whitespace / quotes that break field filters; keep the useful name.
+    public static func sanitizeSearchComponent(_ value: String) -> String {
+        var text = value
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.replacingOccurrences(of: "\"", with: "")
+        // Field filters treat `:` specially; keep readable text without them.
+        text = text.replacingOccurrences(of: ":", with: " ")
+        text = text
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text
+    }
+
+    public static func truncate(_ value: String, maxLength: Int) -> String {
+        guard maxLength > 0 else { return "" }
+        guard value.count > maxLength else { return value }
+        let end = value.index(value.startIndex, offsetBy: maxLength)
+        return String(value[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Prefer a track whose name/artist resemble the cifra metadata (limit > 1 after truncation).
+    public static func bestMatchingTrack(
+        from data: Data,
+        title: String,
+        artist: String
+    ) -> SpotifyTrack? {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let tracks = root["tracks"] as? [String: Any],
+            let items = tracks["items"] as? [[String: Any]],
+            !items.isEmpty
+        else { return nil }
+
+        let parsed: [SpotifyTrack] = items.compactMap { item in
+            guard
+                let id = item["id"] as? String,
+                let uri = item["uri"] as? String,
+                let name = item["name"] as? String
+            else { return nil }
+            let artists = (item["artists"] as? [[String: Any]])?
+                .compactMap { $0["name"] as? String }
+                .joined(separator: ", ") ?? ""
+            let images = (item["album"] as? [String: Any])?["images"] as? [[String: Any]]
+            let artURL = images?
+                .compactMap { $0["url"] as? String }
+                .compactMap(URL.init(string:))
+                .first
+            let duration = item["duration_ms"] as? Int ?? 0
+            return SpotifyTrack(
+                id: id,
+                uri: uri,
+                name: name,
+                artistName: artists,
+                albumArtURL: artURL,
+                durationMs: duration
+            )
+        }
+        guard !parsed.isEmpty else { return nil }
+
+        let wantTitle = SearchText.fold(sanitizeSearchComponent(title))
+        let wantArtist = SearchText.fold(sanitizeSearchComponent(artist))
+
+        let ranked = parsed.max { lhs, rhs in
+            score(track: lhs, wantTitle: wantTitle, wantArtist: wantArtist)
+                < score(track: rhs, wantTitle: wantTitle, wantArtist: wantArtist)
+        }
+        return ranked ?? parsed.first
+    }
+
+    private static func score(track: SpotifyTrack, wantTitle: String, wantArtist: String) -> Int {
+        let gotTitle = SearchText.fold(track.name)
+        let gotArtist = SearchText.fold(track.artistName)
+        var value = 0
+        if !wantTitle.isEmpty {
+            if gotTitle == wantTitle { value += 50 }
+            else if gotTitle.contains(wantTitle) || wantTitle.contains(gotTitle) { value += 30 }
+            else if gotTitle.split(separator: " ").prefix(3).joined(separator: " ")
+                == wantTitle.split(separator: " ").prefix(3).joined(separator: " ")
+            {
+                value += 15
+            }
+        }
+        if !wantArtist.isEmpty {
+            if gotArtist == wantArtist { value += 40 }
+            else if gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { value += 25 }
+        }
+        return value
     }
 
     public func playbackState(accessToken: String) async throws -> SpotifyPlaybackState? {
