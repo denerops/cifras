@@ -26,11 +26,14 @@ public enum SpotifyConfig: Sendable {
     // Protected by `cacheLock`; Swift 6 can't see the external synchronization.
     nonisolated(unsafe) private static var cachedClientID: String??
 
-    /// Resolution order: env → UserDefaults → legacy Keychain → Info.plist.
+    /// Resolution order: env → UserDefaults → Info.plist.
     public static func clientID(from bundle: Bundle = .main) -> String? {
         cacheLock.lock()
         defer { cacheLock.unlock() }
         if let cachedClientID { return cachedClientID }
+
+        // Delete-only: never SecItemCopyMatching — that re-prompts on ad-hoc rebuilds.
+        legacyKeychain.remove(forKey: legacyKeychainClientIDKey)
 
         let resolved = resolveClientID(from: bundle)
         cachedClientID = .some(resolved)
@@ -78,15 +81,6 @@ public enum SpotifyConfig: Sendable {
            !stored.isEmpty
         {
             return stored
-        }
-
-        if let legacy = try? legacyKeychain.string(forKey: legacyKeychainClientIDKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !legacy.isEmpty
-        {
-            UserDefaults.standard.set(legacy, forKey: defaultsKey)
-            legacyKeychain.remove(forKey: legacyKeychainClientIDKey)
-            return legacy
         }
 
         let raw = (bundle.object(forInfoDictionaryKey: clientIDKey) as? String)?
