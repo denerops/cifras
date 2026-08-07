@@ -66,7 +66,13 @@ public final class SongStore: @unchecked Sendable {
 
     // MARK: - Public API
 
-    public func upsert(song: SongDocument, artistImageURL: URL? = nil) throws -> StoredSongSummary {
+    /// - Parameter touchAccess: When `true` (default), marks the song as recently opened.
+    ///   Background catalog downloads pass `false` so they don't flood Recentes.
+    public func upsert(
+        song: SongDocument,
+        artistImageURL: URL? = nil,
+        touchAccess: Bool = true
+    ) throws -> StoredSongSummary {
         try queue.sync {
             guard let payload = try? encoder.encode(song),
                   let payloadJSON = String(data: payload, encoding: .utf8)
@@ -75,10 +81,16 @@ public final class SongStore: @unchecked Sendable {
             }
 
             let now = Date().timeIntervalSince1970
+            // 0 = never opened by the user (excluded from Recentes).
+            let accessedAt = touchAccess ? now : 0
             let slug = CifraClubParser.artistSlug(from: song.sourceURL)
             let artistID = try upsertArtist(named: song.artist, imageURL: artistImageURL, slug: slug)
             let sourceURL = song.sourceURL.absoluteString
             let titleNormalized = SearchText.fold(song.title)
+
+            let accessUpdate = touchAccess
+                ? "accessed_at = excluded.accessed_at"
+                : "accessed_at = songs.accessed_at"
 
             let sql = """
             INSERT INTO songs (
@@ -93,7 +105,7 @@ public final class SongStore: @unchecked Sendable {
               capo = excluded.capo,
               tuning = excluded.tuning,
               payload_json = excluded.payload_json,
-              accessed_at = excluded.accessed_at
+              \(accessUpdate)
             RETURNING id, external_id, title, artist_id, source_url, key_name, capo, accessed_at;
             """
 
@@ -109,7 +121,7 @@ public final class SongStore: @unchecked Sendable {
             bind(statement, 7, Int64(song.capo))
             bind(statement, 8, song.tuning)
             bind(statement, 9, payloadJSON)
-            bind(statement, 10, now)
+            bind(statement, 10, accessedAt)
             bind(statement, 11, now)
 
             guard sqlite3_step(statement) == SQLITE_ROW else {
@@ -246,6 +258,7 @@ public final class SongStore: @unchecked Sendable {
             SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
             FROM songs s
             JOIN artists a ON a.id = s.artist_id
+            WHERE s.accessed_at > 0
             ORDER BY s.accessed_at DESC
             LIMIT ?;
             """

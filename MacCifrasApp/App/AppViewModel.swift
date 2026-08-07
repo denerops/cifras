@@ -32,6 +32,14 @@ final class AppViewModel {
     var isSpotlightPresented = false
     var isReaderTitleHidden = false
     var path: [LibraryRoute] = []
+    /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
+    var artistDownloadProgressByID: [Int64: ArtistDownloadProgress] = [:]
+
+    var activeArtistDownloads: [ArtistDownloadProgress] {
+        artistDownloadProgressByID.values.sorted {
+            $0.artistName.localizedCaseInsensitiveCompare($1.artistName) == .orderedAscending
+        }
+    }
 
     private let library: SongLibrary
     private let store: SongStore
@@ -40,6 +48,7 @@ final class AppViewModel {
     private var storedSongID: Int64?
     private var prefsSaveTask: Task<Void, Never>?
     private var isApplyingPrefs = false
+    private var downloadProgressClearTasks: [Int64: Task<Void, Never>] = [:]
 
     init(store: SongStore? = nil) {
         do {
@@ -183,13 +192,40 @@ final class AppViewModel {
         defer { isLoading = false }
 
         do {
-            let document = try await library.openRemote(urlString: trimmed)
+            let document = try await library.openRemote(
+                urlString: trimmed,
+                onBackgroundLibraryUpdate: { [weak self] in
+                    self?.refreshLibrary()
+                },
+                onArtistDownloadProgress: { [weak self] progress in
+                    self?.upsertArtistDownloadProgress(progress)
+                },
+                onArtistDownloadFinished: { [weak self] artistID in
+                    self?.finishArtistDownload(artistID: artistID)
+                }
+            )
             let songID = try? store.songID(forSourceURL: document.sourceURL)
             present(document, storedSongID: songID)
             path.removeAll()
             refreshLibrary()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func upsertArtistDownloadProgress(_ progress: ArtistDownloadProgress) {
+        downloadProgressClearTasks[progress.artistID]?.cancel()
+        downloadProgressClearTasks[progress.artistID] = nil
+        artistDownloadProgressByID[progress.artistID] = progress
+    }
+
+    private func finishArtistDownload(artistID: Int64) {
+        downloadProgressClearTasks[artistID]?.cancel()
+        downloadProgressClearTasks[artistID] = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            self.artistDownloadProgressByID.removeValue(forKey: artistID)
+            self.downloadProgressClearTasks[artistID] = nil
         }
     }
 

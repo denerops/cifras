@@ -96,6 +96,42 @@ final class ArtistCatalogTests: XCTestCase {
         XCTAssertTrue(downloadedHit.songs.contains(where: { $0.title == "Wonderwall" && $0.isDownloaded }))
     }
 
+    func testBackgroundUpsertDoesNotAppearInRecents() throws {
+        let dbURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("artist-bulk-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        let store = try SongStore(databaseURL: dbURL)
+        let opened = SongDocument(
+            id: "1",
+            title: "Wonderwall",
+            artist: "Oasis",
+            key: "Em",
+            capo: 2,
+            tuning: "E A D G B E",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!,
+            tokens: [],
+            chords: []
+        )
+        let background = SongDocument(
+            id: "2",
+            title: "Live Forever",
+            artist: "Oasis",
+            key: "G",
+            capo: 0,
+            tuning: "E A D G B E",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/live-forever/")!,
+            tokens: [],
+            chords: []
+        )
+
+        _ = try store.upsert(song: opened, touchAccess: true)
+        _ = try store.upsert(song: background, touchAccess: false)
+
+        let recent = try store.recentSongs()
+        XCTAssertEqual(recent.map(\.title), ["Wonderwall"])
+    }
+
     private func loadFixture(_ name: String) throws -> String {
         #if SWIFT_PACKAGE
         let url = Bundle.module.url(forResource: name, withExtension: "html", subdirectory: nil)

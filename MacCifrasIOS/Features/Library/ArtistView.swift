@@ -119,6 +119,13 @@ struct ArtistView: View {
         }
         .navigationTitle(resolvedArtist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !model.activeArtistDownloads.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
+                }
+            }
+        }
         .task(id: artist.id) {
             selectedInitial = nil
             listQuery = ""

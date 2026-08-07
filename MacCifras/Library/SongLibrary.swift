@@ -3,6 +3,22 @@ import os.log
 
 private let log = Logger(subsystem: "br.com.maccifras.core", category: "SongLibrary")
 
+/// Ensures at most one bulk download runs per artist at a time.
+private actor ArtistBulkDownloadGate {
+    static let shared = ArtistBulkDownloadGate()
+    private var inFlight: Set<Int64> = []
+
+    func tryBegin(_ artistID: Int64) -> Bool {
+        if inFlight.contains(artistID) { return false }
+        inFlight.insert(artistID)
+        return true
+    }
+
+    func end(_ artistID: Int64) {
+        inFlight.remove(artistID)
+    }
+}
+
 /// Opens a cifra from a remote URL or the local library (fetch → parse → persist).
 @MainActor
 public struct SongLibrary {
@@ -10,6 +26,9 @@ public struct SongLibrary {
         case ready(SongDocument)
         case stale(sourceURL: URL)
     }
+
+    /// Pause between bulk song downloads to avoid hammering Cifra Club.
+    public static let artistDownloadDelayNanoseconds: UInt64 = 500_000_000
 
     private let client: CifraClubClient
     private let parser: CifraClubParser
@@ -25,20 +44,163 @@ public struct SongLibrary {
         self.store = store
     }
 
-    public func openRemote(urlString: String) async throws -> SongDocument {
-        let (html, url) = try await client.fetchHTML(from: urlString)
-        let document = try parser.parse(html: html, sourceURL: url)
-        let artistImageURL = parser.artistImageURL(in: html)
-        _ = try store.upsert(song: document, artistImageURL: artistImageURL)
+    /// Fetches one cifra, saves it, then background-syncs the artist catalog and
+    /// downloads every remaining song for that artist.
+    ///
+    /// - Parameter onBackgroundLibraryUpdate: Called on the main actor after the catalog
+    ///   sync and after each saved song so the UI can refresh (does not block the reader).
+    /// - Parameter onArtistDownloadProgress: Per-artist bulk-download progress updates.
+    /// - Parameter onArtistDownloadFinished: Fired when that artist’s bulk job ends (success or empty).
+    public func openRemote(
+        urlString: String,
+        onBackgroundLibraryUpdate: (@MainActor () -> Void)? = nil,
+        onArtistDownloadProgress: (@MainActor (ArtistDownloadProgress) -> Void)? = nil,
+        onArtistDownloadFinished: (@MainActor (Int64) -> Void)? = nil
+    ) async throws -> SongDocument {
+        let document = try await fetchAndStore(urlString: urlString, touchAccess: true)
 
-        // Catalog sync must not delay opening the reader.
+        // Catalog sync + bulk download must not delay opening the reader.
         let songURL = document.sourceURL
         let artistName = document.artist
         Task { @MainActor in
             await self.syncArtistCatalogIfNeeded(songURL: songURL, artistName: artistName)
+            onBackgroundLibraryUpdate?()
+
+            guard let artist = try? self.store.artist(named: artistName) else { return }
+            await self.downloadPendingArtistSongs(
+                artistID: artist.id,
+                skipping: songURL,
+                onSongSaved: onBackgroundLibraryUpdate,
+                onProgress: onArtistDownloadProgress,
+                onFinished: onArtistDownloadFinished
+            )
+            onBackgroundLibraryUpdate?()
         }
 
         return document
+    }
+
+    /// Downloads catalog songs that are not yet stored locally.
+    /// Returns the number of newly saved songs.
+    @discardableResult
+    public func downloadPendingArtistSongs(
+        artistID: Int64,
+        skipping alreadySaved: URL? = nil,
+        delayNanoseconds: UInt64 = SongLibrary.artistDownloadDelayNanoseconds,
+        onSongSaved: (@MainActor () -> Void)? = nil,
+        onProgress: (@MainActor (ArtistDownloadProgress) -> Void)? = nil,
+        onFinished: (@MainActor (Int64) -> Void)? = nil
+    ) async -> Int {
+        guard await ArtistBulkDownloadGate.shared.tryBegin(artistID) else {
+            log.info("Artist bulk download already in flight for id \(artistID, privacy: .public)")
+            return 0
+        }
+
+        let saved = await performPendingArtistDownloads(
+            artistID: artistID,
+            skipping: alreadySaved,
+            delayNanoseconds: delayNanoseconds,
+            onSongSaved: onSongSaved,
+            onProgress: onProgress
+        )
+        await ArtistBulkDownloadGate.shared.end(artistID)
+        if saved != nil {
+            onFinished?(artistID)
+        }
+        return saved ?? 0
+    }
+
+    /// Returns `nil` when there was nothing to download (no progress UI).
+    private func performPendingArtistDownloads(
+        artistID: Int64,
+        skipping alreadySaved: URL?,
+        delayNanoseconds: UInt64,
+        onSongSaved: (@MainActor () -> Void)?,
+        onProgress: (@MainActor (ArtistDownloadProgress) -> Void)?
+    ) async -> Int? {
+        let artistName = (try? store.artist(id: artistID))?.name ?? "Artista"
+        let pending: [URL]
+        do {
+            pending = try store.songList(forArtistID: artistID)
+                .filter { !$0.isDownloaded }
+                .map(\.sourceURL)
+                .filter { url in
+                    guard let alreadySaved else { return true }
+                    return url.absoluteString != alreadySaved.absoluteString
+                }
+        } catch {
+            log.error(
+                "Failed to list pending artist songs: \(error.localizedDescription, privacy: .public)"
+            )
+            return nil
+        }
+
+        guard !pending.isEmpty else { return nil }
+
+        log.info(
+            "Downloading \(pending.count, privacy: .public) pending songs for artist id \(artistID, privacy: .public)"
+        )
+
+        let total = pending.count
+        onProgress?(
+            ArtistDownloadProgress(
+                artistID: artistID,
+                artistName: artistName,
+                completed: 0,
+                total: total
+            )
+        )
+
+        var saved = 0
+        var completed = 0
+        var didFetch = false
+        for url in pending {
+            do {
+                if try store.songID(forSourceURL: url) != nil {
+                    completed += 1
+                    onProgress?(
+                        ArtistDownloadProgress(
+                            artistID: artistID,
+                            artistName: artistName,
+                            completed: completed,
+                            total: total
+                        )
+                    )
+                    continue
+                }
+            } catch {
+                // Lookup failed — still try to download.
+            }
+
+            if didFetch, delayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: delayNanoseconds)
+            }
+            didFetch = true
+
+            do {
+                _ = try await fetchAndStore(urlString: url.absoluteString, touchAccess: false)
+                saved += 1
+                onSongSaved?()
+            } catch {
+                log.error(
+                    "Artist song download failed (\(url.absoluteString, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+            completed += 1
+            onProgress?(
+                ArtistDownloadProgress(
+                    artistID: artistID,
+                    artistName: artistName,
+                    completed: completed,
+                    total: total
+                )
+            )
+        }
+
+        log.info(
+            "Artist bulk download finished: saved \(saved, privacy: .public)/\(pending.count, privacy: .public) for id \(artistID, privacy: .public)"
+        )
+        return saved
     }
 
     /// Fetches a song page only to recover a missing artist photo.
@@ -88,6 +250,18 @@ public struct SongLibrary {
     }
 
     // MARK: - Private
+
+    private func fetchAndStore(urlString: String, touchAccess: Bool) async throws -> SongDocument {
+        let (html, url) = try await client.fetchHTML(from: urlString)
+        let document = try parser.parse(html: html, sourceURL: url)
+        let artistImageURL = parser.artistImageURL(in: html)
+        _ = try store.upsert(
+            song: document,
+            artistImageURL: artistImageURL,
+            touchAccess: touchAccess
+        )
+        return document
+    }
 
     private func syncCatalog(artistID: Int64, slug: String, force: Bool) async -> Bool {
         if !force, !store.needsCatalogSync(artistID: artistID) {

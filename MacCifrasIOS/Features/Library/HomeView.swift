@@ -76,6 +76,10 @@ struct HomeView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !model.activeArtistDownloads.isEmpty {
+                        ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
+                    }
+
                     Button {
                         model.isTunerPresented = true
                     } label: {
@@ -88,6 +92,11 @@ struct HomeView: View {
                     } label: {
                         Image(systemName: "magnifyingglass")
                     }
+                }
+            } else if !model.activeArtistDownloads.isEmpty {
+                // Keep the download indicator visible when browsing an artist.
+                ToolbarItem(placement: .topBarTrailing) {
+                    ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
                 }
             }
         }

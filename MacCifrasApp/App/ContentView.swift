@@ -35,6 +35,7 @@ struct ContentView: View {
             .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
             .animation(.smooth(duration: 0.2), value: model.isReading)
             .animation(.smooth(duration: 0.18), value: isTunerPresented)
+            .animation(.smooth(duration: 0.2), value: model.activeArtistDownloads.map(\.completed))
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
                 HelpSheetView()
@@ -141,6 +142,13 @@ struct ContentView: View {
                 }
                 .help("Afinador (T)")
             }
+        }
+
+        if !model.activeArtistDownloads.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
 
         ToolbarItem(placement: .primaryAction) {
