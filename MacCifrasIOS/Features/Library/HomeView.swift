@@ -3,8 +3,28 @@ import SwiftUI
 
 struct HomeView: View {
     @Bindable var model: AppViewModel
+    @State private var selectedArtistInitial: String?
+
+    private var availableArtistInitials: [String] {
+        var letters = Set<Character>()
+        for artist in model.artists {
+            if let letter = SearchText.initialLetter(for: artist.name) {
+                letters.insert(letter)
+            }
+        }
+        return letters.sorted().map(String.init)
+    }
+
+    private var filteredArtists: [StoredArtist] {
+        guard let selectedArtistInitial else { return model.recentArtists }
+        return model.artists.filter {
+            SearchText.initialLetter(for: $0.name).map(String.init) == selectedArtistInitial
+        }
+    }
 
     var body: some View {
+        let visibleArtists = filteredArtists
+
         ZStack {
             LibraryAtmosphere()
 
@@ -34,18 +54,37 @@ struct HomeView: View {
 
                         if !model.artists.isEmpty {
                             section(title: "Artistas") {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(model.artists) { artist in
-                                        ArtistRow(model: model, artist: artist) {
-                                            model.openArtist(artist)
+                                VStack(alignment: .leading, spacing: 10) {
+                                    artistLetterFilterBar
+
+                                    if visibleArtists.isEmpty {
+                                        ContentUnavailableView(
+                                            "Nenhum artista",
+                                            systemImage: "person.2",
+                                            description: Text(
+                                                selectedArtistInitial == nil
+                                                    ? "Abra uma cifra para ver artistas recentes aqui."
+                                                    : "Nenhum artista começa com essa letra."
+                                            )
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 28)
+                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                    } else {
+                                        LazyVStack(spacing: 0) {
+                                            ForEach(Array(visibleArtists.enumerated()), id: \.element.id) { offset, artist in
+                                                ArtistRow(model: model, artist: artist) {
+                                                    model.openArtist(artist)
+                                                }
+                                                if offset < visibleArtists.count - 1 {
+                                                    Divider().opacity(0.35).padding(.leading, 12)
+                                                }
+                                            }
                                         }
-                                        if artist.id != model.artists.last?.id {
-                                            Divider().opacity(0.35).padding(.leading, 12)
-                                        }
+                                        .padding(.vertical, 4)
+                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
                                     }
                                 }
-                                .padding(.vertical, 4)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
                             }
                         }
                     }
@@ -55,6 +94,11 @@ struct HomeView: View {
         }
         .navigationTitle("Biblioteca")
         .navigationBarTitleDisplayMode(.large)
+        .onChange(of: availableArtistInitials) { _, letters in
+            if let selectedArtistInitial, !letters.contains(selectedArtistInitial) {
+                self.selectedArtistInitial = nil
+            }
+        }
         .toolbar {
             // Root stays mounted in NavigationStack — only contribute items on the home screen
             // so the tuning fork (and + / search) don't leak onto artist/reader toolbars.
@@ -106,6 +150,47 @@ struct HomeView: View {
         Text("Cifras salvas neste aparelho · cole um link do Cifra Club para começar")
             .font(.callout)
             .foregroundStyle(.secondary)
+    }
+
+    private var artistLetterFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                artistFilterTag(title: "Recentes", isSelected: selectedArtistInitial == nil) {
+                    selectedArtistInitial = nil
+                }
+                ForEach(availableArtistInitials, id: \.self) { letter in
+                    artistFilterTag(title: letter, isSelected: selectedArtistInitial == letter) {
+                        selectedArtistInitial = letter
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func artistFilterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .foregroundStyle(isSelected ? Color.black.opacity(0.9) : .primary)
+                .background {
+                    if isSelected {
+                        Capsule(style: .continuous)
+                            .fill(AppTheme.accent)
+                    } else {
+                        Capsule(style: .continuous)
+                            .fill(.white.opacity(0.06))
+                    }
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(.white.opacity(isSelected ? 0 : 0.08), lineWidth: 1)
+                }
+                .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var emptyLibrary: some View {

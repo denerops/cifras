@@ -294,6 +294,32 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    /// Artists ordered by most recently opened song (`accessed_at`), capped for the home “Recentes” filter.
+    public func recentArtists(limit: Int = 10) throws -> [StoredArtist] {
+        try queue.sync {
+            let sql = """
+            SELECT a.id, a.name,
+                   COUNT(DISTINCT s.id) AS song_count,
+                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   a.image_url, a.slug, a.catalog_synced_at
+            FROM artists a
+            JOIN songs s ON s.artist_id = a.id
+            GROUP BY a.id
+            ORDER BY MAX(s.accessed_at) DESC, a.name COLLATE NOCASE ASC
+            LIMIT ?;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, Int64(limit))
+
+            var result: [StoredArtist] = []
+            while sqlite3_step(statement) == SQLITE_ROW {
+                result.append(storedArtist(from: statement))
+            }
+            return result
+        }
+    }
+
     public func artist(named name: String) throws -> StoredArtist? {
         try queue.sync {
             let sql = """

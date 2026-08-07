@@ -9,6 +9,14 @@ public enum SearchText {
             .lowercased()
     }
 
+    /// Folded A–Z initial for alphabet tags (`Água` → `A`). Non-letter names return `nil`.
+    public static func initialLetter(for value: String) -> Character? {
+        let folded = fold(value)
+        guard let first = folded.first else { return nil }
+        guard first.isLetter, first.isASCII else { return nil }
+        return Character(first.uppercased())
+    }
+
     public static func isPlausibleArtistName(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 120 else { return false }

@@ -32,6 +32,8 @@ final class AppViewModel {
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
+    /// Up to 10 artists by most recently opened song (home “Recentes” filter).
+    var recentArtists: [StoredArtist] = []
     var searchQuery: String = ""
     var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
     var isSearchPresented = false
@@ -103,6 +105,7 @@ final class AppViewModel {
         do {
             recentSongs = try store.recentSongs()
             artists = try store.artists()
+            recentArtists = try store.recentArtists(limit: 10)
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -17,7 +17,7 @@ struct ArtistView: View {
     private var availableInitials: [String] {
         var letters = Set<Character>()
         for song in songs {
-            if let letter = Self.initialLetter(for: song.title) {
+            if let letter = SearchText.initialLetter(for: song.title) {
                 letters.insert(letter)
             }
         }
@@ -31,7 +31,7 @@ struct ArtistView: View {
             return songs.filter { SearchText.fold($0.title).contains(folded) }
         }
         guard let selectedInitial else { return songs }
-        return songs.filter { Self.initialLetter(for: $0.title).map(String.init) == selectedInitial }
+        return songs.filter { SearchText.initialLetter(for: $0.title).map(String.init) == selectedInitial }
     }
 
     private var resolvedArtist: StoredArtist {
@@ -313,13 +313,6 @@ struct ArtistView: View {
         }
     }
 
-    private static func initialLetter(for title: String) -> Character? {
-        let folded = SearchText.fold(title)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = folded.first else { return nil }
-        guard first.isLetter, first.isASCII else { return nil }
-        return Character(first.uppercased())
-    }
 }
 
 private struct ArtistSongRow: View {
