@@ -15,6 +15,9 @@ struct ContentView: View {
             .containerBackground(for: .window) {
                 AmbientBackground()
             }
+            // Keep windowed toolbar as-is; in fullscreen hide it until the cursor
+            // reaches the top (avoids the opaque NSToolbar band macOS forces).
+            .windowToolbarFullScreenVisibility(.onHover)
             .overlay(alignment: .bottomLeading) {
                 helpFab
                     .padding(.bottom, model.isReading ? 8 : 0)
