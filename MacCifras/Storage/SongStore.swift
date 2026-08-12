@@ -269,6 +269,156 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    // MARK: - Playlists
+
+    public func playlists() throws -> [StoredPlaylist] {
+        try queue.sync {
+            let sql = """
+            SELECT p.id, p.name, p.created_at, p.updated_at,
+                   COUNT(ps.song_id) AS song_count
+            FROM playlists p
+            LEFT JOIN playlist_songs ps ON ps.playlist_id = p.id
+            GROUP BY p.id
+            ORDER BY p.updated_at DESC, p.name COLLATE NOCASE ASC;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            return mapPlaylists(statement)
+        }
+    }
+
+    public func createPlaylist(name: String) throws -> StoredPlaylist {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw SongStoreError.prepareFailed("Nome da playlist vazio.") }
+
+        return try queue.sync {
+            let now = Date().timeIntervalSince1970
+            let sql = """
+            INSERT INTO playlists (name, created_at, updated_at)
+            VALUES (?, ?, ?)
+            RETURNING id, name, created_at, updated_at;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, trimmed)
+            bind(statement, 2, now)
+            bind(statement, 3, now)
+            guard sqlite3_step(statement) == SQLITE_ROW else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+            return StoredPlaylist(
+                id: sqlite3_column_int64(statement, 0),
+                name: columnText(statement, 1),
+                songCount: 0,
+                createdAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 2)),
+                updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 3))
+            )
+        }
+    }
+
+    public func deletePlaylist(id: Int64) throws {
+        try queue.sync {
+            let statement = try prepare("DELETE FROM playlists WHERE id = ?;")
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, id)
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
+    public func songsInPlaylist(playlistID: Int64) throws -> [StoredSongSummary] {
+        try queue.sync {
+            let sql = """
+            SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
+            FROM playlist_songs ps
+            JOIN songs s ON s.id = ps.song_id
+            JOIN artists a ON a.id = s.artist_id
+            WHERE ps.playlist_id = ?
+            ORDER BY ps.sort_index ASC, ps.added_at ASC;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, playlistID)
+            return mapSongSummaries(statement)
+        }
+    }
+
+    public func addSongToPlaylist(playlistID: Int64, songID: Int64) throws {
+        try queue.sync {
+            let countSQL = """
+            SELECT COALESCE(MAX(sort_index), -1) FROM playlist_songs WHERE playlist_id = ?;
+            """
+            let countStatement = try prepare(countSQL)
+            defer { sqlite3_finalize(countStatement) }
+            bind(countStatement, 1, playlistID)
+            var nextIndex: Int64 = 0
+            if sqlite3_step(countStatement) == SQLITE_ROW {
+                nextIndex = sqlite3_column_int64(countStatement, 0) + 1
+            }
+
+            let now = Date().timeIntervalSince1970
+            let insert = try prepare("""
+            INSERT INTO playlist_songs (playlist_id, song_id, sort_index, added_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(playlist_id, song_id) DO NOTHING;
+            """)
+            defer { sqlite3_finalize(insert) }
+            bind(insert, 1, playlistID)
+            bind(insert, 2, songID)
+            bind(insert, 3, nextIndex)
+            bind(insert, 4, now)
+            guard sqlite3_step(insert) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+
+            let touch = try prepare("UPDATE playlists SET updated_at = ? WHERE id = ?;")
+            defer { sqlite3_finalize(touch) }
+            bind(touch, 1, now)
+            bind(touch, 2, playlistID)
+            guard sqlite3_step(touch) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
+    public func removeSongFromPlaylist(playlistID: Int64, songID: Int64) throws {
+        try queue.sync {
+            let delete = try prepare("""
+            DELETE FROM playlist_songs WHERE playlist_id = ? AND song_id = ?;
+            """)
+            defer { sqlite3_finalize(delete) }
+            bind(delete, 1, playlistID)
+            bind(delete, 2, songID)
+            guard sqlite3_step(delete) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+
+            let now = Date().timeIntervalSince1970
+            let touch = try prepare("UPDATE playlists SET updated_at = ? WHERE id = ?;")
+            defer { sqlite3_finalize(touch) }
+            bind(touch, 1, now)
+            bind(touch, 2, playlistID)
+            guard sqlite3_step(touch) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
+    public func playlistIDsContaining(songID: Int64) throws -> Set<Int64> {
+        try queue.sync {
+            let sql = "SELECT playlist_id FROM playlist_songs WHERE song_id = ?;"
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, songID)
+            var ids = Set<Int64>()
+            while sqlite3_step(statement) == SQLITE_ROW {
+                ids.insert(sqlite3_column_int64(statement, 0))
+            }
+            return ids
+        }
+    }
+
     public func artists(limit: Int = 200) throws -> [StoredArtist] {
         try queue.sync {
             let sql = """
@@ -820,6 +970,25 @@ public final class SongStore: @unchecked Sendable {
           metronome_bpm INTEGER NOT NULL DEFAULT 90
         );
         """)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS playlists (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          created_at REAL NOT NULL,
+          updated_at REAL NOT NULL
+        );
+        """)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS playlist_songs (
+          playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+          song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+          sort_index INTEGER NOT NULL DEFAULT 0,
+          added_at REAL NOT NULL,
+          PRIMARY KEY (playlist_id, song_id)
+        );
+        """)
+        try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id);")
+        try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_song ON playlist_songs(song_id);")
         // Repair escaped titles before rebuilding *_normalized (search depends on them).
         try repairEscapedText()
         try rebuildSearchNormalization()
@@ -1115,6 +1284,22 @@ public final class SongStore: @unchecked Sendable {
                     key: SongKey.normalized(columnText(statement, 6)),
                     capo: Int(sqlite3_column_int(statement, 7)),
                     accessedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 8))
+                )
+            )
+        }
+        return result
+    }
+
+    private func mapPlaylists(_ statement: OpaquePointer?) -> [StoredPlaylist] {
+        var result: [StoredPlaylist] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            result.append(
+                StoredPlaylist(
+                    id: sqlite3_column_int64(statement, 0),
+                    name: columnText(statement, 1),
+                    songCount: Int(sqlite3_column_int(statement, 4)),
+                    createdAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 2)),
+                    updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 3))
                 )
             )
         }

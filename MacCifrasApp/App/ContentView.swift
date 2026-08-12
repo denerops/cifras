@@ -154,6 +154,12 @@ struct ContentView: View {
             .sharedBackgroundVisibility(.hidden)
         }
 
+        if model.isReading {
+            ToolbarItem(placement: .primaryAction) {
+                AddToPlaylistMenu(model: model)
+            }
+        }
+
         ToolbarItem(placement: .primaryAction) {
             Button {
                 model.openSearch()
@@ -225,6 +231,8 @@ struct ContentView: View {
             )
         } else if case .artist(let artist) = model.path.last {
             WindowTitleLabel(title: artist.name)
+        } else if case .playlist(let playlist) = model.path.last {
+            WindowTitleLabel(title: playlist.name)
         } else {
             WindowTitleLabel(title: "Mac Cifras")
         }
@@ -236,6 +244,8 @@ struct ContentView: View {
             ReaderView(model: model, playback: spotify)
         } else if case .artist(let artist) = model.path.last {
             ArtistView(model: model, artist: artist)
+        } else if case .playlist(let playlist) = model.path.last {
+            PlaylistView(model: model, playlist: playlist)
         } else {
             HomeView(model: model)
         }

@@ -68,6 +68,28 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct StoredPlaylist: Identifiable, Hashable, Sendable {
+    public let id: Int64
+    public let name: String
+    public let songCount: Int
+    public let createdAt: Date
+    public let updatedAt: Date
+
+    public init(
+        id: Int64,
+        name: String,
+        songCount: Int,
+        createdAt: Date,
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.name = name
+        self.songCount = songCount
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
 /// Spotlight hit: downloaded cifra and/or catalog stub (open by URL when not downloaded).
 public struct LibrarySearchSong: Identifiable, Hashable, Sendable {
     public var id: String { sourceURL.absoluteString }

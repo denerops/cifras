@@ -13,6 +13,8 @@ struct ContentView: View {
                     switch route {
                     case .artist(let artist):
                         ArtistView(model: model, artist: artist)
+                    case .playlist(let playlist):
+                        PlaylistView(model: model, playlist: playlist)
                     case .reader:
                         ReaderScreen(model: model, spotify: spotify)
                     }
@@ -117,6 +119,7 @@ private struct ReaderScreen: View {
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                AddToPlaylistMenu(model: model)
                 Button {
                     model.isControlsPresented = true
                 } label: {

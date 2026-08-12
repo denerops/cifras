@@ -88,6 +88,39 @@ struct HomeView: View {
                             }
                         }
                     }
+
+                    section(title: "Playlists") {
+                            VStack(alignment: .leading, spacing: 10) {
+                                if model.playlists.isEmpty {
+                                    ContentUnavailableView(
+                                        "Nenhuma playlist",
+                                        systemImage: "music.note.list",
+                                        description: Text("Crie playlists para organizar suas cifras favoritas.")
+                                    )
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 28)
+                                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                } else {
+                                    LazyVStack(spacing: 0) {
+                                        ForEach(Array(model.playlists.enumerated()), id: \.element.id) { offset, playlist in
+                                            PlaylistRow(playlist: playlist) {
+                                                model.openPlaylist(playlist)
+                                            }
+                                            if offset < model.playlists.count - 1 {
+                                                Divider().opacity(0.35).padding(.leading, 12)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                }
+                                HStack {
+                                    CreatePlaylistButton(model: model)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 4)
+                            }
+                    }
                 }
                 .padding(20)
             }

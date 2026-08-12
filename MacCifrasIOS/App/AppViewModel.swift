@@ -5,6 +5,7 @@ import UIKit
 
 enum LibraryRoute: Hashable {
     case artist(StoredArtist)
+    case playlist(StoredPlaylist)
     case reader
 }
 
@@ -34,6 +35,8 @@ final class AppViewModel {
     var artists: [StoredArtist] = []
     /// Up to 10 artists by most recently opened song (home “Recentes” filter).
     var recentArtists: [StoredArtist] = []
+    var playlists: [StoredPlaylist] = []
+    var playlistMembership: Set<Int64> = []
     var searchQuery: String = ""
     var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
     var isSearchPresented = false
@@ -82,7 +85,18 @@ final class AppViewModel {
         if case .artist(let artist) = path.last {
             return artist.name
         }
+        if case .playlist(let playlist) = path.last {
+            return playlist.name
+        }
         return "Mac Cifras"
+    }
+
+    var currentStoredSongID: Int64? {
+        storedSongID
+    }
+
+    var isCurrentSongBookmarked: Bool {
+        !playlistMembership.isEmpty
     }
 
     var displayedKey: String {
@@ -108,6 +122,7 @@ final class AppViewModel {
             recentSongs = try store.recentSongs()
             artists = try store.artists()
             recentArtists = try store.recentArtists(limit: 10)
+            playlists = try store.playlists()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -154,6 +169,64 @@ final class AppViewModel {
         leaveReader()
         isSearchPresented = false
         path = [.artist(artist)]
+    }
+
+    func openPlaylist(_ playlist: StoredPlaylist) {
+        leaveReader()
+        isSearchPresented = false
+        path = [.playlist(playlist)]
+    }
+
+    func songs(for playlist: StoredPlaylist) -> [StoredSongSummary] {
+        do {
+            return try store.songsInPlaylist(playlistID: playlist.id)
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
+        }
+    }
+
+    func createPlaylist(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        do {
+            _ = try store.createPlaylist(name: trimmed)
+            refreshLibrary()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshPlaylistMembership() {
+        guard let storedSongID else {
+            playlistMembership = []
+            return
+        }
+        playlistMembership = (try? store.playlistIDsContaining(songID: storedSongID)) ?? []
+    }
+
+    func addCurrentSongToPlaylist(_ playlistID: Int64) {
+        guard let songID = storedSongID else { return }
+        do {
+            try store.addSongToPlaylist(playlistID: playlistID, songID: songID)
+            refreshLibrary()
+            playlistMembership.insert(playlistID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func createPlaylistAndAddCurrentSong(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let songID = storedSongID else { return }
+        do {
+            let playlist = try store.createPlaylist(name: trimmed)
+            try store.addSongToPlaylist(playlistID: playlist.id, songID: songID)
+            refreshLibrary()
+            playlistMembership.insert(playlist.id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func openArtistForCurrentSong() {
@@ -424,6 +497,7 @@ final class AppViewModel {
         isControlsPresented = false
         song = nil
         storedSongID = nil
+        playlistMembership = []
         transposeSemitones = 0
     }
 
@@ -436,6 +510,7 @@ final class AppViewModel {
 
         song = document
         self.storedSongID = storedSongID
+        refreshPlaylistMembership()
 
         let preferred = document.availableInstruments.first ?? .guitar
         if let storedSongID,
