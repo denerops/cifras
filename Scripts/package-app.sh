@@ -30,5 +30,16 @@ if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 fi
 
+INSTALL_DIR="${MACCIFRAS_INSTALL_DIR:-/Applications}"
+INSTALL_APP="$INSTALL_DIR/MacCifras.app"
+
+echo "Installing to ${INSTALL_APP}…"
+rm -rf "$INSTALL_APP"
+ditto "$APP" "$INSTALL_APP"
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$INSTALL_APP" >/dev/null 2>&1 || true
+fi
+
 echo "App bundle: $APP"
-echo "Open with: open \"$APP\""
+echo "Installed: $INSTALL_APP"
+echo "Open with: open \"$INSTALL_APP\""

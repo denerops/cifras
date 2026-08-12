@@ -13,9 +13,12 @@ swift build -c "$CONFIG" --product MacCifras
 
 "$ROOT/Scripts/package-app.sh" "$CONFIG"
 
+INSTALL_APP="${MACCIFRAS_INSTALL_DIR:-/Applications}/MacCifras.app"
+
 echo ""
 echo "Release build ready:"
 echo "  $APP"
+echo "  $INSTALL_APP"
 echo ""
 echo "Open with:"
-echo "  open \"$APP\""
+echo "  open \"$INSTALL_APP\""
