@@ -6,10 +6,15 @@ struct ArtistView: View {
     @Bindable var model: AppViewModel
     let artist: StoredArtist
 
+    private enum ListFilter: Equatable {
+        case featured
+        case initial(String)
+    }
+
     @State private var headerAppeared = false
     @State private var backdropImage: NSImage?
     @State private var isSyncingCatalog = false
-    @State private var selectedInitial: String? = nil
+    @State private var listFilter: ListFilter = .featured
     @State private var isSearchPresented = false
     @State private var listQuery = ""
     /// Cached catalog∪downloads — avoid hitting SQLite on every letter-tag click.
@@ -27,13 +32,19 @@ struct ArtistView: View {
 
     private var filteredSongs: [ArtistSongListItem] {
         let query = listQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Name search spans the whole catalog; letter tags only apply when the field is empty.
         if !query.isEmpty {
             let folded = SearchText.fold(query)
             return songs.filter { SearchText.fold($0.title).contains(folded) }
         }
-        guard let selectedInitial else { return songs }
-        return songs.filter { SearchText.initialLetter(for: $0.title).map(String.init) == selectedInitial }
+        switch listFilter {
+        case .featured:
+            let featured = songs
+                .filter { $0.featuredRank != nil }
+                .sorted { ($0.featuredRank ?? 0) < ($1.featuredRank ?? 0) }
+            return featured.isEmpty ? songs : featured
+        case .initial(let letter):
+            return songs.filter { SearchText.initialLetter(for: $0.title).map(String.init) == letter }
+        }
     }
 
     private var resolvedArtist: StoredArtist {
@@ -129,7 +140,7 @@ struct ArtistView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: artist.id) {
-            selectedInitial = nil
+            listFilter = .featured
             listQuery = ""
             isSearchPresented = false
             reloadSongs()
@@ -153,8 +164,8 @@ struct ArtistView: View {
             reloadSongs()
         }
         .onChange(of: availableInitials) { _, letters in
-            if let selectedInitial, !letters.contains(selectedInitial) {
-                self.selectedInitial = nil
+            if case .initial(let letter) = listFilter, !letters.contains(letter) {
+                listFilter = .featured
             }
         }
     }
@@ -167,12 +178,12 @@ struct ArtistView: View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    filterTag(title: "Todas", isSelected: selectedInitial == nil) {
-                        selectedInitial = nil
+                    filterTag(title: "Mais exibidas", isSelected: listFilter == .featured) {
+                        listFilter = .featured
                     }
                     ForEach(availableInitials, id: \.self) { letter in
-                        filterTag(title: letter, isSelected: selectedInitial == letter) {
-                            selectedInitial = letter
+                        filterTag(title: letter, isSelected: listFilter == .initial(letter)) {
+                            listFilter = .initial(letter)
                         }
                     }
                 }

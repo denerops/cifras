@@ -270,16 +270,49 @@ public struct SongLibrary {
 
         do {
             let listURL = CifraClubParser.artistSongsListURL(slug: slug)
-            let (html, url) = try await client.fetchHTML(from: listURL.absoluteString)
-            let entries = parser.parseArtistSongList(
-                html: html,
+            let (listHTML, listBase) = try await client.fetchHTML(from: listURL.absoluteString)
+            let fullEntries = parser.parseArtistSongList(
+                html: listHTML,
                 artistSlug: slug,
-                baseURL: url
+                baseURL: listBase
             )
-            guard !entries.isEmpty else {
+            guard !fullEntries.isEmpty else {
                 log.info("Artist catalog empty for slug \(slug, privacy: .public)")
                 return false
             }
+
+            var featuredByURL: [String: (rank: Int, hits: Int)] = [:]
+            do {
+                let profileURL = CifraClubParser.artistPageURL(slug: slug)
+                let (profileHTML, profileBase) = try await client.fetchHTML(from: profileURL.absoluteString)
+                let featured = parser.parseArtistFeaturedSongs(
+                    html: profileHTML,
+                    artistSlug: slug,
+                    baseURL: profileBase
+                )
+                for (rank, song) in featured.enumerated() {
+                    featuredByURL[song.sourceURL.absoluteString] = (rank, song.hitsWeek)
+                }
+                log.info(
+                    "Parsed \(featured.count, privacy: .public) featured songs for \(slug, privacy: .public)"
+                )
+            } catch {
+                log.error(
+                    "Artist featured sync failed for \(slug, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+
+            let entries = fullEntries.map { entry in
+                let featured = featuredByURL[entry.sourceURL.absoluteString]
+                return ArtistCatalogEntry(
+                    title: entry.title,
+                    sourceURL: entry.sourceURL,
+                    sortIndex: entry.sortIndex,
+                    featuredRank: featured?.rank,
+                    hitsWeek: featured?.hits
+                )
+            }
+
             try store.replaceCatalog(artistID: artistID, slug: slug, entries: entries)
             log.info(
                 "Synced \(entries.count, privacy: .public) catalog songs for \(slug, privacy: .public)"

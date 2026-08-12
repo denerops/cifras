@@ -36,6 +36,80 @@ final class ArtistCatalogTests: XCTestCase {
         XCTAssertFalse(entries.contains(where: { $0.sourceURL.absoluteString.contains("musicas") }))
     }
 
+    func testParseArtistFeaturedSongsFromFixture() throws {
+        let html = try loadFixture("oasis-artist")
+        let base = URL(string: "https://www.cifraclub.com.br/oasis/")!
+        let featured = CifraClubParser().parseArtistFeaturedSongs(
+            html: html,
+            artistSlug: "oasis",
+            baseURL: base
+        )
+
+        XCTAssertEqual(featured.count, 15)
+        XCTAssertEqual(featured[0].title, "Wonderwall")
+        XCTAssertEqual(
+            featured[0].sourceURL.absoluteString,
+            "https://www.cifraclub.com.br/oasis/wonderwall/"
+        )
+        XCTAssertEqual(featured[0].hitsWeek, 282496)
+        XCTAssertTrue(featured.contains(where: { $0.title == "Champagne Supernova" }))
+    }
+
+    func testReplaceCatalogStoresFeaturedRank() throws {
+        let dbURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("artist-featured-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        let store = try SongStore(databaseURL: dbURL)
+        let song = SongDocument(
+            id: "1",
+            title: "Wonderwall",
+            artist: "Oasis",
+            key: "Em",
+            capo: 2,
+            tuning: "E A D G B E",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!,
+            tokens: [],
+            chords: []
+        )
+        _ = try store.upsert(song: song)
+        let artist = try XCTUnwrap(store.artist(named: "Oasis"))
+
+        let entries = [
+            ArtistCatalogEntry(
+                title: "Wonderwall",
+                sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!,
+                sortIndex: 0,
+                featuredRank: 0,
+                hitsWeek: 282496
+            ),
+            ArtistCatalogEntry(
+                title: "Live Forever",
+                sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/live-forever/")!,
+                sortIndex: 1,
+                featuredRank: 6,
+                hitsWeek: 1096
+            ),
+            ArtistCatalogEntry(
+                title: "Acquiesce",
+                sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/acquiesce/")!,
+                sortIndex: 2
+            ),
+        ]
+        try store.replaceCatalog(artistID: artist.id, slug: "oasis", entries: entries)
+
+        let list = try store.songList(forArtistID: artist.id)
+        XCTAssertEqual(list.count, 3)
+        XCTAssertEqual(list[0].featuredRank, 0)
+        XCTAssertEqual(list[0].hitsWeek, 282496)
+        XCTAssertEqual(list[1].featuredRank, 6)
+        XCTAssertNil(list[2].featuredRank)
+
+        let featured = list.filter { $0.featuredRank != nil }
+            .sorted { ($0.featuredRank ?? 0) < ($1.featuredRank ?? 0) }
+        XCTAssertEqual(featured.map(\.title), ["Wonderwall", "Live Forever"])
+    }
+
     func testReplaceCatalogAndSongListMerge() throws {
         let dbURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("artist-catalog-\(UUID().uuidString).sqlite")

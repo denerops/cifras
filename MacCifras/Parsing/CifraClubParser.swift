@@ -83,6 +83,63 @@ public struct CifraClubParser: Sendable {
         URL(string: "https://www.cifraclub.com.br/\(slug)/musicas.html")!
     }
 
+    /// Artist profile (`/{slug}/`) — shows weekly \"Mais exibidas\" ranking.
+    public static func artistPageURL(slug: String) -> URL {
+        URL(string: "https://www.cifraclub.com.br/\(slug)/")!
+    }
+
+    /// Parses the weekly hits block on `/{slug}/` (\"Mais exibidas\" on Cifra Club).
+    public func parseArtistFeaturedSongs(
+        html: String,
+        artistSlug: String,
+        baseURL: URL
+    ) -> [ArtistFeaturedSong] {
+        guard let block = featuredSongsPayload(in: html) else { return [] }
+
+        let ns = block as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        let pattern =
+            #"\\"name\\":\\"([^\\]+)\\",\\"slug\\":\\"([^\\]+)\\".*?\\"hits\\":(\d+)"#
+
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else {
+            return []
+        }
+
+        let hostBase = baseURL.scheme.flatMap { scheme in
+            baseURL.host.map { "\(scheme)://\($0)" }
+        } ?? "https://www.cifraclub.com.br"
+
+        var result: [ArtistFeaturedSong] = []
+        regex.enumerateMatches(in: block, options: [], range: full) { match, _, _ in
+            guard let match, match.numberOfRanges > 3 else { return }
+            let title = TextUnescape.javaScriptString(ns.substring(with: match.range(at: 1)))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let slug = ns.substring(with: match.range(at: 2))
+            let hits = Int(ns.substring(with: match.range(at: 3))) ?? 0
+            guard !title.isEmpty, !slug.isEmpty else { return }
+            let path = "/\(artistSlug)/\(slug)/"
+            guard let url = URL(string: hostBase + path) else { return }
+            result.append(ArtistFeaturedSong(title: title, sourceURL: url, hitsWeek: hits))
+        }
+        return result
+    }
+
+    private func featuredSongsPayload(in html: String) -> String? {
+        guard let start = html.range(of: "\\\"songs\\\":[{") else { return nil }
+        let tail = html[start.lowerBound...]
+        let endMarkers = [
+            "],\\\"externalURLs\\\"",
+            "],\\\"instrument\\\":\\\"$undefined\\\"}],",
+        ]
+        for marker in endMarkers {
+            if let end = tail.range(of: marker) {
+                return String(tail[..<end.lowerBound])
+            }
+        }
+        // Featured block is short; cap scan window if the page layout changes again.
+        return String(tail.prefix(120_000))
+    }
+
     /// Parses `/{slug}/musicas.html` into ordered title + URL entries.
     public func parseArtistSongList(
         html: String,

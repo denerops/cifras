@@ -411,8 +411,8 @@ public final class SongStore: @unchecked Sendable {
 
             let insert = try prepare("""
             INSERT INTO artist_catalog (
-              artist_id, title, title_normalized, source_url, sort_index
-            ) VALUES (?, ?, ?, ?, ?);
+              artist_id, title, title_normalized, source_url, sort_index, featured_rank, hits_week
+            ) VALUES (?, ?, ?, ?, ?, ?, ?);
             """)
             defer { sqlite3_finalize(insert) }
 
@@ -424,6 +424,16 @@ public final class SongStore: @unchecked Sendable {
                 bind(insert, 3, SearchText.fold(entry.title))
                 bind(insert, 4, entry.sourceURL.absoluteString)
                 bind(insert, 5, Int64(entry.sortIndex))
+                if let featuredRank = entry.featuredRank {
+                    bind(insert, 6, Int64(featuredRank))
+                } else {
+                    sqlite3_bind_null(insert, 6)
+                }
+                if let hitsWeek = entry.hitsWeek {
+                    bind(insert, 7, Int64(hitsWeek))
+                } else {
+                    sqlite3_bind_null(insert, 7)
+                }
                 guard sqlite3_step(insert) == SQLITE_DONE else {
                     throw SongStoreError.stepFailed(errmsg())
                 }
@@ -435,7 +445,7 @@ public final class SongStore: @unchecked Sendable {
     public func songList(forArtistID artistID: Int64) throws -> [ArtistSongListItem] {
         try queue.sync {
             let catalogSQL = """
-            SELECT title, source_url, sort_index
+            SELECT title, source_url, sort_index, featured_rank, hits_week
             FROM artist_catalog
             WHERE artist_id = ?
             ORDER BY sort_index ASC, title COLLATE NOCASE ASC;
@@ -444,12 +454,20 @@ public final class SongStore: @unchecked Sendable {
             defer { sqlite3_finalize(catalogStatement) }
             bind(catalogStatement, 1, artistID)
 
-            var catalog: [(title: String, url: String, index: Int)] = []
+            var catalog: [(title: String, url: String, index: Int, featuredRank: Int?, hitsWeek: Int?)] = []
             while sqlite3_step(catalogStatement) == SQLITE_ROW {
+                let featuredRank: Int? = sqlite3_column_type(catalogStatement, 3) == SQLITE_NULL
+                    ? nil
+                    : Int(sqlite3_column_int(catalogStatement, 3))
+                let hitsWeek: Int? = sqlite3_column_type(catalogStatement, 4) == SQLITE_NULL
+                    ? nil
+                    : Int(sqlite3_column_int(catalogStatement, 4))
                 catalog.append((
                     columnText(catalogStatement, 0),
                     columnText(catalogStatement, 1),
-                    Int(sqlite3_column_int(catalogStatement, 2))
+                    Int(sqlite3_column_int(catalogStatement, 2)),
+                    featuredRank,
+                    hitsWeek
                 ))
             }
 
@@ -502,7 +520,9 @@ public final class SongStore: @unchecked Sendable {
                             storedSongID: song.id,
                             key: song.key,
                             capo: song.capo,
-                            isDownloaded: true
+                            isDownloaded: true,
+                            featuredRank: entry.featuredRank,
+                            hitsWeek: entry.hitsWeek
                         )
                     )
                 } else {
@@ -511,7 +531,9 @@ public final class SongStore: @unchecked Sendable {
                             title: TextUnescape.javaScriptString(entry.title),
                             sourceURL: sourceURL,
                             storedSongID: nil,
-                            isDownloaded: false
+                            isDownloaded: false,
+                            featuredRank: entry.featuredRank,
+                            hitsWeek: entry.hitsWeek
                         )
                     )
                 }
@@ -783,6 +805,7 @@ public final class SongStore: @unchecked Sendable {
         """)
         try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_artist ON artist_catalog(artist_id);")
         try execute("CREATE INDEX IF NOT EXISTS idx_artist_catalog_title_normalized ON artist_catalog(title_normalized);")
+        try ensureArtistCatalogEntryColumns()
         try execute("""
         CREATE TABLE IF NOT EXISTS song_prefs (
           song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
@@ -815,6 +838,22 @@ public final class SongStore: @unchecked Sendable {
         }
         if !columns.contains("catalog_synced_at") {
             try execute("ALTER TABLE artists ADD COLUMN catalog_synced_at REAL;")
+        }
+    }
+
+    private func ensureArtistCatalogEntryColumns() throws {
+        let info = try prepare("PRAGMA table_info(artist_catalog);")
+        defer { sqlite3_finalize(info) }
+        var columns = Set<String>()
+        while sqlite3_step(info) == SQLITE_ROW {
+            columns.insert(columnText(info, 1))
+        }
+        if !columns.contains("featured_rank") {
+            try execute("ALTER TABLE artist_catalog ADD COLUMN featured_rank INTEGER;")
+            try execute("UPDATE artists SET catalog_synced_at = NULL;")
+        }
+        if !columns.contains("hits_week") {
+            try execute("ALTER TABLE artist_catalog ADD COLUMN hits_week INTEGER;")
         }
     }
 
