@@ -43,7 +43,9 @@ public struct CifraClubParser: Sendable {
         .compactMap { decodeText($0) }
         .first(where: SearchText.isPlausibleArtistName)
             ?? "Artista desconhecido"
-        let key = decodeText(jsString(in: meta ?? html, key: "key")) ?? "?"
+        let key = SongKey.normalized(
+            decodeText(jsString(in: meta ?? html, key: "key")) ?? ""
+        )
         let tuning = decodeText(
             jsString(in: meta ?? html, key: "tuning")
                 ?? attributeValue(in: html, name: "data-tuning")

@@ -87,7 +87,9 @@ final class AppViewModel {
 
     var displayedKey: String {
         guard let song else { return "" }
-        return Transpose.key(song.key, by: transposeSemitones)
+        let key = SongKey.normalized(song.key)
+        guard !key.isEmpty else { return "" }
+        return Transpose.key(key, by: transposeSemitones)
     }
 
     var instrumentsForPicker: [InstrumentKind] {

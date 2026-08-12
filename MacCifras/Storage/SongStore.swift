@@ -117,7 +117,7 @@ public final class SongStore: @unchecked Sendable {
             bind(statement, 3, song.title)
             bind(statement, 4, titleNormalized)
             bind(statement, 5, sourceURL)
-            bind(statement, 6, song.key)
+            bind(statement, 6, SongKey.normalized(song.key))
             bind(statement, 7, Int64(song.capo))
             bind(statement, 8, song.tuning)
             bind(statement, 9, payloadJSON)
@@ -135,7 +135,7 @@ public final class SongStore: @unchecked Sendable {
                 artistID: sqlite3_column_int64(statement, 3),
                 artistName: song.artist,
                 sourceURL: URL(string: columnText(statement, 4)) ?? song.sourceURL,
-                key: columnText(statement, 5),
+                key: SongKey.normalized(columnText(statement, 5)),
                 capo: Int(sqlite3_column_int(statement, 6)),
                 accessedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 7))
             )
@@ -469,7 +469,7 @@ public final class SongStore: @unchecked Sendable {
                 let id = sqlite3_column_int64(songsStatement, 0)
                 let title = columnText(songsStatement, 1)
                 let url = columnText(songsStatement, 2)
-                let key = columnText(songsStatement, 3)
+                let key = SongKey.normalized(columnText(songsStatement, 3))
                 let capo = Int(sqlite3_column_int(songsStatement, 4))
                 songsByURL[url] = (id, title, key, capo)
                 downloadedOrder.append(url)
@@ -993,7 +993,7 @@ public final class SongStore: @unchecked Sendable {
             id: song.id,
             title: title,
             artist: artist,
-            key: song.key,
+            key: SongKey.normalized(song.key),
             capo: song.capo,
             tuning: song.tuning,
             sourceURL: song.sourceURL,
@@ -1073,7 +1073,7 @@ public final class SongStore: @unchecked Sendable {
                     artistID: sqlite3_column_int64(statement, 3),
                     artistName: TextUnescape.javaScriptString(columnText(statement, 4)),
                     sourceURL: URL(string: urlString) ?? URL(string: "https://www.cifraclub.com.br")!,
-                    key: columnText(statement, 6),
+                    key: SongKey.normalized(columnText(statement, 6)),
                     capo: Int(sqlite3_column_int(statement, 7)),
                     accessedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 8))
                 )
@@ -1096,7 +1096,7 @@ public final class SongStore: @unchecked Sendable {
                     artistID: sqlite3_column_int64(statement, 2),
                     artistName: TextUnescape.javaScriptString(columnText(statement, 3)),
                     sourceURL: URL(string: urlString) ?? URL(string: "https://www.cifraclub.com.br")!,
-                    key: columnText(statement, 5),
+                    key: SongKey.normalized(columnText(statement, 5)),
                     capo: Int(sqlite3_column_int(statement, 6))
                 )
             )
