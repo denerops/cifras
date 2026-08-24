@@ -33,15 +33,18 @@ public struct SongLibrary {
     private let client: CifraClubClient
     private let parser: CifraClubParser
     private let store: SongStore
+    private let spotify: SpotifyClient
 
     public init(
         client: CifraClubClient = CifraClubClient(),
         parser: CifraClubParser = CifraClubParser(),
-        store: SongStore
+        store: SongStore,
+        spotify: SpotifyClient = SpotifyClient()
     ) {
         self.client = client
         self.parser = parser
         self.store = store
+        self.spotify = spotify
     }
 
     /// Fetches one cifra, saves it, then background-syncs the artist catalog and
@@ -207,6 +210,19 @@ public struct SongLibrary {
     public func fetchArtistImage(from songURL: URL) async throws -> URL? {
         let (html, _) = try await client.fetchHTML(from: songURL.absoluteString)
         return parser.artistImageURL(in: html)
+    }
+
+    /// Cifra Club song page first, then Spotify artist search when a token is available.
+    public func resolveArtistImage(
+        name: String,
+        songURL: URL?,
+        spotifyAccessToken: String?
+    ) async -> URL? {
+        if let songURL, let imageURL = try? await fetchArtistImage(from: songURL) {
+            return imageURL
+        }
+        guard let spotifyAccessToken, !spotifyAccessToken.isEmpty else { return nil }
+        return try? await spotify.searchArtistImage(name: name, accessToken: spotifyAccessToken)
     }
 
     /// Loads `/{slug}/musicas.html` when the local catalog is missing or stale.

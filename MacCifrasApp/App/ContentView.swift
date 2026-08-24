@@ -66,6 +66,11 @@ struct ContentView: View {
             .onAppear {
                 spotify.bind(song: model.song)
             }
+            .onChange(of: spotify.isConnected) { _, connected in
+                if connected {
+                    model.fillMissingArtistArtwork()
+                }
+            }
             .modifier(
                 AppNotificationHandlers(
                     model: model,

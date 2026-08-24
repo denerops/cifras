@@ -64,6 +64,21 @@ public final class SpotifyTokenStore: @unchecked Sendable {
         }
     }
 
+    /// Access token for Web API calls, refreshing when needed. `nil` if the user is not connected.
+    public func validAccessToken() async -> String? {
+        guard var tokens = load() else { return nil }
+        if tokens.isExpired {
+            guard let clientID = SpotifyConfig.clientID() else { return nil }
+            do {
+                tokens = try await SpotifyAuthSession(clientID: clientID).refresh(using: tokens.refreshToken)
+                try save(tokens)
+            } catch {
+                return nil
+            }
+        }
+        return tokens.accessToken
+    }
+
     // MARK: - Private
 
     private static func defaultFileURL() throws -> URL {

@@ -68,6 +68,11 @@ struct ContentView: View {
                 model.metronome.stop()
             }
         }
+        .onChange(of: spotify.isConnected) { _, connected in
+            if connected {
+                model.fillMissingArtistArtwork()
+            }
+        }
     }
 
     private var errorPresented: Binding<Bool> {

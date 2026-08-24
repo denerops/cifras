@@ -67,6 +67,7 @@ final class AppViewModel {
             self.store = resolved
             self.library = SongLibrary(store: resolved)
             refreshLibrary()
+            fillMissingArtistArtwork()
         } catch {
             let temp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mac-cifras-ios-fallback.sqlite")
@@ -75,6 +76,7 @@ final class AppViewModel {
             self.library = SongLibrary(store: fallback)
             errorMessage = error.localizedDescription
             refreshLibrary()
+            fillMissingArtistArtwork()
         }
     }
 
@@ -406,10 +408,15 @@ final class AppViewModel {
         artworkFetchIDs.insert(artist.id)
         defer { artworkFetchIDs.remove(artist.id) }
 
-        guard let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL else { return }
+        let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL
+        let token = await SpotifyTokenStore.shared.validAccessToken()
+        guard let imageURL = await library.resolveArtistImage(
+            name: current.name,
+            songURL: songURL,
+            spotifyAccessToken: token
+        ) else { return }
 
         do {
-            guard let imageURL = try await library.fetchArtistImage(from: songURL) else { return }
             try store.updateArtistImage(artistID: artist.id, imageURL: imageURL)
             refreshLibrary()
             if !searchResults.artists.isEmpty {
@@ -417,6 +424,16 @@ final class AppViewModel {
             }
         } catch {
             // Silent — monogram fallback stays visible.
+        }
+    }
+
+    func fillMissingArtistArtwork() {
+        let missing = artists.filter { $0.imageURL == nil }
+        guard !missing.isEmpty else { return }
+        Task {
+            for artist in missing {
+                await ensureArtistArtwork(artist)
+            }
         }
     }
 

@@ -66,6 +66,27 @@ public struct SpotifyClient: Sendable {
         return track
     }
 
+    /// Artist profile image (largest available) for a name that matches the library artist.
+    public func searchArtistImage(name: String, accessToken: String) async throws -> URL? {
+        let cleaned = Self.sanitizeSearchComponent(name)
+        guard !cleaned.isEmpty else { return nil }
+        let query = Self.truncate("artist:\(cleaned)", maxLength: Self.maxSearchQueryLength)
+        var components = URLComponents(
+            url: SpotifyConfig.apiBaseURL.appendingPathComponent("search"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "type", value: "artist"),
+            URLQueryItem(name: "limit", value: "5"),
+        ]
+        guard let url = components.url else {
+            throw SpotifyError.transport("URL de busca inválida.")
+        }
+        let data = try await authorizedData(url: url, method: "GET", accessToken: accessToken, body: nil)
+        return Self.bestMatchingArtistImage(from: data, name: name)
+    }
+
     /// Collapse whitespace / quotes that break field filters; keep the useful name.
     public static func sanitizeSearchComponent(_ value: String) -> String {
         var text = value
@@ -154,6 +175,48 @@ public struct SpotifyClient: Sendable {
             else if gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) { value += 25 }
         }
         return value
+    }
+
+    public static func bestMatchingArtistImage(from data: Data, name: String) -> URL? {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let artists = root["artists"] as? [String: Any],
+            let items = artists["items"] as? [[String: Any]],
+            !items.isEmpty
+        else { return nil }
+
+        let want = SearchText.fold(sanitizeSearchComponent(name))
+        var bestURL: URL?
+        var bestScore = 0
+
+        for item in items {
+            guard let artistName = item["name"] as? String else { continue }
+            let score = artistNameScore(got: artistName, want: want)
+            guard score > bestScore else { continue }
+            guard let imageURL = largestImageURL(from: item["images"] as? [[String: Any]]) else { continue }
+            bestScore = score
+            bestURL = imageURL
+        }
+
+        // Require at least a contains-match so a random first hit is not stored.
+        return bestScore >= 25 ? bestURL : nil
+    }
+
+    private static func artistNameScore(got: String, want: String) -> Int {
+        guard !want.isEmpty else { return 0 }
+        let folded = SearchText.fold(got)
+        if folded == want { return 40 }
+        if folded.contains(want) || want.contains(folded) { return 25 }
+        return 0
+    }
+
+    private static func largestImageURL(from images: [[String: Any]]?) -> URL? {
+        guard let images, !images.isEmpty else { return nil }
+        let ranked = images.max { lhs, rhs in
+            (lhs["height"] as? Int ?? 0) < (rhs["height"] as? Int ?? 0)
+        }
+        guard let urlString = ranked?["url"] as? String else { return nil }
+        return URL(string: urlString)
     }
 
     public func playbackState(accessToken: String) async throws -> SpotifyPlaybackState? {

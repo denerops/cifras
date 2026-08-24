@@ -62,6 +62,7 @@ final class AppViewModel {
             self.store = resolved
             self.library = SongLibrary(store: resolved)
             refreshLibrary()
+            fillMissingArtistArtwork()
         } catch {
             // Fallback in-memory temp DB if Application Support fails.
             let temp = FileManager.default.temporaryDirectory
@@ -71,6 +72,7 @@ final class AppViewModel {
             self.library = SongLibrary(store: fallback)
             errorMessage = error.localizedDescription
             refreshLibrary()
+            fillMissingArtistArtwork()
         }
     }
 
@@ -396,7 +398,7 @@ final class AppViewModel {
         refreshLibrary()
     }
 
-    /// Best-effort: recover artist photo from a saved song page when the library has none yet.
+    /// Best-effort: Cifra Club page first, then Spotify artist image when still missing.
     func ensureArtistArtwork(_ artist: StoredArtist) async {
         let current = artists.first(where: { $0.id == artist.id }) ?? artist
         guard current.imageURL == nil else { return }
@@ -404,10 +406,15 @@ final class AppViewModel {
         artworkFetchIDs.insert(artist.id)
         defer { artworkFetchIDs.remove(artist.id) }
 
-        guard let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL else { return }
+        let songURL = (try? store.songs(forArtistID: artist.id))?.first?.sourceURL
+        let token = await SpotifyTokenStore.shared.validAccessToken()
+        guard let imageURL = await library.resolveArtistImage(
+            name: current.name,
+            songURL: songURL,
+            spotifyAccessToken: token
+        ) else { return }
 
         do {
-            guard let imageURL = try await library.fetchArtistImage(from: songURL) else { return }
             try store.updateArtistImage(artistID: artist.id, imageURL: imageURL)
             refreshLibrary()
             // Don't rewrite `path` — ArtistView resolves artwork from `artists` and
@@ -417,6 +424,17 @@ final class AppViewModel {
             }
         } catch {
             // Silent — monogram / cover fallback stays visible.
+        }
+    }
+
+    /// Fill every artist still missing a photo (library launch and after Spotify connect).
+    func fillMissingArtistArtwork() {
+        let missing = artists.filter { $0.imageURL == nil }
+        guard !missing.isEmpty else { return }
+        Task {
+            for artist in missing {
+                await ensureArtistArtwork(artist)
+            }
         }
     }
 

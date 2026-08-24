@@ -162,4 +162,46 @@ final class SpotifyClientTests: XCTestCase {
         XCTAssertEqual(SpotifyClient.preferredDevice(in: devices)?.id, "b")
         XCTAssertNil(SpotifyClient.preferredDevice(in: []))
     }
+
+    func testBestMatchingArtistImagePrefersExactName() throws {
+        let json = """
+        {
+          "artists": {
+            "items": [
+              {
+                "name": "Oasis Tribute",
+                "images": [{"url": "https://i.scdn.co/image/wrong", "height": 640}]
+              },
+              {
+                "name": "Oasis",
+                "images": [
+                  {"url": "https://i.scdn.co/image/small", "height": 160},
+                  {"url": "https://i.scdn.co/image/cover", "height": 640}
+                ]
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+
+        let url = try XCTUnwrap(SpotifyClient.bestMatchingArtistImage(from: json, name: "Oasis"))
+        XCTAssertEqual(url.absoluteString, "https://i.scdn.co/image/cover")
+    }
+
+    func testBestMatchingArtistImageRejectsUnrelatedHit() {
+        let json = """
+        {
+          "artists": {
+            "items": [
+              {
+                "name": "Totally Different Band",
+                "images": [{"url": "https://i.scdn.co/image/nope", "height": 640}]
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+
+        XCTAssertNil(SpotifyClient.bestMatchingArtistImage(from: json, name: "Legião Urbana"))
+    }
 }
