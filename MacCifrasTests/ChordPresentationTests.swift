@@ -31,4 +31,51 @@ final class ChordPresentationTests: XCTestCase {
         XCTAssertEqual(model.chord?.displayName, "C")
         XCTAssertEqual(model.instrument, .guitar)
     }
+
+    func testShapesForInstrumentIgnoresOtherInstrumentsAndEmptyFrets() {
+        let guitarOpen = ChordShape(instrumentType: 1, tuning: "default", frets: ["X", "3", "2", "0", "1", "0"])
+        let guitarBarre = ChordShape(instrumentType: 1, tuning: "default", frets: ["8", "10", "10", "9", "8", "8"])
+        let emptyGuitar = ChordShape(instrumentType: 1, tuning: "default", frets: [])
+        let uke = ChordShape(instrumentType: 10, tuning: "default", frets: ["0", "0", "0", "3"])
+        let chord = Chord(
+            displayName: "C",
+            shapeName: "C",
+            shapes: [guitarOpen, emptyGuitar, uke, guitarBarre]
+        )
+
+        XCTAssertEqual(chord.shapes(for: .guitar).count, 2)
+        XCTAssertEqual(chord.shape(for: .guitar, index: 0)?.frets, guitarOpen.frets)
+        XCTAssertEqual(chord.shape(for: .guitar, index: 1)?.frets, guitarBarre.frets)
+        XCTAssertEqual(chord.shape(for: .guitar, index: 2)?.frets, guitarOpen.frets)
+        XCTAssertEqual(chord.shape(for: .guitar, index: -1)?.frets, guitarBarre.frets)
+        XCTAssertEqual(chord.shapes(for: .ukulele).count, 1)
+        XCTAssertEqual(Chord.wrappingShapeIndex(5, count: 3), 2)
+        XCTAssertEqual(Chord.wrappingShapeIndex(-1, count: 3), 2)
+    }
+
+    func testShapeFallsBackWhenInstrumentHasNoShapes() {
+        let uke = ChordShape(instrumentType: 10, tuning: "default", frets: ["0", "0", "0", "3"])
+        let chord = Chord(displayName: "C", shapeName: "C", shapes: [uke])
+
+        XCTAssertTrue(chord.shapes(for: .guitar).isEmpty)
+        XCTAssertEqual(chord.shape(for: .guitar, index: 0)?.instrument, .ukulele)
+        XCTAssertEqual(chord.preferredShape(for: .guitar)?.instrument, .ukulele)
+    }
+
+    @MainActor
+    func testChordShapeSelectionIsSharedByShapeNameAndInstrument() {
+        let selection = ChordShapeSelection()
+        selection.cycle(shapeName: "C", instrument: .guitar, count: 3, delta: 1)
+        selection.cycle(shapeName: "C", instrument: .guitar, count: 3, delta: 1)
+        XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 2)
+        XCTAssertEqual(selection.index(shapeName: "C", instrument: .ukulele), 0)
+
+        selection.cycle(shapeName: "C", instrument: .guitar, count: 3, delta: 1)
+        XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 0)
+        selection.cycle(shapeName: "C", instrument: .guitar, count: 3, delta: -1)
+        XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 2)
+
+        selection.reset()
+        XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 0)
+    }
 }

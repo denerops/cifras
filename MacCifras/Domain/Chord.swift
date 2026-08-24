@@ -76,8 +76,27 @@ public struct Chord: Identifiable, Hashable, Sendable {
     }
 
     public func preferredShape(for instrument: InstrumentKind) -> ChordShape? {
-        let matching = shapes.filter { $0.instrument == instrument && !$0.frets.isEmpty }
-        if let first = matching.first { return first }
+        if let first = shapes(for: instrument).first { return first }
         return shapes.first(where: { !$0.frets.isEmpty })
+    }
+
+    /// Non-empty voicings for this instrument only. Does not fall back to other instruments.
+    public func shapes(for instrument: InstrumentKind) -> [ChordShape] {
+        shapes.filter { $0.instrument == instrument && !$0.frets.isEmpty }
+    }
+
+    /// Indexed voicing for `instrument`, wrapping around. Falls back to `preferredShape` only
+    /// when this instrument has no shapes of its own.
+    public func shape(for instrument: InstrumentKind, index: Int) -> ChordShape? {
+        let list = shapes(for: instrument)
+        if list.isEmpty {
+            return preferredShape(for: instrument)
+        }
+        return list[Self.wrappingShapeIndex(index, count: list.count)]
+    }
+
+    public static func wrappingShapeIndex(_ index: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return ((index % count) + count) % count
     }
 }

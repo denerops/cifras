@@ -40,6 +40,7 @@ final class AppViewModel {
     var path: [LibraryRoute] = []
     /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
     var artistDownloadProgressByID: [Int64: ArtistDownloadProgress] = [:]
+    let chordShapeSelection = ChordShapeSelection()
 
     var activeArtistDownloads: [ArtistDownloadProgress] {
         artistDownloadProgressByID.values.sorted {
@@ -533,6 +534,7 @@ final class AppViewModel {
         savePrefsNow()
         metronome.stop()
         isAutoScrolling = false
+        chordShapeSelection.reset()
 
         song = document
         self.storedSongID = storedSongID

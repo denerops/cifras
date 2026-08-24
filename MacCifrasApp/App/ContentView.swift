@@ -10,6 +10,7 @@ struct ContentView: View {
 
     var body: some View {
         mainSplit
+            .environment(model.chordShapeSelection)
             .navigationSplitViewStyle(.balanced)
             .tint(AppTheme.accent)
             .containerBackground(for: .window) {

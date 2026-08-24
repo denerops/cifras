@@ -45,6 +45,7 @@ final class AppViewModel {
     var isOpenURLPresented = false
     /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
     var artistDownloadProgressByID: [Int64: ArtistDownloadProgress] = [:]
+    let chordShapeSelection = ChordShapeSelection()
 
     var activeArtistDownloads: [ArtistDownloadProgress] {
         artistDownloadProgressByID.values.sorted {
@@ -524,6 +525,7 @@ final class AppViewModel {
         metronome.stop()
         isAutoScrolling = false
         isControlsPresented = false
+        chordShapeSelection.reset()
 
         song = document
         self.storedSongID = storedSongID

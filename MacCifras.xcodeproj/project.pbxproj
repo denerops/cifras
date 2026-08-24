@@ -30,6 +30,7 @@
 		2ED4888240477B465724A357 /* SongDocumentValidity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C607D01605AFA5B72EA623 /* SongDocumentValidity.swift */; };
 		2FB6BC481BDD8D8EEAB4E843 /* Transpose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37EA35FD5B672E6FEB5EC3C0 /* Transpose.swift */; };
 		32398BD7C85131EE68C99B7B /* LibraryAtmosphere.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A794D17E88E04A56AA576E /* LibraryAtmosphere.swift */; };
+		33B53DAC77A502572C1BD3C4 /* ChordDiagramPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58952FFCF6F1904A01A8659 /* ChordDiagramPopover.swift */; };
 		34C52714AC32213518FD76EB /* TabLineClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB005513C7E87A49D5E4C2AF /* TabLineClassifier.swift */; };
 		3577B670448954AE31357850 /* SpotifyClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */; };
 		394C3193E08EC7925B159E9E /* SpotifyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */; };
@@ -56,6 +57,7 @@
 		60465FD4254EB6E72EAEF7AB /* TextUnescape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468658257CA792A9B2D8B63A /* TextUnescape.swift */; };
 		6070E2EA1BAA7B30C6A6B7F5 /* ArtistCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = B682DC578F434A212A1D78FF /* ArtistCatalog.swift */; };
 		64460A8FE0C74EED6D1EB252 /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED49850019B6E7732443D4EE /* ReaderView.swift */; };
+		6480F34A7E8CB09051B3DCEC /* ChordShapeSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2877D3CEB3C5BF6F1624AF0 /* ChordShapeSelection.swift */; };
 		66B40793F0545503A85118B0 /* PlaylistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B42FD566684DA57425DB3DA /* PlaylistView.swift */; };
 		68D6F42BB06E8BAF7EEDC96E /* Chord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F6AF9A9809E0E666CCCDB7 /* Chord.swift */; };
 		6A213BE5104594ADB94F347F /* KeyboardKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D38137643DDE4461248709DC /* KeyboardKeysView.swift */; };
@@ -129,6 +131,8 @@
 		C4FD361D0A81C37D3865E081 /* TablatureBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79779359BE4C220FC3F96A3 /* TablatureBlockView.swift */; };
 		CC3D159B0B9B59D22DB3E2B5 /* ArtistArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B6108EFD13666DFC080EF2 /* ArtistArtwork.swift */; };
 		CC7666992E8CC3077305CDB6 /* ChordPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39AD40E8B9839EA898FE70BF /* ChordPresentation.swift */; };
+		CDC89AEF94B8532E1255B28C /* ChordShapeSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2877D3CEB3C5BF6F1624AF0 /* ChordShapeSelection.swift */; };
+		D106534B36B1872EA1F90B37 /* ChordDiagramPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D96B9FE1D23606F5A9B1DA0 /* ChordDiagramPopover.swift */; };
 		D1BE43ABC3D1B052EE0BEF43 /* MacCifrasCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0D9CB4B3B7E1E90BC94ACF7D /* MacCifrasCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D4C04B0B6BA54A6EC89E1092 /* WindowTitleLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */; };
 		D635104EC001F794DD9D22C7 /* SongStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E7E4BF6E34AC3E504C5897 /* SongStore.swift */; };
@@ -260,6 +264,7 @@
 		468658257CA792A9B2D8B63A /* TextUnescape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextUnescape.swift; sourceTree = "<group>"; };
 		4B729803018AF270BB003028 /* PlaylistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistView.swift; sourceTree = "<group>"; };
 		4D66598783A3DAF598429470 /* MacCifras.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacCifras.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4D96B9FE1D23606F5A9B1DA0 /* ChordDiagramPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordDiagramPopover.swift; sourceTree = "<group>"; };
 		50338CD07051AE95AE8B67BF /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTitleLabel.swift; sourceTree = "<group>"; };
 		57A53170E3414FBA840E5B7F /* SafariBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariBridge.swift; sourceTree = "<group>"; };
@@ -325,6 +330,7 @@
 		D0573D44C7EFC8262639CE51 /* SidebarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarPanel.swift; sourceTree = "<group>"; };
 		D191757AB43AF58D903882B7 /* SearchSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSheetView.swift; sourceTree = "<group>"; };
 		D38137643DDE4461248709DC /* KeyboardKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardKeysView.swift; sourceTree = "<group>"; };
+		D58952FFCF6F1904A01A8659 /* ChordDiagramPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordDiagramPopover.swift; sourceTree = "<group>"; };
 		D820159385384418C46EBCB2 /* SpotifyTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyTokenStore.swift; sourceTree = "<group>"; };
 		DC37ED537276D487C5D31A4E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		DD7059F4E0B3B4AC64B91760 /* SpotifyMiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyMiniPlayerView.swift; sourceTree = "<group>"; };
@@ -340,6 +346,7 @@
 		EFE6210C3D37A76B5D190F51 /* HelpSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpSheetView.swift; sourceTree = "<group>"; };
 		F17CDB27DA4F34932AC3DCD9 /* RenderedPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderedPage.swift; sourceTree = "<group>"; };
 		F1D6EF339AF13DB31A539DCB /* LibraryAtmosphere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryAtmosphere.swift; sourceTree = "<group>"; };
+		F2877D3CEB3C5BF6F1624AF0 /* ChordShapeSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordShapeSelection.swift; sourceTree = "<group>"; };
 		F395BA95117FB063EBD68547 /* AmbientBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientBackground.swift; sourceTree = "<group>"; };
 		F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyClientTests.swift; sourceTree = "<group>"; };
 		FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPreferences.swift; sourceTree = "<group>"; };
@@ -390,6 +397,7 @@
 		088A2500054E065E12819B67 /* Reader */ = {
 			isa = PBXGroup;
 			children = (
+				4D96B9FE1D23606F5A9B1DA0 /* ChordDiagramPopover.swift */,
 				A12F933682F7CA10831CD485 /* ChordHoverView.swift */,
 				7BE8D5A3DEA0CCC870607BFE /* ContinuousScrollCanvas.swift */,
 				349DEA633D853CB64E90FBA8 /* FretboardView.swift */,
@@ -444,6 +452,7 @@
 			isa = PBXGroup;
 			children = (
 				2A9D2F2430E499DEF35C473A /* ChordBadgeView.swift */,
+				D58952FFCF6F1904A01A8659 /* ChordDiagramPopover.swift */,
 				6F06F41455D9C9B15E7665CD /* ContinuousScrollCanvas.swift */,
 				E1906B5F6D71F1387AAF6BF8 /* FretboardView.swift */,
 				A5A6EAB1F6BB1826ECFB4CE5 /* KeyboardKeysView.swift */,
@@ -551,6 +560,7 @@
 				C65A50823E3DD6DDE909F8A9 /* ArtistDownloadProgress.swift */,
 				86F6AF9A9809E0E666CCCDB7 /* Chord.swift */,
 				39AD40E8B9839EA898FE70BF /* ChordPresentation.swift */,
+				F2877D3CEB3C5BF6F1624AF0 /* ChordShapeSelection.swift */,
 				FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */,
 				EDB8491F291148902493511C /* SearchText.swift */,
 				5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */,
@@ -909,6 +919,7 @@
 				C4D07B8AD6BF8ED39A2A5851 /* ArtistDownloadToolbarItem.swift in Sources */,
 				95ED95218276B4D19D02A63A /* ArtistImageCache.swift in Sources */,
 				A932590340AD7EE86D2BF654 /* ArtistView.swift in Sources */,
+				D106534B36B1872EA1F90B37 /* ChordDiagramPopover.swift in Sources */,
 				DC6D8E06FA4C7831080D28DD /* ChordHoverView.swift in Sources */,
 				A310FC82CCF0B27F17C67068 /* ContentView.swift in Sources */,
 				B5B293E498FD4DBCCA292AB5 /* ContinuousScrollCanvas.swift in Sources */,
@@ -952,6 +963,7 @@
 				72042B7FB597C32390C20935 /* ArtistImageCache.swift in Sources */,
 				2374213F12C1C3A2602A6A59 /* ArtistView.swift in Sources */,
 				7FB6DFD5E63227C74679E4E8 /* ChordBadgeView.swift in Sources */,
+				33B53DAC77A502572C1BD3C4 /* ChordDiagramPopover.swift in Sources */,
 				3E6F6322784C4DCB953ECF1B /* ContentView.swift in Sources */,
 				9A0C2BD734866FDE92DB08FE /* ContinuousScrollCanvas.swift in Sources */,
 				072B597F72FDA0BA216811EC /* DisplayWakeLock.swift in Sources */,
@@ -1000,6 +1012,7 @@
 				B87310FA3AA68FAE0948B211 /* ArtistDownloadProgress.swift in Sources */,
 				68D6F42BB06E8BAF7EEDC96E /* Chord.swift in Sources */,
 				8125BF281D865A998CB82551 /* ChordPresentation.swift in Sources */,
+				6480F34A7E8CB09051B3DCEC /* ChordShapeSelection.swift in Sources */,
 				47DDBD55A0ECF7519B1A4048 /* CifraClubClient.swift in Sources */,
 				4F72E1921D5B25190C8D43D8 /* CifraClubParser.swift in Sources */,
 				A5294AB7707C78AD0FC302C7 /* KeychainStore.swift in Sources */,
@@ -1035,6 +1048,7 @@
 				0445220CF891741A683693E8 /* ArtistDownloadProgress.swift in Sources */,
 				DE49732E425A4A186C12C050 /* Chord.swift in Sources */,
 				CC7666992E8CC3077305CDB6 /* ChordPresentation.swift in Sources */,
+				CDC89AEF94B8532E1255B28C /* ChordShapeSelection.swift in Sources */,
 				780237943788531761CD46CD /* CifraClubClient.swift in Sources */,
 				7B9E88C43A76A28527E4A2AD /* CifraClubParser.swift in Sources */,
 				044807D81ECBB8136B09924F /* KeychainStore.swift in Sources */,

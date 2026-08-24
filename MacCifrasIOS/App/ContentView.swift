@@ -20,6 +20,7 @@ struct ContentView: View {
                     }
                 }
         }
+        .environment(model.chordShapeSelection)
         .overlay {
             if model.isSearchPresented {
                 SearchSheetView(model: model)

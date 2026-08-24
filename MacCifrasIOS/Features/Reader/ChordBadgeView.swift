@@ -29,22 +29,12 @@ struct ChordBadge: View {
             }
     }
 
-    @ViewBuilder
     private var popoverBody: some View {
-        Group {
-            if let shape = model.chord?.preferredShape(for: model.instrument) {
-                FretboardView(shape: shape, title: model.displayName)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(model.displayName)
-                        .font(.headline)
-                    Text("Sem diagrama para este instrumento.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(12)
-            }
-        }
+        ChordDiagramPopoverContent(
+            displayName: model.displayName,
+            chord: model.chord,
+            instrument: model.instrument
+        )
         .padding(4)
     }
 }

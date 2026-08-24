@@ -4,7 +4,14 @@ import MacCifrasCore
 struct ChordBadge: View {
     let model: ChordBadgeModel
 
-    @State private var isHovering = false
+    @State private var isHoveringBadge = false
+    @State private var isHoveringPopover = false
+    @State private var isPresented = false
+    @State private var dismissTask: Task<Void, Never>?
+
+    private var isHighlighted: Bool {
+        isHoveringBadge || isPresented
+    }
 
     var body: some View {
         Text(model.displayName)
@@ -14,42 +21,58 @@ struct ChordBadge: View {
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 1)
             .background {
-                if isHovering {
+                if isHighlighted {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(AppTheme.chord.opacity(0.16))
                 }
             }
             .onHover { hovering in
-                isHovering = hovering
+                isHoveringBadge = hovering
+                syncPresentation()
             }
-            // Only mount popover content while hovering — avoids N heavy popover hosts on the page.
-            .popover(isPresented: $isHovering, arrowEdge: .bottom) {
-                if isHovering {
-                    popoverBody
+            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+                popoverBody
+            }
+            .onChange(of: isPresented) { _, presented in
+                if !presented {
+                    isHoveringPopover = false
+                    dismissTask?.cancel()
                 }
+            }
+            .onDisappear {
+                dismissTask?.cancel()
             }
     }
 
-    @ViewBuilder
     private var popoverBody: some View {
-        Group {
-            if let shape = model.chord?.preferredShape(for: model.instrument) {
-                FretboardView(shape: shape, title: model.displayName)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(model.displayName)
-                        .font(.headline)
-                    Text("Sem diagrama para este instrumento.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(12)
-            }
-        }
+        ChordDiagramPopoverContent(
+            displayName: model.displayName,
+            chord: model.chord,
+            instrument: model.instrument
+        )
         .padding(4)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .contentShape(Rectangle())
         .onHover { hovering in
-            isHovering = hovering
+            isHoveringPopover = hovering
+            syncPresentation()
+        }
+    }
+
+    /// Keep the diagram up while crossing the gap between the chord and the popover,
+    /// and while the pointer is on the diagram (so the shape arrows can be clicked).
+    private func syncPresentation() {
+        dismissTask?.cancel()
+        if isHoveringBadge || isHoveringPopover {
+            isPresented = true
+            return
+        }
+        dismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            if !isHoveringBadge && !isHoveringPopover {
+                isPresented = false
+            }
         }
     }
 }
