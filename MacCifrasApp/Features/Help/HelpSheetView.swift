@@ -39,7 +39,7 @@ struct HelpSheetView: View {
                         shortcutSection("Como usar", rows: [
                             ("1.", "Cole um link (⌘V) ou busque na biblioteca (⌥Space)."),
                             ("2.", "Abra o menu lateral (M) para tom, layout, scroll e metrônomo."),
-                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra."),
+                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra; ocultar tablaturas vale para todas."),
                             ("4.", "Passe o mouse nos acordes para ver o diagrama."),
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
@@ -58,7 +58,7 @@ struct HelpSheetView: View {
                         ("+ / −", "Subir ou descer o tom"),
                         ("0", "Voltar ao tom original"),
                         ("⌘+ / ⌘−", "Aumentar ou diminuir o texto"),
-                        ("Tab", "Ocultar ou mostrar tablaturas"),
+                        ("Tab", "Ocultar ou mostrar tablaturas (todas as cifras)"),
                     ])
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

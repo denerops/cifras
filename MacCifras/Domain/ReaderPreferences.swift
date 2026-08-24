@@ -30,12 +30,23 @@ public enum ReaderScrollMode: String, CaseIterable, Identifiable, Hashable, Send
     }
 }
 
+/// App-wide reader settings that are not remembered per song.
+public enum GlobalReaderSettings {
+    public static let hideTablatureKey = "hideTablature"
+
+    public static var hideTablature: Bool {
+        get { UserDefaults.standard.bool(forKey: hideTablatureKey) }
+        set { UserDefaults.standard.set(newValue, forKey: hideTablatureKey) }
+    }
+}
+
 public struct ReaderSongPrefs: Hashable, Sendable {
     public var songID: Int64
     public var transpose: Int
     public var columnCount: Int
     public var fontSize: Double
     public var instrument: InstrumentKind
+    /// Kept for SQLite compatibility; visibility is global (`GlobalReaderSettings`).
     public var hideTablature: Bool
     public var contentMode: ReaderContentMode
     public var scrollMode: ReaderScrollMode

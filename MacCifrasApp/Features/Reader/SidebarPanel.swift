@@ -152,7 +152,7 @@ struct SidebarPanel: View {
                 Label("Ocultar tablaturas", systemImage: "guitars")
             }
             .toggleStyle(.switch)
-            .help("Esconde blocos de tablatura da cifra (Tab)")
+            .help("Esconde blocos de tablatura em todas as cifras (Tab)")
             .disabled(model.contentMode == .chordsOnly)
         }
     }

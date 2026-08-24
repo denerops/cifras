@@ -18,7 +18,7 @@ final class AppViewModel {
     var transposeSemitones: Int = 0
     var selectedInstrument: InstrumentKind = .guitar
     var columnCount: Int = 2
-    var hideTablature: Bool = false
+    var hideTablature: Bool = GlobalReaderSettings.hideTablature
     var contentMode: ReaderContentMode = .full
     var scrollMode: ReaderScrollMode = .pages
     var scrollSpeed: Double = 1.0
@@ -447,7 +447,7 @@ final class AppViewModel {
 
     func setHideTablature(_ value: Bool) {
         hideTablature = value
-        schedulePrefsSave()
+        GlobalReaderSettings.hideTablature = value
     }
 
     func setSelectedInstrument(_ value: InstrumentKind) {
@@ -554,7 +554,6 @@ final class AppViewModel {
         } else {
             selectedInstrument = preferredInstrument
         }
-        hideTablature = prefs.hideTablature
         contentMode = prefs.contentMode
         scrollMode = prefs.scrollMode
         scrollSpeed = min(3.0, max(0.4, prefs.scrollSpeed))
