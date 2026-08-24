@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct MacCifrasApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
 
     var body: some Scene {
         WindowGroup {
@@ -110,6 +111,10 @@ struct MacCifrasApp: App {
                     NotificationCenter.default.post(name: .macCifrasToggleSidebar, object: nil)
                 }
                 .keyboardShortcut("m", modifiers: [])
+
+                Divider()
+
+                Toggle("Manter tela ligada", isOn: $keepDisplayAwake)
             }
 
             CommandGroup(after: .sidebar) {

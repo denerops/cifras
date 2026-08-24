@@ -75,6 +75,7 @@ struct ContentView: View {
                     onShowTuner: { isTunerPresented = true }
                 )
             )
+            .keepDisplayAwake()
     }
 
     private var errorPresented: Binding<Bool> {
@@ -158,6 +159,10 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 AddToPlaylistMenu(model: model)
             }
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            KeepDisplayAwakeToolbarButton()
         }
 
         ToolbarItem(placement: .primaryAction) {

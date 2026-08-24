@@ -84,6 +84,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            DisplayWakeLock.setEnabled(false)
+        }
         GlobalHotKey.shared.unregister()
         if let tabKeyMonitor {
             NSEvent.removeMonitor(tabKeyMonitor)

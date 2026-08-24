@@ -120,6 +120,7 @@ private struct ReaderScreen: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 AddToPlaylistMenu(model: model)
+                KeepDisplayAwakeToolbarButton()
                 Button {
                     model.isControlsPresented = true
                 } label: {

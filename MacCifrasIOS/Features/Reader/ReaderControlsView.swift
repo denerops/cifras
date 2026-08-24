@@ -4,6 +4,7 @@ import SwiftUI
 struct ReaderControlsView: View {
     @Bindable var model: AppViewModel
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
 
     var body: some View {
         NavigationStack {
@@ -165,6 +166,14 @@ struct ReaderControlsView: View {
                         in: 40...240,
                         step: 1
                     )
+                }
+
+                Section {
+                    Toggle(isOn: $keepDisplayAwake) {
+                        Label("Manter tela ligada", systemImage: "sun.max")
+                    }
+                } footer: {
+                    Text("Impede que a tela hiberne enquanto o app estiver em primeiro plano.")
                 }
 
                 Section {

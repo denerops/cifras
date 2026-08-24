@@ -13,6 +13,7 @@
 		0529C352FE8E5518BC8F20CD /* KeyboardKeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A6EAB1F6BB1826ECFB4CE5 /* KeyboardKeysView.swift */; };
 		0597219D4B46E965264D5BC4 /* SearchText.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDB8491F291148902493511C /* SearchText.swift */; };
 		06C2B5B053EEDE25A49E96A7 /* TunerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F06EA170EAC1929FFA32B32 /* TunerSheetView.swift */; };
+		072B597F72FDA0BA216811EC /* DisplayWakeLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB41B83BB54A31EBA5BD2981 /* DisplayWakeLock.swift */; };
 		0EF09D0B7E40EAD36CBE7C43 /* SidebarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0573D44C7EFC8262639CE51 /* SidebarPanel.swift */; };
 		0F84CD82B3C993CBEC453484 /* AmbientBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C543803DD98B0E11FD6F0F /* AmbientBackground.swift */; };
 		122F24D3D0B4204EA0E6DEDC /* ReaderPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1BC73055207DDE185B6E35 /* ReaderPreferences.swift */; };
@@ -143,6 +144,7 @@
 		E5D81351409CCD686B9B90F5 /* SpotifyTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D820159385384418C46EBCB2 /* SpotifyTokenStore.swift */; };
 		E5D9451A6334FC1F26947122 /* AddToPlaylistMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D5CAA5F201E6385A451246 /* AddToPlaylistMenu.swift */; };
 		E66E6020FB530B6D3188BFBC /* LibraryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E801843E67F59E27AEAC5D0 /* LibraryModels.swift */; };
+		ED76B4075168E8BC54013236 /* DisplayWakeLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D4853B51EC5DDEDA7B59468 /* DisplayWakeLock.swift */; };
 		EF5A8789EC062070143DB3BC /* SpotifyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647DC664D51F6D90AF9D3A16 /* SpotifyModels.swift */; };
 		F6040F1765C591BEAD63985F /* SongStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E7E4BF6E34AC3E504C5897 /* SongStore.swift */; };
 		FB8022BE2FFE82E9A071CEA0 /* ArtistArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B6108EFD13666DFC080EF2 /* ArtistArtwork.swift */; };
@@ -286,6 +288,7 @@
 		76B9B1673CF639A8FBE9041E /* ChordPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordPresentationTests.swift; sourceTree = "<group>"; };
 		77E7E4BF6E34AC3E504C5897 /* SongStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongStore.swift; sourceTree = "<group>"; };
 		7BE8D5A3DEA0CCC870607BFE /* ContinuousScrollCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinuousScrollCanvas.swift; sourceTree = "<group>"; };
+		7D4853B51EC5DDEDA7B59468 /* DisplayWakeLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayWakeLock.swift; sourceTree = "<group>"; };
 		7F06EA170EAC1929FFA32B32 /* TunerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerSheetView.swift; sourceTree = "<group>"; };
 		824E8CA83CF477A79D14FDCE /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
 		86F6AF9A9809E0E666CCCDB7 /* Chord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chord.swift; sourceTree = "<group>"; };
@@ -307,6 +310,7 @@
 		A5A6EAB1F6BB1826ECFB4CE5 /* KeyboardKeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardKeysView.swift; sourceTree = "<group>"; };
 		A710796DDCD7B0776BF0A35B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A9A3B730A7CB32D66C64E8B7 /* ReaderPageCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageCanvas.swift; sourceTree = "<group>"; };
+		AB41B83BB54A31EBA5BD2981 /* DisplayWakeLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayWakeLock.swift; sourceTree = "<group>"; };
 		B682DC578F434A212A1D78FF /* ArtistCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtistCatalog.swift; sourceTree = "<group>"; };
 		BB005513C7E87A49D5E4C2AF /* TabLineClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabLineClassifier.swift; sourceTree = "<group>"; };
 		BD8BC9725C57B81B6954E43D /* MacCifrasCoreIOS.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MacCifrasCoreIOS.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -425,6 +429,7 @@
 				50338CD07051AE95AE8B67BF /* AppTheme.swift */,
 				824E8CA83CF477A79D14FDCE /* AppViewModel.swift */,
 				920A2C8FD9A83EF84A49F113 /* ContentView.swift */,
+				7D4853B51EC5DDEDA7B59468 /* DisplayWakeLock.swift */,
 				26FD39E3441AB13D396F8A8D /* GlobalHotKey.swift */,
 				DEC8A3657C0F652590B1A0A4 /* IncomingURLParser.swift */,
 				F1D6EF339AF13DB31A539DCB /* LibraryAtmosphere.swift */,
@@ -486,6 +491,7 @@
 				A202F55211E49E9B92752BBF /* AppTheme.swift */,
 				635E3B0A0D76D5A64087E372 /* AppViewModel.swift */,
 				6E13522A254A8B46CB7BED32 /* ContentView.swift */,
+				AB41B83BB54A31EBA5BD2981 /* DisplayWakeLock.swift */,
 				44AB3CCB459A51853E6C62BC /* IncomingURLParser.swift */,
 				E2A794D17E88E04A56AA576E /* LibraryAtmosphere.swift */,
 				E2AB811190B5E684312EF0FC /* MacCifrasIOSApp.swift */,
@@ -906,6 +912,7 @@
 				DC6D8E06FA4C7831080D28DD /* ChordHoverView.swift in Sources */,
 				A310FC82CCF0B27F17C67068 /* ContentView.swift in Sources */,
 				B5B293E498FD4DBCCA292AB5 /* ContinuousScrollCanvas.swift in Sources */,
+				ED76B4075168E8BC54013236 /* DisplayWakeLock.swift in Sources */,
 				A8D4B00E81A653B9FB08379E /* FretboardView.swift in Sources */,
 				87225232EFDB4D358DC07EB1 /* GlobalHotKey.swift in Sources */,
 				A3E7C0C66CCA3E137493850A /* HelpSheetView.swift in Sources */,
@@ -947,6 +954,7 @@
 				7FB6DFD5E63227C74679E4E8 /* ChordBadgeView.swift in Sources */,
 				3E6F6322784C4DCB953ECF1B /* ContentView.swift in Sources */,
 				9A0C2BD734866FDE92DB08FE /* ContinuousScrollCanvas.swift in Sources */,
+				072B597F72FDA0BA216811EC /* DisplayWakeLock.swift in Sources */,
 				90472B2791D27ED63B9962CE /* FretboardView.swift in Sources */,
 				D75C1FE2253C392B74A4D216 /* HomeView.swift in Sources */,
 				8EF0838C4A902A17D49D461A /* IncomingURLParser.swift in Sources */,

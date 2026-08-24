@@ -60,6 +60,11 @@ struct PlaylistView: View {
         }
         .navigationTitle(resolved.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                KeepDisplayAwakeToolbarButton()
+            }
+        }
         .task(id: playlist.id) {
             reloadSongs()
         }

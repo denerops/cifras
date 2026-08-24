@@ -10,6 +10,7 @@ struct MacCifrasIOSApp: App {
             ContentView(model: model, spotify: spotify)
                 .preferredColorScheme(.dark)
                 .tint(AppTheme.accent)
+                .keepDisplayAwake()
                 .onOpenURL { url in
                     if IncomingURLParser.isSpotifyCallback(url) {
                         Task { await spotify.handleOAuthCallback(url) }

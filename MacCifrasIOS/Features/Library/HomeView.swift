@@ -157,6 +157,8 @@ struct HomeView: View {
                         ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
                     }
 
+                    KeepDisplayAwakeToolbarButton()
+
                     Button {
                         model.isTunerPresented = true
                     } label: {

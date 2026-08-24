@@ -44,6 +44,7 @@ struct HelpSheetView: View {
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
                             ("7.", "Use o afinador (T) para afinar o instrumento pelo microfone."),
+                            ("8.", "O ícone de brilho na barra mantém a tela ligada enquanto o app está na frente."),
                         ])
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
