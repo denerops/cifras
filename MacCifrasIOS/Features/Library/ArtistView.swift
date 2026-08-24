@@ -341,9 +341,11 @@ private struct ArtistSongRow: View {
                     Text(song.title)
                         .font(.body.weight(.medium))
                         .foregroundStyle(.primary)
-                    Text(song.isDownloaded ? "Salva neste aparelho" : "Toque para baixar")
+                    Text("Toque para baixar")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .opacity(song.isDownloaded ? 0 : 1)
+                        .accessibilityHidden(song.isDownloaded)
                 }
                 Spacer()
                 if song.isDownloaded, !song.key.isEmpty {
