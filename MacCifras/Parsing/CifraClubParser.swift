@@ -706,10 +706,12 @@ private struct RawChord: Decodable {
         }
 
         // Current site: { "chord", "alt", "shapes": { "guitar": ["X 0 2 …"], … } }
+        // Some songs also put non-array keys in `shapes` (e.g. `"fingers": "2 3 4"`).
+        // A strict `[String: [String]]` decode then fails the whole chords array.
         name = try container.decode(String.self, forKey: .chord)
         altName = try container.decodeIfPresent(String.self, forKey: .alt)
-        if let keyed = try container.decodeIfPresent([String: [String]].self, forKey: .shapes) {
-            shapeList = keyed.compactMap { instrument, frets -> RawShapeEntry? in
+        if let keyed = try container.decodeIfPresent(FlexibleShapeMap.self, forKey: .shapes) {
+            shapeList = keyed.byInstrument.compactMap { instrument, frets -> RawShapeEntry? in
                 guard let type = Self.instrumentType(for: instrument) else { return nil }
                 return RawShapeEntry(
                     instrumentType: type,
@@ -730,6 +732,29 @@ private struct RawChord: Decodable {
         default: return nil
         }
     }
+}
+
+/// Accepts `{ "guitar": ["X 0 2"], "fingers": "2 3 4" }` and keeps only fret arrays.
+private struct FlexibleShapeMap: Decodable {
+    let byInstrument: [String: [String]]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        var result: [String: [String]] = [:]
+        for key in container.allKeys {
+            if let frets = try? container.decode([String].self, forKey: key) {
+                result[key.stringValue] = frets
+            }
+        }
+        byInstrument = result
+    }
+}
+
+private struct DynamicCodingKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
 }
 
 private struct RawShapeEntry: Decodable {

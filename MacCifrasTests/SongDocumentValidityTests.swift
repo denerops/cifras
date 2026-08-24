@@ -118,4 +118,29 @@ final class SongDocumentValidityTests: XCTestCase {
         XCTAssertTrue(document.needsMetadataRefresh)
         XCTAssertTrue(document.needsRefresh)
     }
+
+    func testEmptyShapesWithChordTokensNeedsShapeReparse() {
+        let document = SongDocument(
+            id: "1",
+            title: "Stop Crying Your Heart Out",
+            artist: "Oasis",
+            key: "Bm",
+            capo: 0,
+            tuning: "",
+            sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/stop-crying-your-heart-out/")!,
+            tokens: [
+                .init(kind: .chord("Bm")),
+                .init(kind: .lineBreak),
+                .init(kind: .text("Hold up")),
+                .init(kind: .lineBreak),
+                .init(kind: .text("Hold on")),
+                .init(kind: .lineBreak),
+            ],
+            chords: [
+                Chord(displayName: "Bm", shapeName: "Bm", shapes: []),
+            ]
+        )
+        XCTAssertTrue(document.needsShapeReparse)
+        XCTAssertTrue(document.needsRefresh)
+    }
 }

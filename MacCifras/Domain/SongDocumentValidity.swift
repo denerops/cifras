@@ -3,7 +3,11 @@ import Foundation
 extension SongDocument {
     /// Cached parse is untrustworthy and should be re-fetched.
     public var needsRefresh: Bool {
-        hasBrokenLineBreaks || needsTablatureReparse || needsChordReparse || needsMetadataRefresh
+        hasBrokenLineBreaks
+            || needsTablatureReparse
+            || needsChordReparse
+            || needsMetadataRefresh
+            || needsShapeReparse
     }
 
     /// Title/artist captured from Next.js flight refs instead of real metadata.
@@ -50,6 +54,20 @@ extension SongDocument {
             }
         }
         return breaks < 3 && textChars > 80
+    }
+
+    /// Chord names exist in the body but diagrams were dropped (malformed shapes JSON).
+    public var needsShapeReparse: Bool {
+        let hasChordToken = tokens.contains { token in
+            switch token.kind {
+            case .chord, .tablatureChord:
+                return true
+            default:
+                return false
+            }
+        }
+        guard hasChordToken, !chords.isEmpty else { return false }
+        return chords.allSatisfy(\.shapes.isEmpty)
     }
 
     /// Cached songs that still store tab as plain text need a re-fetch.

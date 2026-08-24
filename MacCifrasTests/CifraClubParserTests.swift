@@ -82,6 +82,30 @@ final class CifraClubParserTests: XCTestCase {
         XCTAssertFalse(song.title.contains("props:"))
     }
 
+    func testParseKeepsShapesWhenFingersStringSitsInShapesObject() throws {
+        let html = """
+        <html><head><title>Stop Crying Your Heart Out - Oasis - Cifra Club</title></head>
+        <body>
+        <article data-chord-container="true"><pre data-chord-content="true">[Intro] <b data-chord-name="Bm">Bm</b>
+        Hold up
+        </pre></article>
+        <script>self.__next_f.push([1,"{\\"chords\\":[{\\"chord\\":\\"Bm\\",\\"alt\\":\\"Bm\\",\\"shapes\\":{\\"guitar\\":[\\"X 2 4 4 3 2\\"],\\"keyboard\\":[\\"12 3 7\\"],\\"ukulele\\":[\\"4 2 2 2\\"],\\"cavaco\\":[\\"4 4 3 4\\"]}},{\\"chord\\":\\"Bm11/A\\",\\"alt\\":\\"Bm11/A\\",\\"shapes\\":{\\"fingers\\":\\"2 3 4\\",\\"guitar\\":[\\"X 0 4 4 3 0\\"],\\"keyboard\\":[],\\"ukulele\\":[],\\"cavaco\\":[]}}]}"])</script>
+        </body></html>
+        """
+        let url = URL(string: "https://www.cifraclub.com.br/oasis/stop-crying-your-heart-out/")!
+        let song = try CifraClubParser().parse(html: html, sourceURL: url)
+
+        XCTAssertEqual(song.availableInstruments.sorted(by: { $0.rawValue < $1.rawValue }), [
+            .guitar, .keyboard, .ukulele, .cavaquinho,
+        ].sorted(by: { $0.rawValue < $1.rawValue }))
+
+        let bm = try XCTUnwrap(song.chord(named: "Bm"))
+        XCTAssertEqual(bm.preferredShape(for: .guitar)?.frets, ["X", "2", "4", "4", "3", "2"])
+
+        let slash = try XCTUnwrap(song.chord(named: "Bm11/A"))
+        XCTAssertEqual(slash.preferredShape(for: .guitar)?.frets, ["X", "0", "4", "4", "3", "0"])
+    }
+
     func testNormalizeURLStripsFragment() throws {
         let url = try CifraClubClient.normalizeURL(
             from: "https://www.cifraclub.com.br/oasis/wonderwall/#tabs=false&instrument=keyboard"
