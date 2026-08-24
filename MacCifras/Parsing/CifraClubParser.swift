@@ -404,7 +404,7 @@ public struct CifraClubParser: Sendable {
 
     private func decodeText(_ value: String?) -> String? {
         guard let value else { return nil }
-        let decoded = TextUnescape.htmlEntities(TextUnescape.javaScriptString(value))
+        let decoded = TextUnescape.displayString(value)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return decoded.isEmpty ? nil : decoded
     }
@@ -533,7 +533,7 @@ public struct CifraClubParser: Sendable {
 
     private func appendText(_ raw: String, into tokens: inout [CifraToken], isTablature: Bool) {
         // Preserve newlines — do not trim. Metadata decoding trims; cifra body must not.
-        let text = TextUnescape.htmlEntities(TextUnescape.javaScriptString(stripTags(raw)))
+        let text = TextUnescape.displayString(stripTags(raw))
         guard !text.isEmpty else { return }
 
         var buffer = ""

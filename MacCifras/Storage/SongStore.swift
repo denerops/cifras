@@ -1118,7 +1118,7 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
-    /// Fixes titles/artists previously saved with literal `\u0027` escapes.
+    /// Fixes titles, artists, and lyrics previously saved with JS/HTML escapes (`\u0027`, `&#x27;`).
     private func repairEscapedText() throws {
         let select = try prepare("SELECT id, title, payload_json FROM songs;")
         defer { sqlite3_finalize(select) }
@@ -1129,7 +1129,7 @@ public final class SongStore: @unchecked Sendable {
             let title = columnText(select, 1)
             let payload = columnText(select, 2)
 
-            let fixedTitle = TextUnescape.javaScriptString(title)
+            let fixedTitle = TextUnescape.displayString(title)
             var fixedPayload = payload
             var changed = fixedTitle != title
 
@@ -1137,7 +1137,7 @@ public final class SongStore: @unchecked Sendable {
                let decoded = try? decoder.decode(SongDocument.self, from: data)
             {
                 let song = normalized(decoded)
-                if song.title != decoded.title || song.artist != decoded.artist {
+                if song != decoded {
                     if let encoded = try? encoder.encode(song),
                        let json = String(data: encoded, encoding: .utf8)
                     {
@@ -1174,7 +1174,7 @@ public final class SongStore: @unchecked Sendable {
         while sqlite3_step(artistSelect) == SQLITE_ROW {
             let id = sqlite3_column_int64(artistSelect, 0)
             let name = columnText(artistSelect, 1)
-            let fixed = TextUnescape.javaScriptString(name)
+            let fixed = TextUnescape.displayString(name)
             if fixed != name {
                 artistRepairs.append((id, fixed))
             }
@@ -1194,9 +1194,12 @@ public final class SongStore: @unchecked Sendable {
     }
 
     private func normalized(_ song: SongDocument) -> SongDocument {
-        let title = TextUnescape.javaScriptString(song.title)
-        let artist = TextUnescape.javaScriptString(song.artist)
-        guard title != song.title || artist != song.artist else { return song }
+        let title = TextUnescape.displayString(song.title)
+        let artist = TextUnescape.displayString(song.artist)
+        let tokens = song.tokens.map(unescapedToken)
+        guard title != song.title || artist != song.artist || tokens != song.tokens else {
+            return song
+        }
         return SongDocument(
             id: song.id,
             title: title,
@@ -1205,9 +1208,24 @@ public final class SongStore: @unchecked Sendable {
             capo: song.capo,
             tuning: song.tuning,
             sourceURL: song.sourceURL,
-            tokens: song.tokens,
+            tokens: tokens,
             chords: song.chords
         )
+    }
+
+    private func unescapedToken(_ token: CifraToken) -> CifraToken {
+        switch token.kind {
+        case .text(let value):
+            return CifraToken(kind: .text(TextUnescape.displayString(value)))
+        case .tablatureText(let value):
+            return CifraToken(kind: .tablatureText(TextUnescape.displayString(value)))
+        case .chord(let value):
+            return CifraToken(kind: .chord(TextUnescape.displayString(value)))
+        case .tablatureChord(let value):
+            return CifraToken(kind: .tablatureChord(TextUnescape.displayString(value)))
+        case .lineBreak:
+            return token
+        }
     }
 
     private func upsertArtist(named name: String, imageURL: URL?, slug: String?) throws -> Int64 {

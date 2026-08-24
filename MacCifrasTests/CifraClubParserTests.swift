@@ -82,6 +82,18 @@ final class CifraClubParserTests: XCTestCase {
         XCTAssertFalse(song.title.contains("props:"))
     }
 
+    func testTokenizeDecodesHexHTMLEntitiesInLyrics() {
+        let tokens = CifraClubParser().tokenizeCifra(
+            "Why&#x27;re you scared? (I&#x27;m not scared)"
+        )
+        let text = tokens.compactMap { token -> String? in
+            if case .text(let value) = token.kind { return value }
+            return nil
+        }.joined()
+        XCTAssertEqual(text, "Why're you scared? (I'm not scared)")
+        XCTAssertFalse(text.contains("&#"))
+    }
+
     func testParseKeepsShapesWhenFingersStringSitsInShapesObject() throws {
         let html = """
         <html><head><title>Stop Crying Your Heart Out - Oasis - Cifra Club</title></head>

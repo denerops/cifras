@@ -33,6 +33,7 @@
 		33B53DAC77A502572C1BD3C4 /* ChordDiagramPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58952FFCF6F1904A01A8659 /* ChordDiagramPopover.swift */; };
 		34C52714AC32213518FD76EB /* TabLineClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB005513C7E87A49D5E4C2AF /* TabLineClassifier.swift */; };
 		3577B670448954AE31357850 /* SpotifyClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */; };
+		393F30B0F269C75A4D325468 /* TextUnescapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56143A9CF443354E09FEE1C9 /* TextUnescapeTests.swift */; };
 		394C3193E08EC7925B159E9E /* SpotifyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */; };
 		3C3D3748F5662A359A19745C /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A53170E3414FBA840E5B7F /* SafariBridge.swift */; };
 		3E6F6322784C4DCB953ECF1B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E13522A254A8B46CB7BED32 /* ContentView.swift */; };
@@ -267,6 +268,7 @@
 		4D96B9FE1D23606F5A9B1DA0 /* ChordDiagramPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordDiagramPopover.swift; sourceTree = "<group>"; };
 		50338CD07051AE95AE8B67BF /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		548FCB2E5A5D08699664143A /* WindowTitleLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTitleLabel.swift; sourceTree = "<group>"; };
+		56143A9CF443354E09FEE1C9 /* TextUnescapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextUnescapeTests.swift; sourceTree = "<group>"; };
 		57A53170E3414FBA840E5B7F /* SafariBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariBridge.swift; sourceTree = "<group>"; };
 		589F936E0FDFF517EDD78642 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
 		5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongCoding.swift; sourceTree = "<group>"; };
@@ -423,6 +425,7 @@
 				1DCF1B5EC6F362D47BDDF85F /* PlaylistTests.swift */,
 				6C5E81F44D3675E9AC39423F /* SongDocumentValidityTests.swift */,
 				F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */,
+				56143A9CF443354E09FEE1C9 /* TextUnescapeTests.swift */,
 				0F05FBCF017E6CC843047B7F /* TransposeTests.swift */,
 			);
 			path = MacCifrasTests;
@@ -999,6 +1002,7 @@
 				5934C28E1A1667D70D0D2EB9 /* PlaylistTests.swift in Sources */,
 				B6B4961601A36F744BB681B0 /* SongDocumentValidityTests.swift in Sources */,
 				3577B670448954AE31357850 /* SpotifyClientTests.swift in Sources */,
+				393F30B0F269C75A4D325468 /* TextUnescapeTests.swift in Sources */,
 				21155A2979D50F3D54277BFF /* TransposeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
