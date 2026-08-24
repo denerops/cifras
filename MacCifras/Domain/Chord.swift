@@ -19,6 +19,16 @@ public enum InstrumentKind: Int, CaseIterable, Identifiable, Hashable, Sendable 
         }
     }
 
+    public var systemImage: String {
+        switch self {
+        case .guitar: return "guitars"
+        case .keyboard: return "pianokeys"
+        case .ukulele: return "u.circle"
+        case .cavaquinho: return "c.circle"
+        case .unknown: return "music.note"
+        }
+    }
+
     public var stringCount: Int {
         switch self {
         case .guitar: return 6

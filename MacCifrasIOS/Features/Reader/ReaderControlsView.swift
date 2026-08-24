@@ -106,9 +106,12 @@ struct ReaderControlsView: View {
                             set: { model.setSelectedInstrument($0) }
                         )) {
                             ForEach(model.instrumentsForPicker, id: \.self) { instrument in
-                                Text(instrument.displayName).tag(instrument)
+                                Label(instrument.displayName, systemImage: instrument.systemImage)
+                                    .labelStyle(.iconOnly)
+                                    .tag(instrument)
                             }
                         }
+                        .pickerStyle(.segmented)
                     }
                 }
 

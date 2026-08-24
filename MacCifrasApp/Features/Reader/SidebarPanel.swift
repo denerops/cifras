@@ -24,12 +24,14 @@ struct SidebarPanel: View {
                         controlBlock(title: "Instrumento", systemImage: "guitars") {
                             Picker("Instrumento", selection: instrumentBinding) {
                                 ForEach(model.instrumentsForPicker) { instrument in
-                                    Text(instrument.displayName).tag(instrument)
+                                    Label(instrument.displayName, systemImage: instrument.systemImage)
+                                        .labelStyle(.iconOnly)
+                                        .help(instrument.displayName)
+                                        .tag(instrument)
                                 }
                             }
+                            .pickerStyle(.segmented)
                             .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
                         controlBlock(title: "Texto", systemImage: "textformat.size") {
