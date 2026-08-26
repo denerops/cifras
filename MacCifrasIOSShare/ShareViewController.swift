@@ -118,7 +118,7 @@ final class ShareViewController: UIViewController {
     }
 
     private func finishWithMessage(_ message: String) {
-        let alert = UIAlertController(title: "Mac Cifras", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: "Cifras", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
             self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
         })

@@ -36,7 +36,7 @@ enum SafariBridge {
         let result = script.executeAndReturnError(&error)
         if let error {
             let message = error[NSAppleScript.errorMessage] as? String
-                ?? "Permita Automação: Mac Cifras → Safari em Ajustes > Privacidade."
+                ?? "Permita Automação: Cifras → Safari em Ajustes > Privacidade."
             throw BridgeError.appleScriptFailed(message)
         }
 

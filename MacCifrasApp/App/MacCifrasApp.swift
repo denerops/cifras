@@ -135,7 +135,7 @@ struct MacCifrasApp: App {
             }
 
             CommandGroup(replacing: .help) {
-                Button("Ajuda do Mac Cifras…") {
+                Button("Ajuda do Cifras…") {
                     NotificationCenter.default.post(name: .macCifrasShowHelp, object: nil)
                 }
                 .keyboardShortcut("h", modifiers: [])

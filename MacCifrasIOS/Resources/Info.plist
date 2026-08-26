@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>pt-BR</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mac Cifras</string>
+	<string>Cifras</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Cifras</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -38,7 +38,7 @@
 		<string>spotify</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O Mac Cifras usa o microfone para detectar a nota no afinador de instrumentos.</string>
+	<string>O Cifras usa o microfone para detectar a nota no afinador de instrumentos.</string>
 	<key>SpotifyClientID</key>
 	<string>b319437e9a6343329db17b825ee7bcd7</string>
 	<key>UIApplicationSceneManifest</key>

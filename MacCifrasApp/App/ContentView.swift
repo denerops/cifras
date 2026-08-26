@@ -219,7 +219,7 @@ struct ContentView: View {
         } else if case .playlist(let playlist) = model.path.last {
             WindowTitleLabel(title: playlist.name)
         } else {
-            WindowTitleLabel(title: "Mac Cifras")
+            WindowTitleLabel(title: "Cifras")
         }
     }
 

@@ -16,7 +16,7 @@ enum DisplayWakeLock {
             guard activity == nil else { return }
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleDisplaySleepDisabled],
-                reason: "Manter a tela ligada enquanto o Mac Cifras está em primeiro plano"
+                reason: "Manter a tela ligada enquanto o Cifras está em primeiro plano"
             )
         } else if let activity {
             ProcessInfo.processInfo.endActivity(activity)

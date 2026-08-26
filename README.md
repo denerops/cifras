@@ -1,4 +1,4 @@
-# Mac Cifras
+# Cifras
 
 Leitor de cifras do Cifra Club para Mac — biblioteca local, sem anúncios, com mini player Spotify.
 

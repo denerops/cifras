@@ -1,4 +1,4 @@
-# Mac Cifras — iOS
+# Cifras — iOS
 
 Cliente iOS SwiftUI que reutiliza o mesmo core (`MacCifras/`) do app macOS.
 O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
@@ -43,6 +43,6 @@ O scheme **MacCifras** continua sendo o app macOS (inalterado).
 | `MacCifrasIOS` | iOS | `MacCifrasIOS/` |
 | `MacCifrasIOSShare` | iOS app extension | `MacCifrasIOSShare/` (share sheet → `maccifras://open?url=…`) |
 
-No Safari: Compartilhar → **Mac Cifras** (se não aparecer, toque em Editar na folha de compartilhamento e ative). O link do Cifra Club abre o app e importa como “Colar link”.
+No Safari: Compartilhar → **Cifras** (se não aparecer, toque em Editar na folha de compartilhamento e ative). O link do Cifra Club abre o app e importa como “Colar link”.
 
 `Package.swift` permanece macOS-only — o fluxo `swift build` / `./Scripts/relaunch-app.sh` do desktop não muda.

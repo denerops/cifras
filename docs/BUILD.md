@@ -1,4 +1,4 @@
-# Build e rebuild — Mac Cifras
+# Build e rebuild — Cifras
 
 O app é um produto SwiftPM. O bundle `.app` fica em `.build/<config>/MacCifras.app`.
 

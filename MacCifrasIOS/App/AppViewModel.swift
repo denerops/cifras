@@ -92,7 +92,7 @@ final class AppViewModel {
         if case .playlist(let playlist) = path.last {
             return playlist.name
         }
-        return "Mac Cifras"
+        return "Cifras"
     }
 
     var currentStoredSongID: Int64? {

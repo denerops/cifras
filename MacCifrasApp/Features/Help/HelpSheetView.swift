@@ -9,7 +9,7 @@ struct HelpSheetView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Ajuda")
                         .font(.title2.weight(.semibold))
-                    Text("Mac Cifras — leitor de cifras do Cifra Club, sem anúncios, com biblioteca local neste Mac.")
+                    Text("Cifras — leitor de cifras do Cifra Club, sem anúncios, com biblioteca local neste Mac.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

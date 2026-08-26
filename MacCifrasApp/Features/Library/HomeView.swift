@@ -198,7 +198,7 @@ struct HomeView: View {
                 .font(.title3.weight(.medium))
             Text(
                 "No Safari, abra uma cifra do Cifra Club e pressione ⌥⌘C "
-                    + "para trazer para o Mac Cifras. Tudo fica salvo localmente."
+                    + "para trazer para o Cifras. Tudo fica salvo localmente."
             )
             .font(.callout)
             .foregroundStyle(.secondary)

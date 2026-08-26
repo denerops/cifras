@@ -11,9 +11,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Mac Cifras</string>
+	<string>Cifras</string>
 	<key>CFBundleDisplayName</key>
-	<string>Mac Cifras</string>
+	<string>Cifras</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleIconFile</key>
@@ -33,9 +33,9 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>O Mac Cifras lê a URL da aba atual do Safari para abrir a cifra com o atalho ⌥⌘C.</string>
+	<string>O Cifras lê a URL da aba atual do Safari para abrir a cifra com o atalho ⌥⌘C.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O Mac Cifras usa o microfone para detectar a nota no afinador de instrumentos.</string>
+	<string>O Cifras usa o microfone para detectar a nota no afinador de instrumentos.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

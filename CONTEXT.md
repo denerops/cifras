@@ -1,4 +1,4 @@
-# Mac Cifras
+# Cifras
 
 Leitor de cifras do Cifra Club para macOS: biblioteca local, abertura por URL e leitura com transpose e tablatura.
 

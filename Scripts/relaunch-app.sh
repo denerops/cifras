@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build (if needed), package, quit any running Mac Cifras, open one instance.
+# Build (if needed), package, quit any running Cifras, open one instance.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

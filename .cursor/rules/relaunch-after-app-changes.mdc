@@ -1,5 +1,5 @@
 ---
-description: Always rebuild and relaunch Mac Cifras after app code changes
+description: Always rebuild and relaunch Cifras after app code changes
 alwaysApply: true
 ---
 
