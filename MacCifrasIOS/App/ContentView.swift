@@ -133,7 +133,7 @@ private struct ReaderScreen: View {
                 .accessibilityLabel("Controles")
             }
         }
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .bottomTrailing) {
             if isPlayerDocked {
                 SpotifyMiniPlayerView(
                     playback: spotify,
@@ -144,7 +144,8 @@ private struct ReaderScreen: View {
                     chrome: .dock,
                     isDocked: $isPlayerDocked
                 )
-                .padding(.bottom, 28)
+                .padding(.bottom, 8)
+                .safeAreaPadding(.bottom)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
