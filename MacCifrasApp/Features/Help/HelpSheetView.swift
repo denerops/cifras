@@ -38,13 +38,13 @@ struct HelpSheetView: View {
 
                         shortcutSection("Como usar", rows: [
                             ("1.", "Cole um link (⌘V) ou busque na biblioteca (⌥Space)."),
-                            ("2.", "Abra o menu lateral (M) para tom, layout, scroll e metrônomo."),
-                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra; ocultar tablaturas vale para todas."),
+                            ("2.", "Abra o menu lateral (M) para tom, layout, playlist, afinador e metrônomo."),
+                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra; ocultar cifra e tablaturas vale para todas."),
                             ("4.", "Passe o mouse nos acordes para ver o diagrama; use as setas para outra posição."),
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
-                            ("7.", "Use o afinador (T) para afinar o instrumento pelo microfone."),
-                            ("8.", "O ícone de brilho na barra mantém a tela ligada enquanto o app está na frente."),
+                            ("7.", "No menu lateral, abra o afinador (T) para afinar o instrumento pelo microfone."),
+                            ("8.", "No menu lateral, ative Manter tela ligada para a tela não hibernar."),
                         ])
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

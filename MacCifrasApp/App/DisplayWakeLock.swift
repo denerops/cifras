@@ -25,25 +25,6 @@ enum DisplayWakeLock {
     }
 }
 
-struct KeepDisplayAwakeToolbarButton: View {
-    @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
-
-    var body: some View {
-        Toggle(isOn: $keepDisplayAwake) {
-            Image(systemName: "sun.max")
-                .symbolVariant(keepDisplayAwake ? .fill : .none)
-        }
-        .toggleStyle(.button)
-        .help(
-            keepDisplayAwake
-                ? "Tela sempre ligada. Clique para permitir hibernação."
-                : "Manter a tela ligada enquanto o app estiver em primeiro plano."
-        )
-        .accessibilityLabel("Manter tela ligada")
-        .accessibilityValue(keepDisplayAwake ? "Ativado" : "Desativado")
-    }
-}
-
 struct KeepDisplayAwakeModifier: ViewModifier {
     @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
     @State private var isAppActive = NSApp.isActive

@@ -14,7 +14,7 @@ struct ReaderView: View {
         var songID: String
         var fontSizeTenths: Int
         var hideTablature: Bool
-        var contentMode: ReaderContentMode
+        var hideChords: Bool
     }
 
     var body: some View {
@@ -56,7 +56,7 @@ struct ReaderView: View {
         .onChange(of: model.hideTablature) { _, _ in
             invalidateLayout()
         }
-        .onChange(of: model.contentMode) { _, _ in
+        .onChange(of: model.hideChords) { _, _ in
             scrollAnchor = 0
             invalidateLayout()
         }
@@ -121,7 +121,7 @@ struct ReaderView: View {
             songID: song.id,
             fontSizeTenths: Int((model.fontSize * 10).rounded()),
             hideTablature: model.hideTablature,
-            contentMode: model.contentMode
+            hideChords: model.hideChords
         )
         guard key != layoutKey else { return }
         layoutKey = key
@@ -130,7 +130,7 @@ struct ReaderView: View {
             columnCount: 1,
             linesPerColumn: 10_000,
             hideTablature: model.hideTablature,
-            contentMode: model.contentMode
+            contentMode: model.displayedContentMode
         )
         let built = PagePaginator.paginate(tokens: song.tokens, options: options)
         continuousPage = built.first ?? RenderedPage(columns: [])

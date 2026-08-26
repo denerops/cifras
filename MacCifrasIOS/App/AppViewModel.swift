@@ -23,6 +23,7 @@ final class AppViewModel {
     var transposeSemitones: Int = 0
     var selectedInstrument: InstrumentKind = .guitar
     var hideTablature: Bool = GlobalReaderSettings.hideTablature
+    var hideChords: Bool = GlobalReaderSettings.hideChords
     var contentMode: ReaderContentMode = .full
     var scrollSpeed: Double = 1.0
     var isAutoScrolling = false
@@ -471,6 +472,15 @@ final class AppViewModel {
     func setHideTablature(_ value: Bool) {
         hideTablature = value
         GlobalReaderSettings.hideTablature = value
+    }
+
+    func setHideChords(_ value: Bool) {
+        hideChords = value
+        GlobalReaderSettings.hideChords = value
+    }
+
+    var displayedContentMode: ReaderContentMode {
+        hideChords ? .lyricsOnly : .full
     }
 
     func setSelectedInstrument(_ value: InstrumentKind) {

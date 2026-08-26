@@ -33,10 +33,16 @@ public enum ReaderScrollMode: String, CaseIterable, Identifiable, Hashable, Send
 /// App-wide reader settings that are not remembered per song.
 public enum GlobalReaderSettings {
     public static let hideTablatureKey = "hideTablature"
+    public static let hideChordsKey = "hideChords"
 
     public static var hideTablature: Bool {
         get { UserDefaults.standard.bool(forKey: hideTablatureKey) }
         set { UserDefaults.standard.set(newValue, forKey: hideTablatureKey) }
+    }
+
+    public static var hideChords: Bool {
+        get { UserDefaults.standard.bool(forKey: hideChordsKey) }
+        set { UserDefaults.standard.set(newValue, forKey: hideChordsKey) }
     }
 }
 

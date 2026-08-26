@@ -84,19 +84,19 @@ struct ReaderControlsView: View {
                     }
                     .disabled(model.fontSize == AppViewModel.defaultFontSize)
 
-                    Picker("Conteúdo", selection: Binding(
-                        get: { model.contentMode },
-                        set: { model.setContentMode($0) }
+                    Toggle(isOn: Binding(
+                        get: { model.hideChords },
+                        set: { model.setHideChords($0) }
                     )) {
-                        ForEach(ReaderContentMode.allCases) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
+                        Label("Ocultar cifra", systemImage: "music.note.list")
                     }
 
-                    Toggle("Esconder tablatura", isOn: Binding(
+                    Toggle(isOn: Binding(
                         get: { model.hideTablature },
                         set: { model.setHideTablature($0) }
-                    ))
+                    )) {
+                        Label("Ocultar tablaturas", systemImage: "guitars")
+                    }
                 }
 
                 if model.instrumentsForPicker.count > 1 {
@@ -169,6 +169,10 @@ struct ReaderControlsView: View {
                         in: 40...240,
                         step: 1
                     )
+                }
+
+                Section("Playlist") {
+                    AddToPlaylistMenu(model: model, presentation: .labeled)
                 }
 
                 Section {

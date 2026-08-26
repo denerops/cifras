@@ -132,9 +132,6 @@ struct ArtistView: View {
         .navigationTitle(resolvedArtist.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                KeepDisplayAwakeToolbarButton()
-            }
             if !model.activeArtistDownloads.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)

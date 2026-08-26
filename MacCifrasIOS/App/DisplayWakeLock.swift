@@ -13,20 +13,6 @@ enum DisplayWakeLock {
     }
 }
 
-struct KeepDisplayAwakeToolbarButton: View {
-    @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
-
-    var body: some View {
-        Toggle(isOn: $keepDisplayAwake) {
-            Image(systemName: "sun.max")
-                .symbolVariant(keepDisplayAwake ? .fill : .none)
-        }
-        .toggleStyle(.button)
-        .accessibilityLabel("Manter tela ligada")
-        .accessibilityValue(keepDisplayAwake ? "Ativado" : "Desativado")
-    }
-}
-
 struct KeepDisplayAwakeModifier: ViewModifier {
     @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
     @Environment(\.scenePhase) private var scenePhase

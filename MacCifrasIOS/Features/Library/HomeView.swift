@@ -134,7 +134,7 @@ struct HomeView: View {
         }
         .toolbar {
             // Root stays mounted in NavigationStack — only contribute items on the home screen
-            // so the tuning fork (and + / search) don't leak onto artist/reader toolbars.
+            // so + / search don't leak onto artist/reader toolbars.
             if model.path.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -156,15 +156,6 @@ struct HomeView: View {
                     if !model.activeArtistDownloads.isEmpty {
                         ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
                     }
-
-                    KeepDisplayAwakeToolbarButton()
-
-                    Button {
-                        model.isTunerPresented = true
-                    } label: {
-                        Image(systemName: "tuningfork")
-                    }
-                    .accessibilityLabel("Afinador")
 
                     Button {
                         model.openSearch()

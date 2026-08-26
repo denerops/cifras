@@ -3,6 +3,7 @@ import MacCifrasCore
 
 struct SidebarPanel: View {
     @Bindable var model: AppViewModel
+    @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
 
     var body: some View {
         Group {
@@ -15,6 +16,10 @@ struct SidebarPanel: View {
 
                         controlBlock(title: "Exibição", systemImage: "eye") {
                             displayControls
+                        }
+
+                        controlBlock(title: "Playlist", systemImage: "bookmark") {
+                            playlistControls
                         }
 
                         controlBlock(title: "Layout", systemImage: "rectangle.split.3x1") {
@@ -55,6 +60,11 @@ struct SidebarPanel: View {
                     } description: {
                         Text("Abra uma cifra para ajustar tom, colunas e tamanho do texto.")
                     }
+
+                    controlBlock(title: "Tela", systemImage: "sun.max") {
+                        keepDisplayAwakeToggle
+                    }
+                    .padding(.horizontal, 16)
 
                     controlBlock(title: "Afinador", systemImage: "tuningfork") {
                         tunerControls
@@ -142,21 +152,33 @@ struct SidebarPanel: View {
 
     private var displayControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Conteúdo", selection: contentModeBinding) {
-                ForEach(ReaderContentMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
+            Toggle(isOn: hideChordsBinding) {
+                Label("Ocultar cifra", systemImage: "music.note.list")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .toggleStyle(.switch)
+            .help("Esconde os acordes e deixa só a letra")
 
             Toggle(isOn: hideTablatureBinding) {
                 Label("Ocultar tablaturas", systemImage: "guitars")
             }
             .toggleStyle(.switch)
             .help("Esconde blocos de tablatura em todas as cifras (Tab)")
-            .disabled(model.contentMode == .chordsOnly)
+
+            keepDisplayAwakeToggle
         }
+    }
+
+    private var playlistControls: some View {
+        AddToPlaylistMenu(model: model, presentation: .labeled)
+            .buttonStyle(.bordered)
+    }
+
+    private var keepDisplayAwakeToggle: some View {
+        Toggle(isOn: $keepDisplayAwake) {
+            Label("Manter tela ligada", systemImage: "sun.max")
+        }
+        .toggleStyle(.switch)
+        .help("Impede que a tela hiberne enquanto o app estiver em primeiro plano.")
     }
 
     private var layoutControls: some View {
@@ -339,17 +361,17 @@ struct SidebarPanel: View {
         )
     }
 
+    private var hideChordsBinding: Binding<Bool> {
+        Binding(
+            get: { model.hideChords },
+            set: { model.setHideChords($0) }
+        )
+    }
+
     private var instrumentBinding: Binding<InstrumentKind> {
         Binding(
             get: { model.selectedInstrument },
             set: { model.setSelectedInstrument($0) }
-        )
-    }
-
-    private var contentModeBinding: Binding<ReaderContentMode> {
-        Binding(
-            get: { model.contentMode },
-            set: { model.setContentMode($0) }
         )
     }
 

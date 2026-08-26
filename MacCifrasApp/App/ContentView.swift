@@ -143,32 +143,11 @@ struct ContentView: View {
             .help("Página inicial (⌘I)")
         }
 
-        if showsHomeTunerButton {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    isTunerPresented = true
-                } label: {
-                    Image(systemName: "tuningfork")
-                }
-                .help("Afinador (T)")
-            }
-        }
-
         if !model.activeArtistDownloads.isEmpty {
             ToolbarItem(placement: .primaryAction) {
                 ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
             }
             .sharedBackgroundVisibility(.hidden)
-        }
-
-        if model.isReading {
-            ToolbarItem(placement: .primaryAction) {
-                AddToPlaylistMenu(model: model)
-            }
-        }
-
-        ToolbarItem(placement: .primaryAction) {
-            KeepDisplayAwakeToolbarButton()
         }
 
         ToolbarItem(placement: .primaryAction) {
@@ -225,11 +204,6 @@ struct ContentView: View {
 
     private var showsArtistBackButton: Bool {
         !model.isReading && model.path.last != nil
-    }
-
-    /// Tuning-fork in the window toolbar only on the library home screen.
-    private var showsHomeTunerButton: Bool {
-        !model.isReading && model.path.isEmpty
     }
 
     @ViewBuilder

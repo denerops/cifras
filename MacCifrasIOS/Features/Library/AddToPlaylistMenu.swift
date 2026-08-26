@@ -2,7 +2,13 @@ import MacCifrasCore
 import SwiftUI
 
 struct AddToPlaylistMenu: View {
+    enum Presentation {
+        case toolbarIcon
+        case labeled
+    }
+
     @Bindable var model: AppViewModel
+    var presentation: Presentation = .toolbarIcon
     @State private var isNewPlaylistPresented = false
     @State private var newPlaylistName = ""
 
@@ -30,7 +36,15 @@ struct AddToPlaylistMenu: View {
                 Label("Nova playlist", systemImage: "plus")
             }
         } label: {
-            Image(systemName: model.isCurrentSongBookmarked ? "bookmark.fill" : "bookmark")
+            switch presentation {
+            case .toolbarIcon:
+                Image(systemName: model.isCurrentSongBookmarked ? "bookmark.fill" : "bookmark")
+            case .labeled:
+                Label(
+                    "Adicionar à playlist",
+                    systemImage: model.isCurrentSongBookmarked ? "bookmark.fill" : "bookmark"
+                )
+            }
         }
         .accessibilityLabel("Adicionar à playlist")
         .onAppear {
