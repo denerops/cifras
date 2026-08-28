@@ -28,6 +28,7 @@ final class AppViewModel {
     var scrollSpeed: Double = 1.0
     var isAutoScrolling = false
     var metronomeBPM: Int = 90
+    var metronomeBeatsPerMeasure: Int = GlobalReaderSettings.metronomeBeatsPerMeasure
     let metronome = MetronomeEngine()
     var isControlsPresented = false
     var isTunerPresented = false
@@ -504,8 +505,15 @@ final class AppViewModel {
         schedulePrefsSave()
     }
 
+    func setMetronomeBeats(_ value: Int) {
+        metronomeBeatsPerMeasure = MetronomeMeter.clamped(value)
+        GlobalReaderSettings.metronomeBeatsPerMeasure = metronomeBeatsPerMeasure
+        metronome.setBeatsPerMeasure(metronomeBeatsPerMeasure)
+    }
+
     func toggleMetronome() {
         metronome.setBPM(metronomeBPM)
+        metronome.setBeatsPerMeasure(metronomeBeatsPerMeasure)
         metronome.toggle()
     }
 
@@ -560,6 +568,7 @@ final class AppViewModel {
             isApplyingPrefs = false
         }
         metronome.setBPM(metronomeBPM)
+        metronome.setBeatsPerMeasure(metronomeBeatsPerMeasure)
 
         pushReaderRoute()
     }

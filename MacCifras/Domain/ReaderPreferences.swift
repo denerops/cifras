@@ -34,6 +34,7 @@ public enum ReaderScrollMode: String, CaseIterable, Identifiable, Hashable, Send
 public enum GlobalReaderSettings {
     public static let hideTablatureKey = "hideTablature"
     public static let hideChordsKey = "hideChords"
+    public static let metronomeBeatsKey = "metronomeBeatsPerMeasure"
 
     public static var hideTablature: Bool {
         get { UserDefaults.standard.bool(forKey: hideTablatureKey) }
@@ -43,6 +44,16 @@ public enum GlobalReaderSettings {
     public static var hideChords: Bool {
         get { UserDefaults.standard.bool(forKey: hideChordsKey) }
         set { UserDefaults.standard.set(newValue, forKey: hideChordsKey) }
+    }
+
+    public static var metronomeBeatsPerMeasure: Int {
+        get {
+            let stored = UserDefaults.standard.integer(forKey: metronomeBeatsKey)
+            return stored == 0 ? MetronomeMeter.defaultBeats : MetronomeMeter.clamped(stored)
+        }
+        set {
+            UserDefaults.standard.set(MetronomeMeter.clamped(newValue), forKey: metronomeBeatsKey)
+        }
     }
 }
 

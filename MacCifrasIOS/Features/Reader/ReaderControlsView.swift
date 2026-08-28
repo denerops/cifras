@@ -139,13 +139,30 @@ struct ReaderControlsView: View {
 
                 Section("Metrônomo") {
                     HStack(spacing: 12) {
-                        Circle()
-                            .fill(model.metronome.beatPulse ? AppTheme.accent : Color.secondary.opacity(0.25))
-                            .frame(width: 14, height: 14)
-                            .animation(.easeOut(duration: 0.08), value: model.metronome.beatPulse)
+                        Button {
+                            model.setMetronomeBeats(model.metronomeBeatsPerMeasure - 1)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.metronomeBeatsPerMeasure <= MetronomeMeter.minBeats)
+                        .accessibilityLabel("Menos batidas no compasso")
 
-                        Text("\(model.metronomeBPM) BPM")
-                            .font(.title3.monospacedDigit().weight(.semibold))
+                        Text("\(model.metronomeBeatsPerMeasure)")
+                            .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+                            .frame(minWidth: 40)
+                            .accessibilityLabel("\(model.metronomeBeatsPerMeasure) batidas por compasso")
+
+                        Button {
+                            model.setMetronomeBeats(model.metronomeBeatsPerMeasure + 1)
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.metronomeBeatsPerMeasure >= MetronomeMeter.maxBeats)
+                        .accessibilityLabel("Mais batidas no compasso")
 
                         Spacer()
 
@@ -161,14 +178,61 @@ struct ReaderControlsView: View {
                         .accessibilityLabel(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
                     }
 
-                    Slider(
-                        value: Binding(
-                            get: { Double(model.metronomeBPM) },
-                            set: { model.setMetronomeBPM(Int($0.rounded())) }
-                        ),
-                        in: 40...240,
-                        step: 1
+                    HStack(spacing: 10) {
+                        ForEach(1...model.metronomeBeatsPerMeasure, id: \.self) { beat in
+                            let isCurrent = model.metronome.currentBeat == beat
+                            let isDownbeat = MetronomeMeter.isDownbeat(beat)
+                            Circle()
+                                .fill(isCurrent ? AppTheme.accent : Color.secondary.opacity(isDownbeat ? 0.42 : 0.22))
+                                .frame(width: isDownbeat ? 12 : 10, height: isDownbeat ? 12 : 10)
+                                .scaleEffect(isCurrent ? 1.18 : 1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .animation(.easeOut(duration: 0.08), value: model.metronome.currentBeat)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Batidas do compasso")
+                    .accessibilityValue(
+                        model.metronome.isRunning
+                            ? "Batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)"
+                            : "Parado"
                     )
+
+                    HStack(spacing: 10) {
+                        Button {
+                            model.setMetronomeBPM(model.metronomeBPM - 1)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.metronomeBPM <= 40)
+                        .accessibilityLabel("Diminuir BPM")
+
+                        Slider(
+                            value: Binding(
+                                get: { Double(model.metronomeBPM) },
+                                set: { model.setMetronomeBPM(Int($0.rounded())) }
+                            ),
+                            in: 40...240,
+                            step: 1
+                        )
+
+                        Button {
+                            model.setMetronomeBPM(model.metronomeBPM + 1)
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.metronomeBPM >= 240)
+                        .accessibilityLabel("Aumentar BPM")
+                    }
+
+                    Text("\(model.metronomeBPM) BPM")
+                        .font(.subheadline.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
                 }
 
                 Section("Playlist") {

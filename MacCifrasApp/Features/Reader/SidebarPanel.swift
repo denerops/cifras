@@ -285,37 +285,103 @@ struct SidebarPanel: View {
     }
 
     private var metronomeControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 14) {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(model.metronome.beatPulse ? AppTheme.accent : Color.secondary.opacity(0.25))
-                    .frame(width: 14, height: 14)
-                    .animation(.easeOut(duration: 0.08), value: model.metronome.beatPulse)
+                Button {
+                    model.setMetronomeBeats(model.metronomeBeatsPerMeasure - 1)
+                } label: {
+                    Image(systemName: "minus")
+                }
+                .buttonStyle(SidebarIconButtonStyle())
+                .disabled(model.metronomeBeatsPerMeasure <= MetronomeMeter.minBeats)
+                .help("Menos batidas no compasso")
 
-                Text("\(model.metronomeBPM) BPM")
-                    .font(.title3.monospacedDigit().weight(.semibold))
+                Text("\(model.metronomeBeatsPerMeasure)")
+                    .font(.system(size: 32, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .frame(minWidth: 36)
+                    .accessibilityLabel("\(model.metronomeBeatsPerMeasure) batidas por compasso")
 
-                Spacer()
+                Button {
+                    model.setMetronomeBeats(model.metronomeBeatsPerMeasure + 1)
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(SidebarIconButtonStyle())
+                .disabled(model.metronomeBeatsPerMeasure >= MetronomeMeter.maxBeats)
+                .help("Mais batidas no compasso")
+
+                Spacer(minLength: 8)
 
                 Button {
                     model.toggleMetronome()
                 } label: {
                     Image(systemName: model.metronome.isRunning ? "stop.fill" : "play.fill")
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.borderedProminent)
                 .help(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
             }
 
-            Slider(
-                value: Binding(
-                    get: { Double(model.metronomeBPM) },
-                    set: { model.setMetronomeBPM(Int($0.rounded())) }
-                ),
-                in: 40...240,
-                step: 1
-            )
-            .controlSize(.small)
+            metronomeBeatDots
+
+            HStack(spacing: 8) {
+                Button {
+                    model.setMetronomeBPM(model.metronomeBPM - 1)
+                } label: {
+                    Image(systemName: "minus")
+                }
+                .buttonStyle(SidebarIconButtonStyle())
+                .disabled(model.metronomeBPM <= 40)
+                .help("Diminuir BPM")
+
+                Slider(
+                    value: Binding(
+                        get: { Double(model.metronomeBPM) },
+                        set: { model.setMetronomeBPM(Int($0.rounded())) }
+                    ),
+                    in: 40...240,
+                    step: 1
+                )
+                .controlSize(.small)
+
+                Button {
+                    model.setMetronomeBPM(model.metronomeBPM + 1)
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(SidebarIconButtonStyle())
+                .disabled(model.metronomeBPM >= 240)
+                .help("Aumentar BPM")
+            }
+
+            Text("\(model.metronomeBPM) BPM")
+                .font(.subheadline.monospacedDigit().weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
+    }
+
+    private var metronomeBeatDots: some View {
+        HStack(spacing: 8) {
+            ForEach(1...model.metronomeBeatsPerMeasure, id: \.self) { beat in
+                let isCurrent = model.metronome.currentBeat == beat
+                let isDownbeat = MetronomeMeter.isDownbeat(beat)
+                Circle()
+                    .fill(isCurrent ? AppTheme.accent : Color.secondary.opacity(isDownbeat ? 0.42 : 0.22))
+                    .frame(width: isDownbeat ? 11 : 9, height: isDownbeat ? 11 : 9)
+                    .scaleEffect(isCurrent ? 1.18 : 1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.08), value: model.metronome.currentBeat)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Batidas do compasso")
+        .accessibilityValue(
+            model.metronome.isRunning
+                ? "Batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)"
+                : "Parado"
+        )
     }
 
     private var tunerControls: some View {
@@ -424,6 +490,28 @@ private struct SidebarBarButtonStyle: ButtonStyle {
             .imageScale(.medium)
             .frame(maxWidth: .infinity)
             .frame(height: 28)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.7))
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.white.opacity(fillOpacity(pressed: configuration.isPressed)))
+            }
+    }
+
+    private func fillOpacity(pressed: Bool) -> Double {
+        if !isEnabled { return 0.05 }
+        return pressed ? 0.16 : 0.10
+    }
+}
+
+private struct SidebarIconButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .imageScale(.medium)
+            .frame(width: 28, height: 28)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.7))
             .background {

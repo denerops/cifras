@@ -1,21 +1,27 @@
 import AppKit
 import Foundation
+import MacCifrasCore
 
-/// Simple BPM clicker. Running state is session-only; BPM lives on AppViewModel prefs.
+/// BPM clicker with accented downbeats. Running state is session-only; BPM lives on AppViewModel prefs.
 @MainActor
 @Observable
 final class MetronomeEngine {
     private(set) var isRunning = false
     private(set) var beatPulse = false
+    /// 0 when stopped; 1...beatsPerMeasure while running.
+    private(set) var currentBeat = 0
+    private(set) var beatsPerMeasure = MetronomeMeter.defaultBeats
 
     private var timer: Timer?
     private var bpm: Int = 90
-    /// Several copies so overlapping beats still click (NSSound.play returns false if busy).
+    private var accentPool: [NSSound] = []
     private var clickPool: [NSSound] = []
+    private var accentIndex = 0
     private var clickIndex = 0
 
     init() {
-        clickPool = Self.makeClickPool()
+        accentPool = Self.makePool(accent: true)
+        clickPool = Self.makePool(accent: false)
     }
 
     func setBPM(_ value: Int) {
@@ -25,9 +31,17 @@ final class MetronomeEngine {
         }
     }
 
+    func setBeatsPerMeasure(_ value: Int) {
+        beatsPerMeasure = MetronomeMeter.clamped(value)
+        if currentBeat > beatsPerMeasure {
+            currentBeat = 1
+        }
+    }
+
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        currentBeat = 0
         restartTimer(fireImmediately: true)
     }
 
@@ -36,6 +50,7 @@ final class MetronomeEngine {
         timer?.invalidate()
         timer = nil
         beatPulse = false
+        currentBeat = 0
     }
 
     func toggle() {
@@ -49,7 +64,6 @@ final class MetronomeEngine {
     private func restartTimer(fireImmediately: Bool) {
         timer?.invalidate()
         let interval = 60.0 / Double(bpm)
-        // Fire on the main run loop directly — avoid Task hops that can drop/coalesce beats.
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             guard let self else { return }
             MainActor.assumeIsolated {
@@ -65,7 +79,8 @@ final class MetronomeEngine {
     }
 
     private func tick() {
-        playClick()
+        currentBeat = MetronomeMeter.nextBeat(after: currentBeat, beatsPerMeasure: beatsPerMeasure)
+        playClick(accent: MetronomeMeter.isDownbeat(currentBeat))
         beatPulse = true
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(80))
@@ -73,16 +88,25 @@ final class MetronomeEngine {
         }
     }
 
-    private func playClick() {
-        guard !clickPool.isEmpty else {
+    private func playClick(accent: Bool) {
+        let pool = accent ? accentPool : clickPool
+        var index = accent ? accentIndex : clickIndex
+        defer {
+            if accent {
+                accentIndex = index
+            } else {
+                clickIndex = index
+            }
+        }
+
+        guard !pool.isEmpty else {
             NSSound.beep()
             return
         }
 
-        // Round-robin: a fresh instance can start while the previous click is still ringing.
-        for _ in 0..<clickPool.count {
-            let sound = clickPool[clickIndex % clickPool.count]
-            clickIndex += 1
+        for _ in 0..<pool.count {
+            let sound = pool[index % pool.count]
+            index += 1
             sound.currentTime = 0
             if sound.play() {
                 return
@@ -91,39 +115,29 @@ final class MetronomeEngine {
         NSSound.beep()
     }
 
-    private static func makeClickPool(count: Int = 6) -> [NSSound] {
-        var pool: [NSSound] = []
-        pool.reserveCapacity(count)
+    private static func makePool(accent: Bool, count: Int = 6) -> [NSSound] {
+        if let data = MetronomeClickSound.wav(accent: accent) {
+            var pool: [NSSound] = []
+            pool.reserveCapacity(count)
+            for _ in 0..<count {
+                if let sound = NSSound(data: data) {
+                    sound.volume = accent ? 0.95 : 0.7
+                    pool.append(sound)
+                }
+            }
+            if !pool.isEmpty { return pool }
+        }
 
-        if let prototype = NSSound(named: NSSound.Name("Tink")) {
+        let name = NSSound.Name(accent ? "Pop" : "Tink")
+        var fallback: [NSSound] = []
+        if let prototype = NSSound(named: name) {
             for _ in 0..<count {
                 if let copy = prototype.copy() as? NSSound {
-                    copy.volume = 0.7
-                    pool.append(copy)
+                    copy.volume = accent ? 0.9 : 0.65
+                    fallback.append(copy)
                 }
             }
         }
-
-        if pool.isEmpty,
-           let file = NSSound(contentsOfFile: "/System/Library/Sounds/Tink.aiff", byReference: true) {
-            for _ in 0..<count {
-                if let copy = file.copy() as? NSSound {
-                    copy.volume = 0.7
-                    pool.append(copy)
-                }
-            }
-        }
-
-        if pool.isEmpty,
-           let poke = NSSound(named: NSSound.Name("Pop")) {
-            for _ in 0..<count {
-                if let copy = poke.copy() as? NSSound {
-                    copy.volume = 0.65
-                    pool.append(copy)
-                }
-            }
-        }
-
-        return pool
+        return fallback
     }
 }
