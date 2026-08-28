@@ -15,16 +15,7 @@ struct SidebarPanel: View {
                         }
 
                         controlBlock(title: "Instrumento", systemImage: "guitars") {
-                            Picker("Instrumento", selection: instrumentBinding) {
-                                ForEach(model.instrumentsForPicker) { instrument in
-                                    Label(instrument.displayName, systemImage: instrument.systemImage)
-                                        .labelStyle(.iconOnly)
-                                        .help(instrument.displayName)
-                                        .tag(instrument)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
+                            instrumentControls
                         }
 
                         controlBlock(title: "Exibição", systemImage: "eye") {
@@ -154,6 +145,25 @@ struct SidebarPanel: View {
     private var playlistControls: some View {
         AddToPlaylistMenu(model: model, presentation: .labeled)
             .buttonStyle(.bordered)
+    }
+
+    private var instrumentControls: some View {
+        HStack(spacing: 8) {
+            ForEach(model.instrumentsForPicker) { instrument in
+                let selected = model.selectedInstrument == instrument
+                Button {
+                    model.setSelectedInstrument(instrument)
+                } label: {
+                    InstrumentPickerIcon(kind: instrument)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                }
+                .buttonStyle(InstrumentChipButtonStyle(isSelected: selected))
+                .help(instrument.displayName)
+                .accessibilityLabel(instrument.displayName)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
     }
 
     private var keepDisplayAwakeToggle: some View {
@@ -414,13 +424,6 @@ struct SidebarPanel: View {
         )
     }
 
-    private var instrumentBinding: Binding<InstrumentKind> {
-        Binding(
-            get: { model.selectedInstrument },
-            set: { model.setSelectedInstrument($0) }
-        )
-    }
-
     private var scrollModeBinding: Binding<ReaderScrollMode> {
         Binding(
             get: { model.scrollMode },
@@ -500,6 +503,30 @@ private struct SidebarIconButtonStyle: ButtonStyle {
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(.white.opacity(fillOpacity(pressed: configuration.isPressed)))
+            }
+    }
+
+    private func fillOpacity(pressed: Bool) -> Double {
+        if !isEnabled { return 0.05 }
+        return pressed ? 0.16 : 0.10
+    }
+}
+
+private struct InstrumentChipButtonStyle: ButtonStyle {
+    var isSelected: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .foregroundStyle(isSelected ? AppTheme.accent : Color.primary)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? AppTheme.accent.opacity(configuration.isPressed ? 0.26 : 0.18)
+                            : Color.white.opacity(fillOpacity(pressed: configuration.isPressed))
+                    )
             }
     }
 

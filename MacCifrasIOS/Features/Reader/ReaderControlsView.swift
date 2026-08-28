@@ -101,17 +101,27 @@ struct ReaderControlsView: View {
 
                 if model.instrumentsForPicker.count > 1 {
                     Section("Instrumento") {
-                        Picker("Instrumento", selection: Binding(
-                            get: { model.selectedInstrument },
-                            set: { model.setSelectedInstrument($0) }
-                        )) {
+                        HStack(spacing: 8) {
                             ForEach(model.instrumentsForPicker, id: \.self) { instrument in
-                                Label(instrument.displayName, systemImage: instrument.systemImage)
-                                    .labelStyle(.iconOnly)
-                                    .tag(instrument)
+                                let selected = model.selectedInstrument == instrument
+                                Button {
+                                    model.setSelectedInstrument(instrument)
+                                } label: {
+                                    InstrumentPickerIcon(kind: instrument)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 40)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(selected ? AppTheme.accent : Color.primary)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(selected ? AppTheme.accent.opacity(0.18) : Color.secondary.opacity(0.12))
+                                }
+                                .accessibilityLabel(instrument.displayName)
+                                .accessibilityAddTraits(selected ? [.isSelected] : [])
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                     }
                 }
 
