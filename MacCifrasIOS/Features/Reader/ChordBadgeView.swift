@@ -45,7 +45,9 @@ struct ChordBadge: View {
         ChordDiagramPopoverContent(
             displayName: model.displayName,
             chord: model.chord,
-            instrument: model.instrument
+            instrument: model.instrument,
+            transposeSemitones: model.transposeSemitones,
+            capo: model.capo
         )
         .padding(12)
         .fixedSize()
@@ -58,7 +60,7 @@ struct ChordBadge: View {
         let screenHeight = activeScreenHeight()
         let spaceAbove = max(frame.minY, 0)
         let spaceBelow = max(screenHeight - frame.maxY, 0)
-        let needed: CGFloat = 280
+        let needed: CGFloat = 320
         if spaceBelow >= needed { return .top }
         if spaceAbove >= needed { return .bottom }
         return spaceBelow >= spaceAbove ? .top : .bottom

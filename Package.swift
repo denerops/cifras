@@ -17,6 +17,10 @@ let package = Package(
             path: "MacCifras",
             exclude: [
                 "Resources",
+                "ChordSamples",
+            ],
+            resources: [
+                .copy("ChordSamples"),
             ]
         ),
         .executableTarget(

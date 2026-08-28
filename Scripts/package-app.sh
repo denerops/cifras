@@ -17,6 +17,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MacCifras"
 cp "$ROOT/MacCifrasApp/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [[ -d "$ROOT/MacCifras/ChordSamples" ]]; then
+  rm -rf "$APP/Contents/Resources/ChordSamples"
+  cp -R "$ROOT/MacCifras/ChordSamples" "$APP/Contents/Resources/ChordSamples"
+fi
+CORE_BUNDLE="$ROOT/.build/$CONFIG/MacCifras_MacCifrasCore.bundle"
+if [[ -d "$CORE_BUNDLE" ]]; then
+  rm -rf "$APP/Contents/Resources/MacCifras_MacCifrasCore.bundle"
+  cp -R "$CORE_BUNDLE" "$APP/Contents/Resources/MacCifras_MacCifrasCore.bundle"
+fi
 if [[ -f "$ROOT/MacCifrasApp/Resources/AppIcon.icns" ]]; then
   cp "$ROOT/MacCifrasApp/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi

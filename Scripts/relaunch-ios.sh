@@ -82,6 +82,18 @@ if [[ -f "$ICON_SRC" ]]; then
   /usr/libexec/PlistBuddy -c 'Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:1 string AppIcon76x76' "$PLIST"
 fi
 
+# xcodebuild for device can skip folder resources; stamp samples into the app
+# so Bundle.main can load them.
+if [[ -d "${ROOT}/MacCifras/ChordSamples" ]]; then
+  echo "Embedding chord samples…"
+  rm -rf "${APP}/ChordSamples"
+  cp -R "${ROOT}/MacCifras/ChordSamples" "${APP}/ChordSamples"
+  if [[ -d "${APP}/Frameworks/MacCifrasCore.framework" ]]; then
+    rm -rf "${APP}/Frameworks/MacCifrasCore.framework/ChordSamples"
+    cp -R "${ROOT}/MacCifras/ChordSamples" "${APP}/Frameworks/MacCifrasCore.framework/ChordSamples"
+  fi
+fi
+
 # Incremental xcodebuild may skip CodeSign. Always stamp device entitlements
 # so a previous broken signature cannot stick.
 IDENTITY="$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')"

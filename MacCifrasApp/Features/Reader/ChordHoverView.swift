@@ -48,7 +48,9 @@ struct ChordBadge: View {
         ChordDiagramPopoverContent(
             displayName: model.displayName,
             chord: model.chord,
-            instrument: model.instrument
+            instrument: model.instrument,
+            transposeSemitones: model.transposeSemitones,
+            capo: model.capo
         )
         .padding(12)
         .contentShape(Rectangle())

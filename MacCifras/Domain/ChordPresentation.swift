@@ -5,11 +5,21 @@ public struct ChordBadgeModel: Equatable, Sendable {
     public let displayName: String
     public let chord: Chord?
     public let instrument: InstrumentKind
+    public let transposeSemitones: Int
+    public let capo: Int
 
-    public init(displayName: String, chord: Chord?, instrument: InstrumentKind) {
+    public init(
+        displayName: String,
+        chord: Chord?,
+        instrument: InstrumentKind,
+        transposeSemitones: Int = 0,
+        capo: Int = 0
+    ) {
         self.displayName = displayName
         self.chord = chord
         self.instrument = instrument
+        self.transposeSemitones = transposeSemitones
+        self.capo = capo
     }
 }
 
@@ -23,7 +33,9 @@ public enum ChordPresentation {
         ChordBadgeModel(
             displayName: Transpose.chord(bodyName, by: transposeSemitones),
             chord: song.chord(named: bodyName),
-            instrument: instrument
+            instrument: instrument,
+            transposeSemitones: transposeSemitones,
+            capo: song.capo
         )
     }
 }
