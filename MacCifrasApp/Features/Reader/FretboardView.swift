@@ -11,25 +11,16 @@ struct FretboardView: View {
         return max(shape.frets.count, 4)
     }
 
+    /// Cifra Club order is low E → high e; left → right on a vertical diagram.
     private var fretValues: [Int?] {
-        // Cifra Club order is low E → high e for guitar (left to right in string).
-        // We draw top string (high) at the top.
         let parsed: [Int?] = shape.frets.prefix(stringCount).map { token in
             let t = token.uppercased()
             if t == "X" { return nil }
             return Int(t)
         }
-        // Pad if needed
         var values = parsed
         while values.count < stringCount { values.append(nil) }
         return Array(values.prefix(stringCount))
-    }
-
-    private var displayFrets: Int {
-        let played = fretValues.compactMap { $0 }
-        let maxFret = played.max() ?? 0
-        if maxFret <= 4 { return 4 }
-        return min(max(maxFret, 4), 7)
     }
 
     private var baseFret: Int {
@@ -40,14 +31,22 @@ struct FretboardView: View {
         return minFret
     }
 
+    private var displayFrets: Int {
+        let played = fretValues.compactMap { $0 }
+        let maxFret = played.max() ?? 0
+        let relativeMax = max(0, maxFret - baseFret + 1)
+        if relativeMax <= 4 { return 4 }
+        return min(relativeMax, 6)
+    }
+
     var body: some View {
         if shape.instrument == .keyboard {
             KeyboardKeysView(shape: shape, title: title)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 10) {
                 Text(title)
-                    .font(.system(.headline, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .foregroundStyle(AppTheme.chord)
 
                 canvas
 
@@ -56,7 +55,7 @@ struct FretboardView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(12)
-            .frame(minWidth: 140)
+            .frame(minWidth: 120)
         }
     }
 
@@ -64,62 +63,78 @@ struct FretboardView: View {
         let strings = stringCount
         let frets = displayFrets
         let start = baseFret
+        let stringPitch: CGFloat = 20
+        let fretPitch: CGFloat = 26
+        let topPad: CGFloat = 10
+        let sidePad: CGFloat = start == 1 ? 16 : 24
+        let markerPad: CGFloat = 30
+        let width = sidePad * 2 + stringPitch * CGFloat(max(strings - 1, 1))
+        let height = topPad + fretPitch * CGFloat(frets) + markerPad
 
         return Canvas { context, size in
-            let left: CGFloat = 18
-            let right: CGFloat = size.width - 10
-            let top: CGFloat = 12
-            let bottom: CGFloat = size.height - 10
-            let stringSpacing = strings > 1 ? (bottom - top) / CGFloat(strings - 1) : 0
-            let fretSpacing = (right - left) / CGFloat(frets)
+            let left = sidePad
+            let right = size.width - sidePad
+            let top = topPad
+            let gridBottom = top + fretPitch * CGFloat(frets)
+            let stringSpacing = strings > 1 ? (right - left) / CGFloat(strings - 1) : 0
 
-            // Nut / base fret label
             if start == 1 {
                 var nut = Path()
-                nut.move(to: CGPoint(x: left, y: top - 2))
-                nut.addLine(to: CGPoint(x: left, y: bottom + 2))
+                nut.move(to: CGPoint(x: left, y: top))
+                nut.addLine(to: CGPoint(x: right, y: top))
                 context.stroke(nut, with: .color(.primary), lineWidth: 3)
             } else {
-                let label = Text("\(start)").font(.system(size: 9, weight: .semibold))
-                context.draw(label, at: CGPoint(x: left - 10, y: (top + bottom) / 2), anchor: .center)
+                let label = Text("\(start)fr")
+                    .font(.system(size: 8, weight: .semibold, design: .rounded))
+                    .foregroundColor(.secondary)
+                context.draw(label, at: CGPoint(x: left - 12, y: top + fretPitch / 2), anchor: .center)
             }
 
-            // Frets
             for f in 0...frets {
-                let x = left + CGFloat(f) * fretSpacing
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: top))
-                path.addLine(to: CGPoint(x: x, y: bottom))
-                context.stroke(path, with: .color(.secondary.opacity(0.7)), lineWidth: 1)
-            }
-
-            // Strings (high to low visually: reverse)
-            for s in 0..<strings {
-                let y = top + CGFloat(s) * stringSpacing
+                let y = top + CGFloat(f) * fretPitch
                 var path = Path()
                 path.move(to: CGPoint(x: left, y: y))
                 path.addLine(to: CGPoint(x: right, y: y))
-                context.stroke(path, with: .color(.primary.opacity(0.85)), lineWidth: 1)
-
-                let valueIndex = strings - 1 - s
-                guard valueIndex < fretValues.count else { continue }
-                let value = fretValues[valueIndex]
-
-                if value == nil {
-                    let muted = Text("×").font(.system(size: 11, weight: .bold))
-                    context.draw(muted, at: CGPoint(x: left - 10, y: y), anchor: .center)
-                } else if value == 0 {
-                    let circle = Path(ellipseIn: CGRect(x: left - 15, y: y - 5, width: 10, height: 10))
-                    context.stroke(circle, with: .color(.primary), lineWidth: 1.2)
-                } else if let fret = value {
-                    let relative = fret - start + 1
-                    guard relative >= 1, relative <= frets else { continue }
-                    let x = left + (CGFloat(relative) - 0.5) * fretSpacing
-                    let dot = Path(ellipseIn: CGRect(x: x - 6, y: y - 6, width: 12, height: 12))
-                    context.fill(dot, with: .color(AppTheme.chord))
+                let width: CGFloat = (f == 0 && start == 1) ? 0 : 1
+                if width > 0 {
+                    context.stroke(path, with: .color(.secondary.opacity(0.7)), lineWidth: width)
                 }
             }
+
+            for s in 0..<strings {
+                let x = left + CGFloat(s) * stringSpacing
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: top))
+                path.addLine(to: CGPoint(x: x, y: gridBottom))
+                context.stroke(path, with: .color(.primary.opacity(0.85)), lineWidth: 1)
+
+                guard s < fretValues.count else { continue }
+                let value = fretValues[s]
+                let markerY = gridBottom + 12
+
+                if value == nil {
+                    let muted = Text("×").font(.system(size: 12, weight: .bold))
+                    context.draw(muted, at: CGPoint(x: x, y: markerY), anchor: .center)
+                } else {
+                    let circle = Path(ellipseIn: CGRect(x: x - 4.5, y: markerY - 4.5, width: 9, height: 9))
+                    context.stroke(circle, with: .color(.primary), lineWidth: 1.2)
+                }
+
+                guard let fret = value, fret > 0 else { continue }
+                let relative = fret - start + 1
+                guard relative >= 1, relative <= frets else { continue }
+                let y = top + (CGFloat(relative) - 0.5) * fretPitch
+                let dotSize: CGFloat = 15
+                let dot = Path(ellipseIn: CGRect(x: x - dotSize / 2, y: y - dotSize / 2, width: dotSize, height: dotSize))
+                context.fill(dot, with: .color(.white))
+                let finger = max(1, min(fret - start + 1, 4))
+                let number = Text("\(finger)")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundColor(.black)
+                context.draw(number, at: CGPoint(x: x, y: y), anchor: .center)
+            }
         }
-        .frame(width: 150, height: CGFloat(max(strings, 4)) * 16 + 20)
+        .frame(width: width, height: height)
+        .accessibilityLabel("Diagrama de \(title)")
     }
 }

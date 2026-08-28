@@ -50,8 +50,7 @@ struct ChordBadge: View {
             chord: model.chord,
             instrument: model.instrument
         )
-        .padding(4)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .padding(12)
         .contentShape(Rectangle())
         .onHover { hovering in
             isHoveringPopover = hovering

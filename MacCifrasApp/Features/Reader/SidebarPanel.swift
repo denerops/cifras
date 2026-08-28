@@ -14,18 +14,6 @@ struct SidebarPanel: View {
                             transposeControls
                         }
 
-                        controlBlock(title: "Exibição", systemImage: "eye") {
-                            displayControls
-                        }
-
-                        controlBlock(title: "Playlist", systemImage: "bookmark") {
-                            playlistControls
-                        }
-
-                        controlBlock(title: "Layout", systemImage: "rectangle.split.3x1") {
-                            layoutControls
-                        }
-
                         controlBlock(title: "Instrumento", systemImage: "guitars") {
                             Picker("Instrumento", selection: instrumentBinding) {
                                 ForEach(model.instrumentsForPicker) { instrument in
@@ -39,8 +27,20 @@ struct SidebarPanel: View {
                             .labelsHidden()
                         }
 
+                        controlBlock(title: "Exibição", systemImage: "eye") {
+                            displayControls
+                        }
+
+                        controlBlock(title: "Layout", systemImage: "rectangle.split.3x1") {
+                            layoutControls
+                        }
+
                         controlBlock(title: "Texto", systemImage: "textformat.size") {
                             fontControls
+                        }
+
+                        controlBlock(title: "Playlist", systemImage: "bookmark") {
+                            playlistControls
                         }
 
                         controlBlock(title: "Metrônomo", systemImage: "metronome") {
@@ -81,47 +81,34 @@ struct SidebarPanel: View {
 
     private var transposeControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(model.displayedKey.isEmpty ? "—" : model.displayedKey)
-                    .font(.system(size: 32, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(transposeCaption)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(model.transposeSemitones == 0 ? .secondary : .primary)
-            }
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(model.transposeSemitones == 0 ? .secondary : AppTheme.chord)
 
-            if let song = model.song {
-                HStack(spacing: 10) {
-                    if song.capo > 0 {
-                        Text("Capo \(song.capo)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(.white.opacity(0.08)))
-                    }
-                    if !song.tuning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(song.tuning)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                if !model.displayedKey.isEmpty {
+                    Text(model.displayedKey)
+                        .font(.title3.weight(.semibold).monospaced())
+                        .foregroundStyle(.primary)
                 }
+
+                Spacer(minLength: 0)
             }
 
-            HStack(spacing: 6) {
+            if let song = model.song, song.capo > 0 {
+                Text("Capo \(song.capo)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(.white.opacity(0.08)))
+            }
+
+            HStack(spacing: 8) {
                 Button {
                     model.transpose(-1)
                 } label: {
                     Image(systemName: "minus")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
                 }
                 .help("Diminuir meio tom (−)")
 
@@ -129,7 +116,6 @@ struct SidebarPanel: View {
                     model.resetTranspose()
                 } label: {
                     Text("Original")
-                        .frame(maxWidth: .infinity)
                 }
                 .disabled(model.transposeSemitones == 0)
                 .help("Tom original (0)")
@@ -138,12 +124,10 @@ struct SidebarPanel: View {
                     model.transpose(1)
                 } label: {
                     Image(systemName: "plus")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
                 }
                 .help("Aumentar meio tom (+)")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(SidebarBarButtonStyle())
         }
     }
 
@@ -281,12 +265,11 @@ struct SidebarPanel: View {
             .controlSize(.small)
             .help("Tamanho do texto (⌘+ / ⌘−)")
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Button {
                     model.decreaseFont()
                 } label: {
                     Image(systemName: "textformat.size.smaller")
-                        .frame(maxWidth: .infinity)
                 }
                 .help("Diminuir texto (⌘-)")
 
@@ -294,11 +277,10 @@ struct SidebarPanel: View {
                     model.increaseFont()
                 } label: {
                     Image(systemName: "textformat.size.larger")
-                        .frame(maxWidth: .infinity)
                 }
                 .help("Aumentar texto (⌘+)")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(SidebarBarButtonStyle())
         }
     }
 
@@ -356,10 +338,10 @@ struct SidebarPanel: View {
 
     private var transposeCaption: String {
         if model.transposeSemitones == 0 {
-            return "original"
+            return "Original"
         }
         let value = model.transposeSemitones
-        return value > 0 ? "+\(value)" : "\(value)"
+        return value > 0 ? "Tom +\(value)" : "Tom \(value)"
     }
 
     private var columnCountBinding: Binding<Int> {
@@ -429,5 +411,29 @@ struct SidebarPanel: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
+    }
+}
+
+/// Equal-size chip so SF Symbols and text share the same background.
+private struct SidebarBarButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .imageScale(.medium)
+            .frame(maxWidth: .infinity)
+            .frame(height: 28)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.7))
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.white.opacity(fillOpacity(pressed: configuration.isPressed)))
+            }
+    }
+
+    private func fillOpacity(pressed: Bool) -> Double {
+        if !isEnabled { return 0.05 }
+        return pressed ? 0.16 : 0.10
     }
 }
