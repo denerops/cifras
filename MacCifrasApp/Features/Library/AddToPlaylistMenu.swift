@@ -44,7 +44,7 @@ struct AddToPlaylistMenu: View {
                     "Adicionar à playlist",
                     systemImage: model.isCurrentSongBookmarked ? "bookmark.fill" : "bookmark"
                 )
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .help("Adicionar à playlist")

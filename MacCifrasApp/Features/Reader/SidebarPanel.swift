@@ -9,7 +9,7 @@ struct SidebarPanel: View {
         Group {
             if model.song != nil {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 16) {
                         controlBlock(title: "Tom", systemImage: "music.note") {
                             transposeControls
                         }
@@ -51,10 +51,10 @@ struct SidebarPanel: View {
                             tunerControls
                         }
                     }
-                    .padding(16)
+                    .padding(14)
                 }
             } else {
-                VStack(spacing: 20) {
+                VStack(spacing: 16) {
                     ContentUnavailableView {
                         Label("Controles", systemImage: "slider.horizontal.3")
                     } description: {
@@ -64,16 +64,17 @@ struct SidebarPanel: View {
                     controlBlock(title: "Tela", systemImage: "sun.max") {
                         keepDisplayAwakeToggle
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
 
                     controlBlock(title: "Afinador", systemImage: "tuningfork") {
                         tunerControls
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
                 }
             }
         }
+        .controlSize(.regular)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Controles")
     }
@@ -114,55 +115,53 @@ struct SidebarPanel: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
                     model.transpose(-1)
                 } label: {
                     Image(systemName: "minus")
-                        .font(.body.weight(.semibold))
+                        .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 34)
                 }
-                .buttonStyle(.bordered)
                 .help("Diminuir meio tom (−)")
 
-                Button("Original") {
+                Button {
                     model.resetTranspose()
+                } label: {
+                    Text("Original")
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
                 .disabled(model.transposeSemitones == 0)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
                 .help("Tom original (0)")
 
                 Button {
                     model.transpose(1)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.body.weight(.semibold))
+                        .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 34)
                 }
-                .buttonStyle(.bordered)
                 .help("Aumentar meio tom (+)")
             }
-            .controlSize(.large)
+            .buttonStyle(.bordered)
         }
     }
 
     private var displayControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: hideChordsBinding) {
-                Label("Ocultar cifra", systemImage: "music.note.list")
-            }
-            .toggleStyle(.switch)
-            .help("Esconde os acordes e deixa só a letra")
+        VStack(alignment: .leading, spacing: 8) {
+            trailingSwitch(
+                isOn: hideChordsBinding,
+                title: "Ocultar cifra",
+                systemImage: "music.note.list",
+                help: "Esconde os acordes e deixa só a letra"
+            )
 
-            Toggle(isOn: hideTablatureBinding) {
-                Label("Ocultar tablaturas", systemImage: "guitars")
-            }
-            .toggleStyle(.switch)
-            .help("Esconde blocos de tablatura em todas as cifras (Tab)")
+            trailingSwitch(
+                isOn: hideTablatureBinding,
+                title: "Ocultar tablaturas",
+                systemImage: "guitars",
+                help: "Esconde blocos de tablatura em todas as cifras (Tab)"
+            )
 
             keepDisplayAwakeToggle
         }
@@ -174,11 +173,33 @@ struct SidebarPanel: View {
     }
 
     private var keepDisplayAwakeToggle: some View {
-        Toggle(isOn: $keepDisplayAwake) {
-            Label("Manter tela ligada", systemImage: "sun.max")
+        trailingSwitch(
+            isOn: $keepDisplayAwake,
+            title: "Manter tela ligada",
+            systemImage: "sun.max",
+            help: "Impede que a tela hiberne enquanto o app estiver em primeiro plano."
+        )
+    }
+
+    private func trailingSwitch(
+        isOn: Binding<Bool>,
+        title: String,
+        systemImage: String,
+        help: String
+    ) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.titleAndIcon)
+                .imageScale(.small)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Toggle(title, isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.regular)
         }
-        .toggleStyle(.switch)
-        .help("Impede que a tela hiberne enquanto o app estiver em primeiro plano.")
+        .help(help)
+        .accessibilityElement(children: .combine)
     }
 
     private var layoutControls: some View {
@@ -228,7 +249,6 @@ struct SidebarPanel: View {
                             systemImage: model.isAutoScrolling ? "pause.fill" : "play.fill"
                         )
                         .frame(maxWidth: .infinity)
-                        .frame(height: 32)
                     }
                     .buttonStyle(.borderedProminent)
                     .help("Atalho: S")
@@ -261,15 +281,13 @@ struct SidebarPanel: View {
             .controlSize(.small)
             .help("Tamanho do texto (⌘+ / ⌘−)")
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button {
                     model.decreaseFont()
                 } label: {
                     Image(systemName: "textformat.size.smaller")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 30)
                 }
-                .buttonStyle(.bordered)
                 .help("Diminuir texto (⌘-)")
 
                 Button {
@@ -277,12 +295,10 @@ struct SidebarPanel: View {
                 } label: {
                     Image(systemName: "textformat.size.larger")
                         .frame(maxWidth: .infinity)
-                        .frame(height: 30)
                 }
-                .buttonStyle(.bordered)
                 .help("Aumentar texto (⌘+)")
             }
-            .controlSize(.regular)
+            .buttonStyle(.bordered)
         }
     }
 
@@ -303,7 +319,6 @@ struct SidebarPanel: View {
                     model.toggleMetronome()
                 } label: {
                     Image(systemName: model.metronome.isRunning ? "stop.fill" : "play.fill")
-                        .frame(width: 34, height: 34)
                 }
                 .buttonStyle(.borderedProminent)
                 .help(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
@@ -333,7 +348,7 @@ struct SidebarPanel: View {
                     .font(.caption.weight(.semibold).monospaced())
                     .foregroundStyle(.secondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .help("Afinador (T)")
@@ -411,7 +426,7 @@ struct SidebarPanel: View {
 
             content()
         }
-        .padding(14)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }
