@@ -323,7 +323,12 @@ struct SidebarPanel: View {
                 .help(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
             }
 
-            metronomeBeatDots
+            MetronomeBeatDotsView(
+                beatCount: model.metronomeBeatsPerMeasure,
+                currentBeat: model.metronome.currentBeat,
+                isRunning: model.metronome.isRunning
+            )
+            .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 Button {
@@ -360,28 +365,6 @@ struct SidebarPanel: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
         }
-    }
-
-    private var metronomeBeatDots: some View {
-        HStack(spacing: 8) {
-            ForEach(1...model.metronomeBeatsPerMeasure, id: \.self) { beat in
-                let isCurrent = model.metronome.currentBeat == beat
-                let isDownbeat = MetronomeMeter.isDownbeat(beat)
-                Circle()
-                    .fill(isCurrent ? AppTheme.accent : Color.secondary.opacity(isDownbeat ? 0.42 : 0.22))
-                    .frame(width: isDownbeat ? 11 : 9, height: isDownbeat ? 11 : 9)
-                    .scaleEffect(isCurrent ? 1.18 : 1)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .animation(.easeOut(duration: 0.08), value: model.metronome.currentBeat)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Batidas do compasso")
-        .accessibilityValue(
-            model.metronome.isRunning
-                ? "Batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)"
-                : "Parado"
-        )
     }
 
     private var tunerControls: some View {

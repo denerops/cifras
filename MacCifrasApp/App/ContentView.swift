@@ -23,6 +23,9 @@ struct ContentView: View {
                 helpFab
                     .padding(.bottom, model.isReading ? 8 : 0)
             }
+            .overlay(alignment: .bottom) {
+                miniMetronomeOverlay
+            }
             .overlay(alignment: .bottomTrailing) {
                 if model.isReading {
                     SpotifyMiniPlayerView(
@@ -39,6 +42,7 @@ struct ContentView: View {
             .animation(.smooth(duration: 0.18), value: model.isSpotlightPresented)
             .animation(.smooth(duration: 0.2), value: model.isReading)
             .animation(.smooth(duration: 0.18), value: isTunerPresented)
+            .animation(.smooth(duration: 0.2), value: showsMiniMetronome)
             .animation(.smooth(duration: 0.2), value: model.activeArtistDownloads.map(\.completed))
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
@@ -189,6 +193,31 @@ struct ContentView: View {
         if model.isSpotlightPresented {
             SpotlightSearchView(model: model)
                 .zIndex(10)
+        }
+    }
+
+    private var showsMiniMetronome: Bool {
+        model.metronome.isRunning && columnVisibility == .detailOnly
+    }
+
+    @ViewBuilder
+    private var miniMetronomeOverlay: some View {
+        if showsMiniMetronome {
+            MetronomeBeatDotsView(
+                beatCount: model.metronomeBeatsPerMeasure,
+                currentBeat: model.metronome.currentBeat,
+                isRunning: true,
+                spacing: 10,
+                downbeatSize: 12,
+                beatSize: 10
+            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.bottom, 18)
+            .allowsHitTesting(false)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            .accessibilityAddTraits(.updatesFrequently)
         }
     }
 
