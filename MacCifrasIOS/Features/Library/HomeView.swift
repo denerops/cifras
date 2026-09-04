@@ -32,7 +32,12 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     header
 
-                    if model.recentSongs.isEmpty && model.artists.isEmpty {
+                    if model.isLibraryLoading {
+                        ProgressView()
+                            .controlSize(.large)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 48)
+                    } else if model.recentSongs.isEmpty && model.artists.isEmpty {
                         emptyLibrary
                     } else {
                         if !model.recentSongs.isEmpty {
@@ -89,6 +94,7 @@ struct HomeView: View {
                         }
                     }
 
+                    if !model.isLibraryLoading {
                     section(title: "Playlists") {
                             VStack(alignment: .leading, spacing: 10) {
                                 if model.playlists.isEmpty {
@@ -120,6 +126,7 @@ struct HomeView: View {
                                 }
                                 .padding(.horizontal, 4)
                             }
+                    }
                     }
                 }
                 .padding(20)

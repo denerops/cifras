@@ -22,27 +22,42 @@ public enum SongStoreError: LocalizedError, Sendable {
 }
 
 public final class SongStore: @unchecked Sendable {
+    /// Bump when a new one-shot data repair must run on existing libraries.
+    private static let schemaUserVersion: Int32 = 1
+
     private var db: OpaquePointer?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private let queue = DispatchQueue(label: "br.com.maccifras.songstore")
     /// Matches SQLite's SQLITE_TRANSIENT destructor.
     private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+    /// Set during `init` when escaped-text / search-index repair actually ran.
+    private(set) var didRunLegacyTextRepair = false
 
-    public init(databaseURL: URL? = nil) throws {
-        let url = try databaseURL ?? Self.defaultDatabaseURL()
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-
+    public init(databaseURL: URL? = nil, inMemory: Bool = false) throws {
         var handle: OpaquePointer?
-        if sqlite3_open(url.path, &handle) != SQLITE_OK {
-            let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
-            throw SongStoreError.openFailed(message)
+        if inMemory {
+            if sqlite3_open(":memory:", &handle) != SQLITE_OK {
+                let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
+                throw SongStoreError.openFailed(message)
+            }
+        } else {
+            let url = try databaseURL ?? Self.defaultDatabaseURL()
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            if sqlite3_open(url.path, &handle) != SQLITE_OK {
+                let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
+                throw SongStoreError.openFailed(message)
+            }
         }
         db = handle
         try execute("PRAGMA foreign_keys = ON;")
+        try execute("PRAGMA busy_timeout = 5000;")
+        // WAL is a no-op for :memory: databases; ignore the result.
+        _ = try? execute("PRAGMA journal_mode = WAL;")
+        _ = try? execute("PRAGMA synchronous = NORMAL;")
         try migrate()
     }
 
@@ -424,10 +439,13 @@ public final class SongStore: @unchecked Sendable {
             let sql = """
             SELECT a.id, a.name,
                    COUNT(DISTINCT s.id) AS song_count,
-                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   COALESCE(cat.cnt, 0) AS catalog_count,
                    a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
+            LEFT JOIN (
+              SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
+            ) cat ON cat.artist_id = a.id
             GROUP BY a.id
             ORDER BY a.name COLLATE NOCASE ASC
             LIMIT ?;
@@ -435,12 +453,7 @@ public final class SongStore: @unchecked Sendable {
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
             bind(statement, 1, Int64(limit))
-
-            var result: [StoredArtist] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                result.append(storedArtist(from: statement))
-            }
-            return result
+            return mapArtists(statement)
         }
     }
 
@@ -450,10 +463,13 @@ public final class SongStore: @unchecked Sendable {
             let sql = """
             SELECT a.id, a.name,
                    COUNT(DISTINCT s.id) AS song_count,
-                   (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
+                   COALESCE(cat.cnt, 0) AS catalog_count,
                    a.image_url, a.slug, a.catalog_synced_at
             FROM artists a
             JOIN songs s ON s.artist_id = a.id
+            LEFT JOIN (
+              SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
+            ) cat ON cat.artist_id = a.id
             GROUP BY a.id
             ORDER BY MAX(s.accessed_at) DESC, a.name COLLATE NOCASE ASC
             LIMIT ?;
@@ -461,12 +477,7 @@ public final class SongStore: @unchecked Sendable {
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
             bind(statement, 1, Int64(limit))
-
-            var result: [StoredArtist] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                result.append(storedArtist(from: statement))
-            }
-            return result
+            return mapArtists(statement)
         }
     }
 
@@ -538,54 +549,56 @@ public final class SongStore: @unchecked Sendable {
 
     public func replaceCatalog(artistID: Int64, slug: String, entries: [ArtistCatalogEntry]) throws {
         try queue.sync {
-            let stamp = Date().timeIntervalSince1970
-            let updateArtist = try prepare("""
-            UPDATE artists
-            SET slug = ?, catalog_synced_at = ?
-            WHERE id = ?;
-            """)
-            defer { sqlite3_finalize(updateArtist) }
-            bind(updateArtist, 1, slug)
-            bind(updateArtist, 2, stamp)
-            bind(updateArtist, 3, artistID)
-            guard sqlite3_step(updateArtist) == SQLITE_DONE else {
-                throw SongStoreError.stepFailed(errmsg())
-            }
-
-            let delete = try prepare("DELETE FROM artist_catalog WHERE artist_id = ?;")
-            defer { sqlite3_finalize(delete) }
-            bind(delete, 1, artistID)
-            guard sqlite3_step(delete) == SQLITE_DONE else {
-                throw SongStoreError.stepFailed(errmsg())
-            }
-
-            let insert = try prepare("""
-            INSERT INTO artist_catalog (
-              artist_id, title, title_normalized, source_url, sort_index, featured_rank, hits_week
-            ) VALUES (?, ?, ?, ?, ?, ?, ?);
-            """)
-            defer { sqlite3_finalize(insert) }
-
-            for entry in entries {
-                sqlite3_reset(insert)
-                sqlite3_clear_bindings(insert)
-                bind(insert, 1, artistID)
-                bind(insert, 2, entry.title)
-                bind(insert, 3, SearchText.fold(entry.title))
-                bind(insert, 4, entry.sourceURL.absoluteString)
-                bind(insert, 5, Int64(entry.sortIndex))
-                if let featuredRank = entry.featuredRank {
-                    bind(insert, 6, Int64(featuredRank))
-                } else {
-                    sqlite3_bind_null(insert, 6)
-                }
-                if let hitsWeek = entry.hitsWeek {
-                    bind(insert, 7, Int64(hitsWeek))
-                } else {
-                    sqlite3_bind_null(insert, 7)
-                }
-                guard sqlite3_step(insert) == SQLITE_DONE else {
+            try withTransaction {
+                let stamp = Date().timeIntervalSince1970
+                let updateArtist = try prepare("""
+                UPDATE artists
+                SET slug = ?, catalog_synced_at = ?
+                WHERE id = ?;
+                """)
+                defer { sqlite3_finalize(updateArtist) }
+                bind(updateArtist, 1, slug)
+                bind(updateArtist, 2, stamp)
+                bind(updateArtist, 3, artistID)
+                guard sqlite3_step(updateArtist) == SQLITE_DONE else {
                     throw SongStoreError.stepFailed(errmsg())
+                }
+
+                let delete = try prepare("DELETE FROM artist_catalog WHERE artist_id = ?;")
+                defer { sqlite3_finalize(delete) }
+                bind(delete, 1, artistID)
+                guard sqlite3_step(delete) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+
+                let insert = try prepare("""
+                INSERT INTO artist_catalog (
+                  artist_id, title, title_normalized, source_url, sort_index, featured_rank, hits_week
+                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                """)
+                defer { sqlite3_finalize(insert) }
+
+                for entry in entries {
+                    sqlite3_reset(insert)
+                    sqlite3_clear_bindings(insert)
+                    bind(insert, 1, artistID)
+                    bind(insert, 2, entry.title)
+                    bind(insert, 3, SearchText.fold(entry.title))
+                    bind(insert, 4, entry.sourceURL.absoluteString)
+                    bind(insert, 5, Int64(entry.sortIndex))
+                    if let featuredRank = entry.featuredRank {
+                        bind(insert, 6, Int64(featuredRank))
+                    } else {
+                        sqlite3_bind_null(insert, 6)
+                    }
+                    if let hitsWeek = entry.hitsWeek {
+                        bind(insert, 7, Int64(hitsWeek))
+                    } else {
+                        sqlite3_bind_null(insert, 7)
+                    }
+                    guard sqlite3_step(insert) == SQLITE_DONE else {
+                        throw SongStoreError.stepFailed(errmsg())
+                    }
                 }
             }
         }
@@ -989,10 +1002,22 @@ public final class SongStore: @unchecked Sendable {
         """)
         try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id);")
         try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_song ON playlist_songs(song_id);")
-        // Repair escaped titles before rebuilding *_normalized (search depends on them).
-        try repairEscapedText()
-        try rebuildSearchNormalization()
-        try purgeInvalidArtists()
+
+        let version = readUserVersion()
+        if version < Self.schemaUserVersion {
+            // One-shot: decode every payload and rewrite search columns. Must not run on every launch.
+            try withTransaction {
+                try repairEscapedText()
+                try rebuildSearchNormalization()
+                try purgeInvalidArtists()
+            }
+            didRunLegacyTextRepair = true
+            try setUserVersion(Self.schemaUserVersion)
+        }
+    }
+
+    func schemaUserVersion() -> Int32 {
+        queue.sync { readUserVersion() }
     }
 
     private func ensureArtistCatalogColumns() throws {
@@ -1344,6 +1369,36 @@ public final class SongStore: @unchecked Sendable {
             )
         }
         return result
+    }
+
+    private func mapArtists(_ statement: OpaquePointer?) -> [StoredArtist] {
+        var result: [StoredArtist] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            result.append(storedArtist(from: statement))
+        }
+        return result
+    }
+
+    private func withTransaction(_ body: () throws -> Void) throws {
+        try execute("BEGIN IMMEDIATE;")
+        do {
+            try body()
+            try execute("COMMIT;")
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    private func readUserVersion() -> Int32 {
+        guard let statement = try? prepare("PRAGMA user_version;") else { return 0 }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
+        return sqlite3_column_int(statement, 0)
+    }
+
+    private func setUserVersion(_ version: Int32) throws {
+        try execute("PRAGMA user_version = \(version);")
     }
 
     private func execute(_ sql: String) throws {

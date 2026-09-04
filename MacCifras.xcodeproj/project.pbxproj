@@ -77,6 +77,7 @@
 		72042B7FB597C32390C20935 /* ArtistImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A205AAD59BB73CD99C8080E0 /* ArtistImageCache.swift */; };
 		73BCAC7DC5996FBE2994D910 /* ArtistAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D8352577A953D4DFA960ED5 /* ArtistAvatar.swift */; };
 		7471A54AFB8D3FA2D732F1B4 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 824E8CA83CF477A79D14FDCE /* AppViewModel.swift */; };
+		763482689D124B78CD2F2C9D /* SongStoreLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0589EA494D60533CBB3469E2 /* SongStoreLaunchTests.swift */; };
 		780237943788531761CD46CD /* CifraClubClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383C6D302ACA3A7FC50DD98E /* CifraClubClient.swift */; };
 		7879D2A2DC21A8E5F914F7CE /* SongCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE57274AD8CB1D59845E4C6 /* SongCoding.swift */; };
 		79AD41996CC0D2435D958140 /* SongDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AB0D93F644930ED68189802 /* SongDocument.swift */; };
@@ -256,6 +257,7 @@
 
 /* Begin PBXFileReference section */
 		0484F8BA77B0BD004F5F5AA6 /* SpotifyMiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyMiniPlayerView.swift; sourceTree = "<group>"; };
+		0589EA494D60533CBB3469E2 /* SongStoreLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongStoreLaunchTests.swift; sourceTree = "<group>"; };
 		07C607D01605AFA5B72EA623 /* SongDocumentValidity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongDocumentValidity.swift; sourceTree = "<group>"; };
 		0BAA79B454CF2B1974DCE923 /* ChordSampleBundleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordSampleBundleTests.swift; sourceTree = "<group>"; };
 		0D9CB4B3B7E1E90BC94ACF7D /* MacCifrasCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MacCifrasCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -460,6 +462,7 @@
 				6C1CC897F8F2213B2151F02C /* PagePaginatorTests.swift */,
 				1DCF1B5EC6F362D47BDDF85F /* PlaylistTests.swift */,
 				6C5E81F44D3675E9AC39423F /* SongDocumentValidityTests.swift */,
+				0589EA494D60533CBB3469E2 /* SongStoreLaunchTests.swift */,
 				F7A76EDD09B8B3C6ADFADF5A /* SpotifyClientTests.swift */,
 				56143A9CF443354E09FEE1C9 /* TextUnescapeTests.swift */,
 				0F05FBCF017E6CC843047B7F /* TransposeTests.swift */,
@@ -1077,6 +1080,7 @@
 				FD00C1BF0F7DA5F74FAF19E4 /* PagePaginatorTests.swift in Sources */,
 				5934C28E1A1667D70D0D2EB9 /* PlaylistTests.swift in Sources */,
 				B6B4961601A36F744BB681B0 /* SongDocumentValidityTests.swift in Sources */,
+				763482689D124B78CD2F2C9D /* SongStoreLaunchTests.swift in Sources */,
 				3577B670448954AE31357850 /* SpotifyClientTests.swift in Sources */,
 				393F30B0F269C75A4D325468 /* TextUnescapeTests.swift in Sources */,
 				21155A2979D50F3D54277BFF /* TransposeTests.swift in Sources */,

@@ -269,14 +269,18 @@ public struct SongLibrary {
 
     private func fetchAndStore(urlString: String, touchAccess: Bool) async throws -> SongDocument {
         let (html, url) = try await client.fetchHTML(from: urlString)
-        let document = try parser.parse(html: html, sourceURL: url)
-        let artistImageURL = parser.artistImageURL(in: html)
-        _ = try store.upsert(
-            song: document,
-            artistImageURL: artistImageURL,
-            touchAccess: touchAccess
-        )
-        return document
+        let store = self.store
+        return try await Task.detached(priority: .userInitiated) {
+            let parser = CifraClubParser()
+            let document = try parser.parse(html: html, sourceURL: url)
+            let artistImageURL = parser.artistImageURL(in: html)
+            _ = try store.upsert(
+                song: document,
+                artistImageURL: artistImageURL,
+                touchAccess: touchAccess
+            )
+            return document
+        }.value
     }
 
     private func syncCatalog(artistID: Int64, slug: String, force: Bool) async -> Bool {
@@ -287,11 +291,13 @@ public struct SongLibrary {
         do {
             let listURL = CifraClubParser.artistSongsListURL(slug: slug)
             let (listHTML, listBase) = try await client.fetchHTML(from: listURL.absoluteString)
-            let fullEntries = parser.parseArtistSongList(
-                html: listHTML,
-                artistSlug: slug,
-                baseURL: listBase
-            )
+            let fullEntries = await Task.detached(priority: .userInitiated) {
+                CifraClubParser().parseArtistSongList(
+                    html: listHTML,
+                    artistSlug: slug,
+                    baseURL: listBase
+                )
+            }.value
             guard !fullEntries.isEmpty else {
                 log.info("Artist catalog empty for slug \(slug, privacy: .public)")
                 return false
@@ -301,11 +307,13 @@ public struct SongLibrary {
             do {
                 let profileURL = CifraClubParser.artistPageURL(slug: slug)
                 let (profileHTML, profileBase) = try await client.fetchHTML(from: profileURL.absoluteString)
-                let featured = parser.parseArtistFeaturedSongs(
-                    html: profileHTML,
-                    artistSlug: slug,
-                    baseURL: profileBase
-                )
+                let featured = await Task.detached(priority: .userInitiated) {
+                    CifraClubParser().parseArtistFeaturedSongs(
+                        html: profileHTML,
+                        artistSlug: slug,
+                        baseURL: profileBase
+                    )
+                }.value
                 for (rank, song) in featured.enumerated() {
                     featuredByURL[song.sourceURL.absoluteString] = (rank, song.hitsWeek)
                 }
@@ -329,7 +337,10 @@ public struct SongLibrary {
                 )
             }
 
-            try store.replaceCatalog(artistID: artistID, slug: slug, entries: entries)
+            let store = self.store
+            try await Task.detached(priority: .utility) {
+                try store.replaceCatalog(artistID: artistID, slug: slug, entries: entries)
+            }.value
             log.info(
                 "Synced \(entries.count, privacy: .public) catalog songs for \(slug, privacy: .public)"
             )

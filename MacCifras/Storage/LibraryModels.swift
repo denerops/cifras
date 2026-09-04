@@ -66,6 +66,18 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
     public var listCount: Int {
         max(songCount, catalogCount)
     }
+
+    public func withImageURL(_ imageURL: URL) -> StoredArtist {
+        StoredArtist(
+            id: id,
+            name: name,
+            songCount: songCount,
+            catalogCount: catalogCount,
+            imageURL: imageURL,
+            slug: slug,
+            catalogSyncedAt: catalogSyncedAt
+        )
+    }
 }
 
 public struct StoredPlaylist: Identifiable, Hashable, Sendable {

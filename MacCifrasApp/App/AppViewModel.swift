@@ -50,8 +50,11 @@ final class AppViewModel {
         }
     }
 
-    private let library: SongLibrary
-    private let store: SongStore
+    private var library: SongLibrary?
+    private var store: SongStore?
+    var isLibraryLoading = false
+    private var libraryReadyWaiters: [CheckedContinuation<Void, Never>] = []
+    private var libraryRefreshTask: Task<Void, Never>?
     private var artworkFetchIDs: Set<Int64> = []
     private var catalogSyncIDs: Set<Int64> = []
     private var storedSongID: Int64?
@@ -60,22 +63,50 @@ final class AppViewModel {
     private var downloadProgressClearTasks: [Int64: Task<Void, Never>] = [:]
 
     init(store: SongStore? = nil) {
-        do {
-            let resolved = try store ?? SongStore()
-            self.store = resolved
-            self.library = SongLibrary(store: resolved)
+        if let store {
+            self.store = store
+            self.library = SongLibrary(store: store)
             refreshLibrary()
             fillMissingArtistArtwork()
-        } catch {
-            // Fallback in-memory temp DB if Application Support fails.
+            return
+        }
+        isLibraryLoading = true
+        Task { await self.openPersistentStore() }
+    }
+
+    private func openPersistentStore() async {
+        let result: Result<SongStore, Error> = await Task.detached(priority: .userInitiated) {
+            Result { try SongStore() }
+        }.value
+
+        switch result {
+        case .success(let persistent):
+            store = persistent
+            library = SongLibrary(store: persistent)
+        case .failure(let error):
             let temp = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mac-cifras-fallback.sqlite")
             let fallback = try! SongStore(databaseURL: temp)
-            self.store = fallback
-            self.library = SongLibrary(store: fallback)
+            store = fallback
+            library = SongLibrary(store: fallback)
             errorMessage = error.localizedDescription
-            refreshLibrary()
-            fillMissingArtistArtwork()
+        }
+        isLibraryLoading = false
+        let waiters = libraryReadyWaiters
+        libraryReadyWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+        refreshLibrary()
+        fillMissingArtistArtwork()
+    }
+
+    private func waitUntilLibraryReady() async {
+        if !isLibraryLoading { return }
+        await withCheckedContinuation { continuation in
+            if !isLibraryLoading {
+                continuation.resume()
+            } else {
+                libraryReadyWaiters.append(continuation)
+            }
         }
     }
 
@@ -119,6 +150,22 @@ final class AppViewModel {
     }
 
     func refreshLibrary() {
+        libraryRefreshTask?.cancel()
+        reloadLibraryNow()
+    }
+
+    /// Coalesce rapid catalog/download updates so SwiftUI is not rebuilt per song.
+    func scheduleLibraryRefresh() {
+        libraryRefreshTask?.cancel()
+        libraryRefreshTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self.reloadLibraryNow()
+        }
+    }
+
+    private func reloadLibraryNow() {
+        guard let store else { return }
         do {
             recentSongs = try store.recentSongs()
             artists = try store.artists()
@@ -164,6 +211,7 @@ final class AppViewModel {
     }
 
     func songs(for playlist: StoredPlaylist) -> [StoredSongSummary] {
+        guard let store else { return [] }
         do {
             return try store.songsInPlaylist(playlistID: playlist.id)
         } catch {
@@ -174,7 +222,7 @@ final class AppViewModel {
 
     func createPlaylist(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, let store else { return }
         do {
             _ = try store.createPlaylist(name: trimmed)
             refreshLibrary()
@@ -188,11 +236,11 @@ final class AppViewModel {
             playlistMembership = []
             return
         }
-        playlistMembership = (try? store.playlistIDsContaining(songID: storedSongID)) ?? []
+        playlistMembership = (try? store?.playlistIDsContaining(songID: storedSongID)) ?? []
     }
 
     func addCurrentSongToPlaylist(_ playlistID: Int64) {
-        guard let songID = storedSongID else { return }
+        guard let songID = storedSongID, let store else { return }
         do {
             try store.addSongToPlaylist(playlistID: playlistID, songID: songID)
             refreshLibrary()
@@ -204,7 +252,7 @@ final class AppViewModel {
 
     func createPlaylistAndAddCurrentSong(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let songID = storedSongID else { return }
+        guard !trimmed.isEmpty, let songID = storedSongID, let store else { return }
         do {
             let playlist = try store.createPlaylist(name: trimmed)
             try store.addSongToPlaylist(playlistID: playlist.id, songID: songID)
@@ -218,7 +266,7 @@ final class AppViewModel {
     func openArtistForCurrentSong() {
         guard let song else { return }
         do {
-            if let artist = try store.artist(named: song.artist) {
+            if let artist = try store?.artist(named: song.artist) {
                 openArtist(artist)
             } else {
                 errorMessage = "Artista não encontrado na biblioteca."
@@ -251,26 +299,40 @@ final class AppViewModel {
     private func openStoredSong(id: Int64) {
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        Task {
+            defer { isLoading = false }
+            await waitUntilLibraryReady()
+            guard let store else { return }
 
-        do {
-            switch try library.openStored(id: id) {
-            case .stale(let sourceURL):
-                // Older cached parses stripped newlines / lacked tablature markers.
-                Task { await load(from: sourceURL.absoluteString) }
-            case .ready(let document):
-                present(document, storedSongID: id)
-                path.removeAll()
-                refreshLibrary()
+            do {
+                let opened: SongLibrary.StoredOpen = try await Task.detached(priority: .userInitiated) {
+                    let document = try store.loadSong(id: id)
+                    if document.needsRefresh {
+                        return .stale(sourceURL: document.sourceURL)
+                    }
+                    try store.touch(songID: id)
+                    return .ready(document)
+                }.value
+                switch opened {
+                case .stale(let sourceURL):
+                    await load(from: sourceURL.absoluteString)
+                case .ready(let document):
+                    present(document, storedSongID: id)
+                    path.removeAll()
+                    refreshLibrary()
+                }
+            } catch {
+                errorMessage = error.localizedDescription
             }
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
     func load(from rawURL: String) async {
         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+
+        await waitUntilLibraryReady()
+        guard let store, let library else { return }
 
         errorMessage = nil
         isLoading = true
@@ -280,13 +342,14 @@ final class AppViewModel {
             let document = try await library.openRemote(
                 urlString: trimmed,
                 onBackgroundLibraryUpdate: { [weak self] in
-                    self?.refreshLibrary()
+                    self?.scheduleLibraryRefresh()
                 },
                 onArtistDownloadProgress: { [weak self] progress in
                     self?.upsertArtistDownloadProgress(progress)
                 },
                 onArtistDownloadFinished: { [weak self] artistID in
                     self?.finishArtistDownload(artistID: artistID)
+                    self?.refreshLibrary()
                 }
             )
             let songID = try? store.songID(forSourceURL: document.sourceURL)
@@ -364,6 +427,7 @@ final class AppViewModel {
             searchResults = LibrarySearchResults(artists: [], songs: [])
             return
         }
+        guard let store else { return }
         do {
             searchResults = try store.search(query)
         } catch {
@@ -372,6 +436,7 @@ final class AppViewModel {
     }
 
     func songs(for artist: StoredArtist) -> [StoredSongSummary] {
+        guard let store else { return [] }
         do {
             return try store.songs(forArtistID: artist.id)
         } catch {
@@ -381,6 +446,7 @@ final class AppViewModel {
     }
 
     func songList(for artist: StoredArtist) -> [ArtistSongListItem] {
+        guard let store else { return [] }
         do {
             return try store.songList(forArtistID: artist.id)
         } catch {
@@ -391,6 +457,8 @@ final class AppViewModel {
 
     /// Background catalog sync when opening an artist page (stale / empty).
     func ensureArtistCatalog(_ artist: StoredArtist) async {
+        await waitUntilLibraryReady()
+        guard let library else { return }
         guard !catalogSyncIDs.contains(artist.id) else { return }
         catalogSyncIDs.insert(artist.id)
         defer { catalogSyncIDs.remove(artist.id) }
@@ -403,6 +471,8 @@ final class AppViewModel {
 
     /// Best-effort: Cifra Club page first, then Spotify artist image when still missing.
     func ensureArtistArtwork(_ artist: StoredArtist) async {
+        await waitUntilLibraryReady()
+        guard let store, let library else { return }
         let current = artists.first(where: { $0.id == artist.id }) ?? artist
         guard current.imageURL == nil else { return }
         guard !artworkFetchIDs.contains(artist.id) else { return }
@@ -419,14 +489,23 @@ final class AppViewModel {
 
         do {
             try store.updateArtistImage(artistID: artist.id, imageURL: imageURL)
-            refreshLibrary()
-            // Don't rewrite `path` — ArtistView resolves artwork from `artists` and
-            // remounting the route was collapsing the song list when the image arrived.
-            if !searchResults.artists.isEmpty {
-                updateSearch()
-            }
+            applyArtistImage(artistID: artist.id, imageURL: imageURL)
         } catch {
             // Silent — monogram / cover fallback stays visible.
+        }
+    }
+
+    private func applyArtistImage(artistID: Int64, imageURL: URL) {
+        func patched(_ artist: StoredArtist) -> StoredArtist {
+            artist.id == artistID ? artist.withImageURL(imageURL) : artist
+        }
+        artists = artists.map(patched)
+        recentArtists = recentArtists.map(patched)
+        if !searchResults.artists.isEmpty {
+            searchResults = LibrarySearchResults(
+                artists: searchResults.artists.map(patched),
+                songs: searchResults.songs
+            )
         }
     }
 
@@ -561,7 +640,7 @@ final class AppViewModel {
 
         let preferred = document.availableInstruments.first ?? .guitar
         if let storedSongID,
-           let prefs = try? store.loadPrefs(songID: storedSongID) {
+           let prefs = try? store?.loadPrefs(songID: storedSongID) {
             applyPrefs(prefs, preferredInstrument: preferred)
         } else if let storedSongID {
             applyPrefs(
@@ -611,7 +690,7 @@ final class AppViewModel {
     }
 
     private func savePrefsNow() {
-        guard let storedSongID, song != nil else { return }
+        guard let storedSongID, song != nil, let store else { return }
         let prefs = ReaderSongPrefs(
             songID: storedSongID,
             transpose: transposeSemitones,
