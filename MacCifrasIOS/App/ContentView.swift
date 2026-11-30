@@ -7,27 +7,37 @@ struct ContentView: View {
     @State private var tuner = TunerEngine()
 
     var body: some View {
-        NavigationStack(path: $model.path) {
-            HomeView(model: model)
-                .navigationDestination(for: LibraryRoute.self) { route in
-                    switch route {
-                    case .artist(let artist):
-                        ArtistView(model: model, artist: artist)
-                    case .playlist(let playlist):
-                        PlaylistView(model: model, playlist: playlist)
-                    case .reader:
-                        ReaderScreen(model: model, spotify: spotify)
-                    }
+        TabView(selection: $model.selectedTab) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+                LibraryNavigation(model: model, spotify: spotify, path: $model.homePath) {
+                    HomeView(model: model)
                 }
-        }
-        .environment(model.chordShapeSelection)
-        .overlay {
-            if model.isSearchPresented {
-                SearchSheetView(model: model)
-                    .transition(.opacity)
-                    .zIndex(2)
+            }
+
+            Tab("Artistas", systemImage: "person.2.fill", value: AppTab.artists) {
+                LibraryNavigation(model: model, spotify: spotify, path: $model.artistsPath) {
+                    ArtistsListView(model: model)
+                }
+            }
+
+            Tab("Afinador", systemImage: "tuningfork", value: AppTab.tuner) {
+                TunerSheetView(engine: tuner, embedded: true)
+            }
+
+            Tab("Buscar", systemImage: "magnifyingglass", value: AppTab.search) {
+                LibraryNavigation(model: model, spotify: spotify, path: $model.searchPath) {
+                    SearchView(model: model)
+                }
+            }
+
+            Tab("Configurações", systemImage: "gearshape.fill", value: AppTab.settings) {
+                NavigationStack {
+                    SettingsView(model: model)
+                }
             }
         }
+        .tint(AppTheme.accent)
+        .environment(model.chordShapeSelection)
         .overlay {
             if model.isLoading {
                 ZStack {
@@ -39,10 +49,22 @@ struct ContentView: View {
                 .zIndex(3)
             }
         }
-        .animation(.smooth(duration: 0.18), value: model.isSearchPresented)
         .animation(.smooth(duration: 0.15), value: model.isLoading)
-        .onChange(of: model.path) { _, _ in
-            model.syncReaderWithNavigationPath()
+        .onChange(of: model.selectedTab) { _, tab in
+            switch tab {
+            case .home:
+                model.showHomeRoot()
+            case .search:
+                model.showSearchRoot()
+            case .tuner:
+                model.metronome.stop()
+                tuner.start()
+            case .artists, .settings:
+                break
+            }
+            if tab != .tuner, tuner.isRunning {
+                tuner.stop()
+            }
         }
         .alert(
             "Não foi possível abrir",
@@ -59,16 +81,6 @@ struct ContentView: View {
         .sheet(isPresented: $model.isOpenURLPresented) {
             OpenURLSheet(model: model)
         }
-        .sheet(isPresented: $model.isTunerPresented) {
-            TunerSheetView(engine: tuner)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-        }
-        .onChange(of: model.isTunerPresented) { _, presented in
-            if presented {
-                model.metronome.stop()
-            }
-        }
         .onChange(of: spotify.isConnected) { _, connected in
             if connected {
                 model.fillMissingArtistArtwork()
@@ -81,6 +93,32 @@ struct ContentView: View {
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
         )
+    }
+}
+
+private struct LibraryNavigation<Root: View>: View {
+    @Bindable var model: AppViewModel
+    @Bindable var spotify: SpotifyPlaybackModel
+    @Binding var path: [LibraryRoute]
+    @ViewBuilder var root: () -> Root
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            root()
+                .navigationDestination(for: LibraryRoute.self) { route in
+                    switch route {
+                    case .artist(let artist):
+                        ArtistView(model: model, artist: artist)
+                    case .playlist(let playlist):
+                        PlaylistView(model: model, playlist: playlist)
+                    case .reader:
+                        ReaderScreen(model: model, spotify: spotify)
+                    }
+                }
+        }
+        .onChange(of: path) { _, _ in
+            model.syncReaderWithNavigationPath()
+        }
     }
 }
 
@@ -114,6 +152,7 @@ private struct ReaderScreen: View {
             .ignoresSafeArea(edges: .bottom)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if let song = model.song {

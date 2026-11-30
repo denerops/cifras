@@ -21,14 +21,16 @@ struct PlaylistView: View {
             LibraryAtmosphere()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(resolved.name)
-                            .font(.largeTitle.weight(.semibold))
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.white)
                         Text(countText)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.white.opacity(0.62))
                     }
+                    .padding(.horizontal, 16)
 
                     if songs.isEmpty {
                         ContentUnavailableView(
@@ -38,28 +40,27 @@ struct PlaylistView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 40)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .padding(.horizontal, 16)
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(songs.enumerated()), id: \.element.id) { offset, song in
-                                SongRow(song: song) {
-                                    model.openStoredSong(song)
-                                }
-                                if offset < songs.count - 1 {
-                                    Divider().opacity(0.35).padding(.leading, 12)
-                                }
+                        LibraryGlassList(items: songs) { song in
+                            SongRow(
+                                song: song,
+                                imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL
+                            ) {
+                                model.openStoredSong(song)
                             }
                         }
-                        .padding(.vertical, 4)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
                     }
                 }
-                .padding(24)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollContentBackground(.hidden)
         }
         .navigationTitle(resolved.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(LibraryAtmosphere.screen, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .task(id: playlist.id) {
             reloadSongs()
         }
@@ -79,35 +80,11 @@ struct PlaylistRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
-                    .font(.title3)
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 40, height: 40)
-                    .background {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.white.opacity(0.06))
-                    }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playlist.name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    Text(
-                        playlist.songCount == 1
-                            ? "1 música"
-                            : "\(playlist.songCount) músicas"
-                    )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            LibraryMediaRow(
+                title: playlist.name,
+                subtitle: playlist.songCount == 1 ? "1 música" : "\(playlist.songCount) músicas",
+                symbol: "music.note.list"
+            )
         }
         .buttonStyle(.plain)
     }

@@ -42,18 +42,11 @@ struct HomeView: View {
                     } else {
                         if !model.recentSongs.isEmpty {
                             section(title: "Recentes") {
-                                LazyVStack(spacing: 0) {
-                                    ForEach(model.recentSongs) { song in
-                                        SongRow(song: song) {
-                                            model.openStoredSong(song)
-                                        }
-                                        if song.id != model.recentSongs.last?.id {
-                                            Divider().opacity(0.35).padding(.leading, 12)
-                                        }
+                                LibraryGlassList(items: model.recentSongs) { song in
+                                    SongRow(song: song) {
+                                        model.openStoredSong(song)
                                     }
                                 }
-                                .padding(.vertical, 4)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
                             }
                         }
 
@@ -74,20 +67,13 @@ struct HomeView: View {
                                         )
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 28)
-                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                        .libraryGlassCard()
                                     } else {
-                                        LazyVStack(spacing: 0) {
-                                            ForEach(Array(visibleArtists.enumerated()), id: \.element.id) { offset, artist in
-                                                ArtistRow(model: model, artist: artist) {
-                                                    model.openArtist(artist)
-                                                }
-                                                if offset < visibleArtists.count - 1 {
-                                                    Divider().opacity(0.35).padding(.leading, 12)
-                                                }
+                                        LibraryGlassList(items: visibleArtists) { artist in
+                                            ArtistRow(model: model, artist: artist) {
+                                                model.openArtist(artist)
                                             }
                                         }
-                                        .padding(.vertical, 4)
-                                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
                                         .transaction { transaction in
                                             transaction.animation = nil
                                         }
@@ -108,20 +94,13 @@ struct HomeView: View {
                                     )
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 28)
-                                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                                    .libraryGlassCard()
                                 } else {
-                                    LazyVStack(spacing: 0) {
-                                        ForEach(Array(model.playlists.enumerated()), id: \.element.id) { offset, playlist in
-                                            PlaylistRow(playlist: playlist) {
-                                                model.openPlaylist(playlist)
-                                            }
-                                            if offset < model.playlists.count - 1 {
-                                                Divider().opacity(0.35).padding(.leading, 12)
-                                            }
+                                    LibraryGlassList(items: model.playlists) { playlist in
+                                        PlaylistRow(playlist: playlist) {
+                                            model.openPlaylist(playlist)
                                         }
                                     }
-                                    .padding(.vertical, 4)
-                                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
                                 }
                                 HStack {
                                     CreatePlaylistButton(model: model)
@@ -136,6 +115,7 @@ struct HomeView: View {
                 .frame(maxWidth: 820, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .scrollContentBackground(.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: availableArtistInitials) { _, letters in
@@ -213,7 +193,7 @@ struct HomeView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .libraryGlassCard(cornerRadius: 20)
         .padding(.vertical, 40)
     }
 

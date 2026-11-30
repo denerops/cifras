@@ -9,6 +9,14 @@ enum LibraryRoute: Hashable {
     case reader
 }
 
+enum AppTab: Hashable {
+    case home
+    case artists
+    case tuner
+    case search
+    case settings
+}
+
 @MainActor
 @Observable
 final class AppViewModel {
@@ -32,7 +40,7 @@ final class AppViewModel {
     var metronomeBeatsPerMeasure: Int = GlobalReaderSettings.metronomeBeatsPerMeasure
     let metronome = MetronomeEngine()
     var isControlsPresented = false
-    var isTunerPresented = false
+    var selectedTab: AppTab = .home
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
@@ -43,7 +51,9 @@ final class AppViewModel {
     var searchQuery: String = ""
     var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
     var isSearchPresented = false
-    var path: [LibraryRoute] = []
+    var homePath: [LibraryRoute] = []
+    var artistsPath: [LibraryRoute] = []
+    var searchPath: [LibraryRoute] = []
     var openURLDraft: String = ""
     var isOpenURLPresented = false
     /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
@@ -120,10 +130,10 @@ final class AppViewModel {
         if let song {
             return "\(song.artist) — \(song.title)"
         }
-        if case .artist(let artist) = path.last {
+        if case .artist(let artist) = activePath.last {
             return artist.name
         }
-        if case .playlist(let playlist) = path.last {
+        if case .playlist(let playlist) = activePath.last {
             return playlist.name
         }
         return "Cifras"
@@ -185,21 +195,43 @@ final class AppViewModel {
         leaveReader()
         isSearchPresented = false
         isControlsPresented = false
-        path.removeAll()
+        selectedTab = .home
+        homePath.removeAll()
+        artistsPath.removeAll()
+        searchPath.removeAll()
         refreshLibrary()
+    }
+
+    /// Pops the Home tab back to recent artists when that tab is selected.
+    func showHomeRoot() {
+        homePath.removeAll()
+        syncReaderWithNavigationPath()
+    }
+
+    /// Search tab always opens the search field, not a pushed result.
+    func showSearchRoot() {
+        searchPath.removeAll()
+        searchQuery = ""
+        searchResults = LibrarySearchResults(artists: [], songs: [])
+        isSearchPresented = false
+        syncReaderWithNavigationPath()
     }
 
     /// Leaves the reader and keeps library navigation (e.g. artist page).
     func closeReader() {
         leaveReader()
         isSearchPresented = false
-        path.removeAll { if case .reader = $0 { return true } else { return false } }
+        homePath.removeAll { if case .reader = $0 { return true } else { return false } }
+        artistsPath.removeAll { if case .reader = $0 { return true } else { return false } }
+        searchPath.removeAll { if case .reader = $0 { return true } else { return false } }
         refreshLibrary()
     }
 
     /// Keeps song state in sync when the user swipes back in the navigation stack.
     func syncReaderWithNavigationPath() {
-        let hasReader = path.contains { if case .reader = $0 { return true } else { return false } }
+        let hasReader = [homePath, artistsPath, searchPath].contains { path in
+            path.contains { if case .reader = $0 { return true } else { return false } }
+        }
         guard !hasReader, song != nil else { return }
         leaveReader()
         isSearchPresented = false
@@ -207,9 +239,7 @@ final class AppViewModel {
     }
 
     func openSearch() {
-        searchQuery = ""
-        searchResults = LibrarySearchResults(artists: [], songs: [])
-        isSearchPresented = true
+        selectedTab = .search
     }
 
     func closeSearch() {
@@ -221,13 +251,13 @@ final class AppViewModel {
     func openArtist(_ artist: StoredArtist) {
         leaveReader()
         isSearchPresented = false
-        path = [.artist(artist)]
+        replaceActivePath([.artist(artist)])
     }
 
     func openPlaylist(_ playlist: StoredPlaylist) {
         leaveReader()
         isSearchPresented = false
-        path = [.playlist(playlist)]
+        replaceActivePath([.playlist(playlist)])
     }
 
     func songs(for playlist: StoredPlaylist) -> [StoredSongSummary] {
@@ -661,9 +691,37 @@ final class AppViewModel {
         pushReaderRoute()
     }
 
+    private var activePath: [LibraryRoute] {
+        switch selectedTab {
+        case .artists: artistsPath
+        case .search: searchPath
+        default: homePath
+        }
+    }
+
+    private func replaceActivePath(_ newPath: [LibraryRoute]) {
+        switch selectedTab {
+        case .artists:
+            artistsPath = newPath
+        case .search:
+            searchPath = newPath
+        default:
+            homePath = newPath
+        }
+    }
+
     private func pushReaderRoute() {
-        path.removeAll { if case .reader = $0 { return true } else { return false } }
-        path.append(.reader)
+        switch selectedTab {
+        case .artists:
+            artistsPath.removeAll { if case .reader = $0 { return true } else { return false } }
+            artistsPath.append(.reader)
+        case .search:
+            searchPath.removeAll { if case .reader = $0 { return true } else { return false } }
+            searchPath.append(.reader)
+        default:
+            homePath.removeAll { if case .reader = $0 { return true } else { return false } }
+            homePath.append(.reader)
+        }
     }
 
     private func applyPrefs(_ prefs: ReaderSongPrefs, preferredInstrument: InstrumentKind) {

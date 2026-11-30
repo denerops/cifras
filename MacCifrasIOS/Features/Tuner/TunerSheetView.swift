@@ -3,6 +3,7 @@ import UIKit
 
 struct TunerSheetView: View {
     @Bindable var engine: TunerEngine
+    var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -20,8 +21,10 @@ struct TunerSheetView: View {
             .navigationTitle("Afinador")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fechar") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fechar") { dismiss() }
+                    }
                 }
             }
             .overlay {
@@ -35,8 +38,12 @@ struct TunerSheetView: View {
                     .animation(.easeOut(duration: 0.2), value: engine.isInTune)
             }
         }
-        .onAppear { engine.start() }
-        .onDisappear { engine.stop() }
+        .onAppear {
+            if !embedded { engine.start() }
+        }
+        .onDisappear {
+            if !embedded { engine.stop() }
+        }
     }
 
     private var needlePosition: Double {

@@ -269,7 +269,7 @@ struct ReaderControlsView: View {
                         model.isControlsPresented = false
                         Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(350))
-                            model.isTunerPresented = true
+                            model.selectedTab = .tuner
                         }
                     } label: {
                         Label("Afinador", systemImage: "tuningfork")

@@ -73,7 +73,7 @@ struct CreatePlaylistButton: View {
             isPresented = true
         } label: {
             Label("Nova playlist", systemImage: "plus")
-                .font(.callout.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
         }
         .buttonStyle(.plain)
         .alert("Nova playlist", isPresented: $isPresented) {

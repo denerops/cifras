@@ -35,26 +35,21 @@ struct PlaylistView: View {
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .libraryGlassCard(cornerRadius: 18)
                 } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { offset, song in
-                            SongRow(song: song) {
-                                model.openStoredSong(song)
-                            }
-                            if offset < songs.count - 1 {
-                                Divider().opacity(0.35).padding(.leading, 12)
-                            }
+                    LibraryGlassList(items: songs) { song in
+                        SongRow(song: song) {
+                            model.openStoredSong(song)
                         }
                     }
-                    .padding(.vertical, 4)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
                 }
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .scrollContentBackground(.hidden)
+        .background(LibraryAtmosphere())
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: playlist.id) {
             reloadSongs()

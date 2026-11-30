@@ -86,7 +86,7 @@ struct ArtistView: View {
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .libraryGlassCard(cornerRadius: 18)
                 } else {
                     filterBar
 
@@ -103,21 +103,14 @@ struct ArtistView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .libraryGlassCard(cornerRadius: 18)
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(visibleSongs.enumerated()), id: \.element.id) { offset, song in
-                                ArtistSongRow(song: song) {
-                                    model.openArtistSong(song)
-                                }
-                                if offset < visibleSongs.count - 1 {
-                                    Divider().opacity(0.35).padding(.leading, 12)
-                                }
+                        LibraryGlassList(items: visibleSongs) { song in
+                            ArtistSongRow(song: song) {
+                                model.openArtistSong(song)
                             }
                         }
-                        .padding(.vertical, 4)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                        // Letter changes rebuild hundreds of rows — skip list animation.
+                        // Letter changes rebuild the rows — skip list animation.
                         .transaction { transaction in
                             if listQuery.isEmpty {
                                 transaction.animation = nil
@@ -131,6 +124,7 @@ struct ArtistView: View {
             .frame(maxWidth: .infinity)
             .animation(.smooth(duration: 0.18), value: isSearchPresented)
         }
+        .scrollContentBackground(.hidden)
         .background {
             ZStack {
                 LibraryAtmosphere()

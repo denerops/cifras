@@ -1,6 +1,5 @@
 import MacCifrasCore
 import SwiftUI
-import UIKit
 
 struct ArtistView: View {
     @Bindable var model: AppViewModel
@@ -12,7 +11,6 @@ struct ArtistView: View {
     }
 
     @State private var headerAppeared = false
-    @State private var backdropImage: UIImage?
     @State private var isSyncingCatalog = false
     @State private var listFilter: ListFilter = .featured
     @State private var isSearchPresented = false
@@ -50,10 +48,6 @@ struct ArtistView: View {
         model.artists.first(where: { $0.id == artist.id }) ?? artist
     }
 
-    private var coverURL: URL? {
-        resolvedArtist.imageURL.map(ArtistArtwork.coverURL(from:))
-    }
-
     private var headerCountText: String {
         let total = max(songs.count, resolvedArtist.listCount)
         let downloaded = resolvedArtist.songCount
@@ -70,8 +64,9 @@ struct ArtistView: View {
         let visibleSongs = filteredSongs
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
+                    .padding(.horizontal, 16)
 
                 if songs.isEmpty {
                     ContentUnavailableView(
@@ -85,12 +80,14 @@ struct ArtistView: View {
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .padding(.horizontal, 16)
                 } else {
                     filterBar
+                        .padding(.horizontal, 16)
 
                     if isSearchPresented {
                         listSearchField
+                            .padding(.horizontal, 16)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
@@ -102,35 +99,32 @@ struct ArtistView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .padding(.horizontal, 16)
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(visibleSongs.enumerated()), id: \.element.id) { offset, song in
-                                ArtistSongRow(song: song) {
-                                    model.openArtistSong(song)
-                                }
-                                if offset < visibleSongs.count - 1 {
-                                    Divider().opacity(0.35).padding(.leading, 12)
-                                }
+                        LibraryGlassList(items: visibleSongs) { song in
+                            ArtistSongRow(
+                                song: song,
+                                artistName: resolvedArtist.name,
+                                imageURL: resolvedArtist.imageURL
+                            ) {
+                                model.openArtistSong(song)
                             }
                         }
-                        .padding(.vertical, 4)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
                     }
                 }
             }
-            .padding(20)
+            .padding(.vertical, 8)
             .animation(.smooth(duration: 0.18), value: isSearchPresented)
         }
+        .scrollContentBackground(.hidden)
         .background {
-            ZStack {
-                LibraryAtmosphere()
-                blurredBackdrop
-            }
-            .ignoresSafeArea()
+            LibraryAtmosphere()
+                .ignoresSafeArea()
         }
         .navigationTitle(resolvedArtist.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(LibraryAtmosphere.screen, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             if !model.activeArtistDownloads.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -144,7 +138,6 @@ struct ArtistView: View {
             isSearchPresented = false
             reloadSongs()
             await model.ensureArtistArtwork(artist)
-            await loadBackdrop()
             withAnimation(.easeOut(duration: 0.35)) {
                 headerAppeared = true
             }
@@ -152,9 +145,6 @@ struct ArtistView: View {
             await model.ensureArtistCatalog(artist)
             isSyncingCatalog = false
             reloadSongs()
-        }
-        .task(id: coverURL?.absoluteString) {
-            await loadBackdrop()
         }
         .onChange(of: resolvedArtist.songCount) { _, _ in
             reloadSongs()
@@ -198,8 +188,8 @@ struct ArtistView: View {
                 }
             } label: {
                 Image(systemName: isSearchPresented ? "xmark" : "magnifyingglass")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 34, height: 34)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 30, height: 30)
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
@@ -221,9 +211,9 @@ struct ArtistView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
     }
 
     private func filterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -251,37 +241,25 @@ struct ArtistView: View {
         .buttonStyle(.plain)
     }
 
-    private func loadBackdrop() async {
-        guard let coverURL else {
-            backdropImage = nil
-            return
-        }
-        if let cached = ArtistImageCache.image(for: coverURL) {
-            backdropImage = cached
-            return
-        }
-        backdropImage = await ArtistImageCache.image(from: coverURL)
-    }
-
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 14) {
             ArtistAvatar(
                 name: resolvedArtist.name,
                 imageURL: resolvedArtist.imageURL,
-                size: 88
+                size: 72,
+                asCover: true
             )
-            .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(resolvedArtist.name)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(headerCountText)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.62))
                     if isSyncingCatalog {
                         ProgressView()
                             .controlSize(.small)
@@ -294,69 +272,23 @@ struct ArtistView: View {
         .opacity(headerAppeared ? 1 : 0)
         .offset(y: headerAppeared ? 0 : 8)
     }
-
-    @ViewBuilder
-    private var blurredBackdrop: some View {
-        let image = backdropImage ?? coverURL.flatMap { ArtistImageCache.image(for: $0) }
-        if let image {
-            GeometryReader { geo in
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: 32, opaque: true)
-                    .scaleEffect(1.35)
-                    .opacity(0.42)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                    .overlay {
-                        LinearGradient(
-                            colors: [
-                                AppTheme.canvas.opacity(0.35),
-                                AppTheme.canvas.opacity(0.72),
-                                AppTheme.canvas.opacity(0.94),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-
 }
 
 private struct ArtistSongRow: View {
     let song: ArtistSongListItem
+    let artistName: String
+    var imageURL: URL?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    Text("Toque para baixar")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .opacity(song.isDownloaded ? 0 : 1)
-                        .accessibilityHidden(song.isDownloaded)
-                }
-                Spacer()
-                if song.isDownloaded, !song.key.isEmpty {
-                    Text(song.key)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                }
-                Image(systemName: song.isDownloaded ? "chevron.right" : "arrow.down.circle")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            LibraryMediaRow(
+                title: song.title,
+                subtitle: artistName,
+                imageURL: imageURL,
+                imageName: artistName,
+                trailingText: song.key
+            )
         }
         .buttonStyle(.plain)
     }
