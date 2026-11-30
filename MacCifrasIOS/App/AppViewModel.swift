@@ -24,6 +24,7 @@ final class AppViewModel {
     var selectedInstrument: InstrumentKind = .guitar
     var hideTablature: Bool = GlobalReaderSettings.hideTablature
     var hideChords: Bool = GlobalReaderSettings.hideChords
+    var hideChordDiagrams: Bool = GlobalReaderSettings.hideChordDiagrams
     var contentMode: ReaderContentMode = .full
     var scrollSpeed: Double = 1.0
     var isAutoScrolling = false
@@ -560,6 +561,11 @@ final class AppViewModel {
     func setHideChords(_ value: Bool) {
         hideChords = value
         GlobalReaderSettings.hideChords = value
+    }
+
+    func setHideChordDiagrams(_ value: Bool) {
+        hideChordDiagrams = value
+        GlobalReaderSettings.hideChordDiagrams = value
     }
 
     var displayedContentMode: ReaderContentMode {

@@ -34,6 +34,7 @@ public enum ReaderScrollMode: String, CaseIterable, Identifiable, Hashable, Send
 public enum GlobalReaderSettings {
     public static let hideTablatureKey = "hideTablature"
     public static let hideChordsKey = "hideChords"
+    public static let hideChordDiagramsKey = "hideChordDiagrams"
     public static let metronomeBeatsKey = "metronomeBeatsPerMeasure"
 
     public static var hideTablature: Bool {
@@ -44,6 +45,12 @@ public enum GlobalReaderSettings {
     public static var hideChords: Bool {
         get { UserDefaults.standard.bool(forKey: hideChordsKey) }
         set { UserDefaults.standard.set(newValue, forKey: hideChordsKey) }
+    }
+
+    /// When false, the reader shows every chord diagram beside the cifra.
+    public static var hideChordDiagrams: Bool {
+        get { UserDefaults.standard.bool(forKey: hideChordDiagramsKey) }
+        set { UserDefaults.standard.set(newValue, forKey: hideChordDiagramsKey) }
     }
 
     public static var metronomeBeatsPerMeasure: Int {

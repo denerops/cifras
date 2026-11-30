@@ -39,8 +39,8 @@ struct HelpSheetView: View {
                         shortcutSection("Como usar", rows: [
                             ("1.", "Cole um link (⌘V) ou busque na biblioteca (⌥Space)."),
                             ("2.", "Abra o menu lateral (M) para tom, layout, playlist, afinador e metrônomo."),
-                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra; ocultar cifra e tablaturas vale para todas."),
-                            ("4.", "Passe o mouse nos acordes para ver o diagrama e tocar o som; use as setas para outra posição."),
+                            ("3.", "Preferências (tom, colunas, etc.) são lembradas por cifra; ocultar diagramas, cifra e tablaturas vale para todas."),
+                            ("4.", "Os diagramas de todos os acordes ficam à esquerda, na ordem da música. Ocultar diagramas (menu Cifra ou menu lateral) esconde essa coluna. No acorde da cifra, o mouse abre o mesmo diagrama."),
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
                             ("7.", "No menu lateral, abra o afinador (T) para afinar o instrumento pelo microfone."),

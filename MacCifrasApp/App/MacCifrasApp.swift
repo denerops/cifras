@@ -78,6 +78,10 @@ struct MacCifrasApp: App {
 
                 Divider()
 
+                Button("Ocultar/mostrar diagramas") {
+                    NotificationCenter.default.post(name: .macCifrasToggleChordDiagrams, object: nil)
+                }
+
                 Button("Ocultar/mostrar tablaturas") {
                     NotificationCenter.default.post(name: .macCifrasToggleTablature, object: nil)
                 }

@@ -85,6 +85,13 @@ struct ReaderControlsView: View {
                     .disabled(model.fontSize == AppViewModel.defaultFontSize)
 
                     Toggle(isOn: Binding(
+                        get: { model.hideChordDiagrams },
+                        set: { model.setHideChordDiagrams($0) }
+                    )) {
+                        Label("Ocultar diagramas", systemImage: "square.grid.2x2")
+                    }
+
+                    Toggle(isOn: Binding(
                         get: { model.hideChords },
                         set: { model.setHideChords($0) }
                     )) {

@@ -16,6 +16,7 @@ extension Notification.Name {
     static let macCifrasTransposeDown = Notification.Name("macCifrasTransposeDown")
     static let macCifrasTransposeReset = Notification.Name("macCifrasTransposeReset")
     static let macCifrasToggleTablature = Notification.Name("macCifrasToggleTablature")
+    static let macCifrasToggleChordDiagrams = Notification.Name("macCifrasToggleChordDiagrams")
     static let macCifrasShowHelp = Notification.Name("macCifrasShowHelp")
     static let macCifrasShowTuner = Notification.Name("macCifrasShowTuner")
 }
@@ -105,6 +106,9 @@ private struct ReaderNotificationHandlers: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleTablature)) { _ in
                 model.setHideTablature(!model.hideTablature)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .macCifrasToggleChordDiagrams)) { _ in
+                model.setHideChordDiagrams(!model.hideChordDiagrams)
             }
             .onReceive(NotificationCenter.default.publisher(for: .macCifrasShowHelp)) { _ in
                 onShowHelp()

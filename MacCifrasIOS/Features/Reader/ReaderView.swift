@@ -30,11 +30,29 @@ struct ReaderView: View {
 
     private func readerSurface(song: SongDocument) -> some View {
         GeometryReader { geo in
-            continuousReader(song: song, width: geo.size.width)
-                .frame(width: geo.size.width, height: geo.size.height)
-                .onAppear {
-                    refreshLayout(song: song)
+            HStack(alignment: .top, spacing: 0) {
+                if showsChordDiagrams(for: song) {
+                    ChordDiagramRail(
+                        song: song,
+                        instrument: model.selectedInstrument,
+                        transposeSemitones: model.transposeSemitones,
+                        viewportHeight: geo.size.height,
+                        viewportWidth: geo.size.width,
+                        bottomInset: 12,
+                        scrollBottomPadding: 24
+                    )
                 }
+
+                GeometryReader { lyricsGeo in
+                    continuousReader(song: song, width: lyricsGeo.size.width)
+                        .frame(width: lyricsGeo.size.width, height: lyricsGeo.size.height)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .animation(.smooth(duration: 0.2), value: model.hideChordDiagrams)
+            .onAppear {
+                refreshLayout(song: song)
+            }
         }
         .onAppear {
             syncAutoScrollTask()
@@ -68,6 +86,11 @@ struct ReaderView: View {
                 syncAutoScrollTask()
             }
         }
+    }
+
+    private func showsChordDiagrams(for song: SongDocument) -> Bool {
+        !model.hideChordDiagrams
+            && !ChordPresentation.namesInAppearanceOrder(tokens: song.tokens).isEmpty
     }
 
     @ViewBuilder

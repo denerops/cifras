@@ -125,6 +125,13 @@ struct SidebarPanel: View {
     private var displayControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             trailingSwitch(
+                isOn: hideChordDiagramsBinding,
+                title: "Ocultar diagramas",
+                systemImage: "square.grid.2x2",
+                help: "Esconde ou mostra os diagramas de todos os acordes ao lado da cifra"
+            )
+
+            trailingSwitch(
                 isOn: hideChordsBinding,
                 title: "Ocultar cifra",
                 systemImage: "music.note.list",
@@ -421,6 +428,13 @@ struct SidebarPanel: View {
         Binding(
             get: { model.hideChords },
             set: { model.setHideChords($0) }
+        )
+    }
+
+    private var hideChordDiagramsBinding: Binding<Bool> {
+        Binding(
+            get: { model.hideChordDiagrams },
+            set: { model.setHideChordDiagrams($0) }
         )
     }
 

@@ -20,6 +20,7 @@ final class AppViewModel {
     var columnCount: Int = 2
     var hideTablature: Bool = GlobalReaderSettings.hideTablature
     var hideChords: Bool = GlobalReaderSettings.hideChords
+    var hideChordDiagrams: Bool = GlobalReaderSettings.hideChordDiagrams
     var contentMode: ReaderContentMode = .full
     var scrollMode: ReaderScrollMode = .pages
     var scrollSpeed: Double = 1.0
@@ -553,6 +554,11 @@ final class AppViewModel {
     func setHideChords(_ value: Bool) {
         hideChords = value
         GlobalReaderSettings.hideChords = value
+    }
+
+    func setHideChordDiagrams(_ value: Bool) {
+        hideChordDiagrams = value
+        GlobalReaderSettings.hideChordDiagrams = value
     }
 
     var displayedContentMode: ReaderContentMode {

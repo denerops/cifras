@@ -37,14 +37,26 @@ struct ReaderView: View {
 
     private func readerSurface(song: SongDocument) -> some View {
         GeometryReader { geo in
-            Group {
-                if model.scrollMode == .continuous {
-                    continuousReader(song: song, width: geo.size.width)
-                } else {
-                    pagedReader(song: song, width: geo.size.width, height: geo.size.height)
+            HStack(alignment: .top, spacing: 0) {
+                if showsChordDiagrams(for: song) {
+                    ChordDiagramRail(
+                        song: song,
+                        instrument: model.selectedInstrument,
+                        transposeSemitones: model.transposeSemitones,
+                        viewportHeight: geo.size.height,
+                        viewportWidth: geo.size.width,
+                        bottomInset: 12,
+                        scrollBottomPadding: PagePaginator.readerBottomPadding
+                    )
+                }
+
+                GeometryReader { lyricsGeo in
+                    lyrics(song: song, width: lyricsGeo.size.width, height: lyricsGeo.size.height)
+                        .frame(width: lyricsGeo.size.width, height: lyricsGeo.size.height)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .animation(.smooth(duration: 0.2), value: model.hideChordDiagrams)
             .onAppear {
                 refreshLayout(song: song, height: geo.size.height)
             }
@@ -114,6 +126,20 @@ struct ReaderView: View {
             refreshLayout(song: song, height: lastViewportHeight)
         }
         syncAutoScrollTask()
+    }
+
+    private func showsChordDiagrams(for song: SongDocument) -> Bool {
+        !model.hideChordDiagrams
+            && !ChordPresentation.namesInAppearanceOrder(tokens: song.tokens).isEmpty
+    }
+
+    @ViewBuilder
+    private func lyrics(song: SongDocument, width: CGFloat, height: CGFloat) -> some View {
+        if model.scrollMode == .continuous {
+            continuousReader(song: song, width: width)
+        } else {
+            pagedReader(song: song, width: width, height: height)
+        }
     }
 
     @ViewBuilder

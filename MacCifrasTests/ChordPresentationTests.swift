@@ -78,4 +78,105 @@ final class ChordPresentationTests: XCTestCase {
         selection.reset()
         XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 0)
     }
+
+    func testNamesInAppearanceOrderKeepsFirstChordAndSkipsRepeatsAndTablature() {
+        let tokens = [
+            CifraToken(kind: .text("[Intro] ")),
+            CifraToken(kind: .chord("Am")),
+            CifraToken(kind: .text(" ")),
+            CifraToken(kind: .chord("G")),
+            CifraToken(kind: .lineBreak),
+            CifraToken(kind: .chord("Am")),
+            CifraToken(kind: .tablatureChord("F")),
+            CifraToken(kind: .chord("C")),
+            CifraToken(kind: .chord("G")),
+            CifraToken(kind: .chord("")),
+        ]
+
+        XCTAssertEqual(
+            ChordPresentation.namesInAppearanceOrder(tokens: tokens),
+            ["Am", "G", "C"]
+        )
+    }
+
+    func testDiagramRailUsesOneColumnWhenTheHeightFitsEveryCard() {
+        let metrics = ChordDiagramRailLayout.metrics(
+            itemCount: 3,
+            viewportHeight: 400,
+            maxRailWidth: 500,
+            cardWidth: 100,
+            cardHeight: 100,
+            spacing: 0,
+            horizontalInset: 0,
+            verticalInset: 0,
+            bottomInset: 0
+        )
+
+        XCTAssertEqual(metrics.columnCount, 1)
+        XCTAssertEqual(metrics.scale, 1)
+        XCTAssertEqual(metrics.railWidth, 100)
+        XCTAssertEqual(ChordDiagramRailLayout.rows(itemCount: 3, columnCount: 1), [[0], [1], [2]])
+    }
+
+    func testDiagramRailAddsColumnsToFitTheHeightAndReadingOrder() {
+        let metrics = ChordDiagramRailLayout.metrics(
+            itemCount: 5,
+            viewportHeight: 100,
+            maxRailWidth: 500,
+            cardWidth: 100,
+            cardHeight: 100,
+            spacing: 0,
+            horizontalInset: 0,
+            verticalInset: 0,
+            bottomInset: 0
+        )
+
+        XCTAssertEqual(metrics.columnCount, 5)
+        XCTAssertEqual(metrics.railWidth, 500)
+        XCTAssertEqual(
+            ChordDiagramRailLayout.rows(itemCount: 5, columnCount: 5),
+            [[0, 1, 2, 3, 4]]
+        )
+    }
+
+    func testDiagramRailStopsAddingColumnsAtTheWidthBudget() {
+        let metrics = ChordDiagramRailLayout.metrics(
+            itemCount: 5,
+            viewportHeight: 100,
+            maxRailWidth: 250,
+            cardWidth: 100,
+            cardHeight: 100,
+            spacing: 0,
+            horizontalInset: 0,
+            verticalInset: 0,
+            bottomInset: 0
+        )
+
+        XCTAssertEqual(metrics.columnCount, 2)
+        XCTAssertEqual(metrics.railWidth, 200)
+        XCTAssertEqual(
+            ChordDiagramRailLayout.rows(itemCount: 5, columnCount: 2),
+            [[0, 1], [2, 3], [4]]
+        )
+    }
+
+    func testDiagramRailScalesDownWhenOneCardIsWiderThanTheBudget() {
+        let metrics = ChordDiagramRailLayout.metrics(
+            itemCount: 2,
+            viewportHeight: 400,
+            maxRailWidth: 120,
+            cardWidth: 200,
+            cardHeight: 100,
+            spacing: 0,
+            horizontalInset: 0,
+            verticalInset: 0,
+            bottomInset: 0,
+            minimumScale: 0.5
+        )
+
+        XCTAssertEqual(metrics.columnCount, 1)
+        XCTAssertEqual(metrics.scale, 0.6, accuracy: 0.001)
+        XCTAssertEqual(metrics.cardWidth, 120, accuracy: 0.001)
+        XCTAssertEqual(metrics.railWidth, 120, accuracy: 0.001)
+    }
 }
