@@ -2,12 +2,11 @@ import MacCifrasCore
 import SwiftUI
 import UIKit
 
+/// Same thumb as macOS: rounded with one sharper bottom-trailing corner.
 struct ArtistAvatar: View {
     let name: String
     var imageURL: URL?
     var size: CGFloat = 40
-    /// Square artwork, as in a track list. The default mark stays a soft squircle.
-    var asCover: Bool = false
 
     @State private var loadedImage: UIImage?
 
@@ -33,9 +32,9 @@ struct ArtistAvatar: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(clipShape)
+        .clipShape(avatarShape)
         .overlay {
-            clipShape.stroke(Color.white.opacity(asCover ? 0.06 : 0.08), lineWidth: 0.5)
+            avatarShape.stroke(Color.white.opacity(0.08), lineWidth: 0.5)
         }
         .accessibilityHidden(true)
         .task(id: resolvedURL?.absoluteString) {
@@ -53,21 +52,17 @@ struct ArtistAvatar: View {
 
     private var monogram: some View {
         ZStack {
-            if asCover {
-                Color(white: 0.16)
-            } else {
-                LinearGradient(
-                    colors: [
-                        AppTheme.mist,
-                        AppTheme.bloom.opacity(0.85),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
+            LinearGradient(
+                colors: [
+                    AppTheme.mist,
+                    AppTheme.bloom.opacity(0.85),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
             Text(initials)
                 .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
-                .foregroundStyle(asCover ? Color.white.opacity(0.85) : AppTheme.accent.opacity(0.92))
+                .foregroundStyle(AppTheme.accent.opacity(0.92))
         }
     }
 
@@ -79,14 +74,6 @@ struct ArtistAvatar: View {
             return String(parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
         }
         return String(name.prefix(2)).uppercased()
-    }
-
-    private var clipShape: AnyShape {
-        if asCover {
-            AnyShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        } else {
-            AnyShape(avatarShape)
-        }
     }
 
     private var avatarShape: UnevenRoundedRectangle {

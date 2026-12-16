@@ -266,24 +266,23 @@ struct ArtistView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 14) {
             ArtistAvatar(
                 name: resolvedArtist.name,
                 imageURL: resolvedArtist.imageURL,
-                size: 88
+                size: 72
             )
-            .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(resolvedArtist.name)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.75)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(headerCountText)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.62))
                     if isSyncingCatalog {
                         ProgressView()
                             .controlSize(.small)
@@ -333,31 +332,35 @@ private struct ArtistSongRow: View {
     let song: ArtistSongListItem
     let action: () -> Void
 
+    /// Second line under the title: what a player needs before opening the cifra.
+    private var detailText: String {
+        var parts: [String] = []
+        if !song.key.isEmpty { parts.append("Tom \(song.key)") }
+        if song.capo > 0 { parts.append("Capo \(song.capo)") }
+        if parts.isEmpty { return song.isDownloaded ? "Salva" : "Toque para baixar" }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    Text("Toque para baixar")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .opacity(song.isDownloaded ? 0 : 1)
-                        .accessibilityHidden(song.isDownloaded)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(detailText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
                 }
-                Spacer()
-                if song.isDownloaded, !song.key.isEmpty {
-                    Text(song.key)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                }
-                Image(systemName: song.isDownloaded ? "chevron.right" : "arrow.down.circle")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 12)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.35))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

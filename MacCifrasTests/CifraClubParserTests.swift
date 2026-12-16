@@ -33,6 +33,23 @@ final class CifraClubParserTests: XCTestCase {
         )
     }
 
+    func testArtistProfileImageURLReadsOgImagePhoto() {
+        let html = """
+        <meta property="og:image" content="https://akamai.sscdn.co/uploadfile/letras/fotos/3/e/2/4/3e2435c25601df8adbb6cbfe1ab9b73c.jpg"/>
+        """
+        XCTAssertEqual(
+            CifraClubParser().artistProfileImageURL(in: html)?.absoluteString,
+            "https://akamai.sscdn.co/uploadfile/letras/fotos/3/e/2/4/3e2435c25601df8adbb6cbfe1ab9b73c.jpg"
+        )
+    }
+
+    func testArtistProfileImageURLIgnoresNonPhotoOgImage() {
+        let html = """
+        <meta property="og:image" content="https://akamai.sscdn.co/ccn/_next/static/p/favicon/apple-touch-icon.png"/>
+        """
+        XCTAssertNil(CifraClubParser().artistProfileImageURL(in: html))
+    }
+
     func testParseWonderwallNextFixture() throws {
         let html = try loadFixture("wonderwall-next")
         let url = URL(string: "https://www.cifraclub.com.br/oasis/wonderwall/")!

@@ -212,13 +212,26 @@ public struct SongLibrary {
         return parser.artistImageURL(in: html)
     }
 
-    /// Cifra Club song page first, then Spotify artist search when a token is available.
+    /// Artist photo from the artist profile page (`og:image`).
+    public func fetchArtistProfileImage(slug: String) async throws -> URL? {
+        let profileURL = CifraClubParser.artistPageURL(slug: slug)
+        let (html, _) = try await client.fetchHTML(from: profileURL.absoluteString)
+        return parser.artistProfileImageURL(in: html)
+    }
+
+    /// Cifra Club song page first, then the artist profile page, then Spotify
+    /// artist search when a token is available.
     public func resolveArtistImage(
         name: String,
         songURL: URL?,
         spotifyAccessToken: String?
     ) async -> URL? {
         if let songURL, let imageURL = try? await fetchArtistImage(from: songURL) {
+            return imageURL
+        }
+        if let songURL,
+           let slug = CifraClubParser.artistSlug(from: songURL),
+           let imageURL = try? await fetchArtistProfileImage(slug: slug) {
             return imageURL
         }
         guard let spotifyAccessToken, !spotifyAccessToken.isEmpty else { return nil }

@@ -1,5 +1,6 @@
 import MacCifrasCore
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @Bindable var model: AppViewModel
@@ -127,14 +128,16 @@ private struct ReaderScreen: View {
     @Bindable var model: AppViewModel
     @Bindable var spotify: SpotifyPlaybackModel
     @AppStorage("spotify.playerDocked") private var isPlayerDocked = false
+    /// Starts hidden so the bar slides down (Dock-style) once the cifra appears.
+    @State private var isTabBarHidden = true
 
     var body: some View {
         ZStack {
-            AmbientBackground()
+            LibraryAtmosphere()
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                ReaderView(model: model)
+                ReaderView(model: model, onEmptyTap: toggleTabBar)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if !isPlayerDocked {
@@ -151,26 +154,20 @@ private struct ReaderScreen: View {
             }
             .ignoresSafeArea(edges: .bottom)
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                if let song = model.song {
-                    WindowTitleLabel(
-                        title: song.title,
-                        artistName: song.artist,
-                        onArtistTap: { model.openArtistForCurrentSong() }
-                    )
-                }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
+        .background {
+            ZStack {
+                ReaderPopGestureEnabler()
+                TabBarSlideEnabler(isHidden: isTabBarHidden)
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    model.isControlsPresented = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .accessibilityLabel("Controles")
-            }
+            .frame(width: 0, height: 0)
+        }
+        .overlay(alignment: .trailing) {
+            Color.clear
+                .frame(width: 22)
+                .contentShape(Rectangle())
+                .gesture(openControlsGesture)
         }
         .overlay(alignment: .bottomTrailing) {
             if isPlayerDocked {
@@ -197,11 +194,30 @@ private struct ReaderScreen: View {
             spotify.bind(song: model.song)
         }
         .onDisappear {
+            isTabBarHidden = false
             Task { await spotify.stopPlayback() }
         }
         .onChange(of: model.song?.id) { _, _ in
             spotify.bind(song: model.song)
         }
+    }
+
+    /// Tapping an empty part of the cifra brings the bar back (and hides it again).
+    private func toggleTabBar() {
+        isTabBarHidden.toggle()
+    }
+
+    /// Right-edge swipe, the reverse of the system back gesture, opens reader controls.
+    private var openControlsGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .local)
+            .onEnded { value in
+                guard !model.isControlsPresented else { return }
+                let movedLeft = value.translation.width < -44
+                let mostlyHorizontal = abs(value.translation.width) > abs(value.translation.height)
+                if movedLeft && mostlyHorizontal {
+                    model.isControlsPresented = true
+                }
+            }
     }
 }
 
@@ -238,5 +254,140 @@ private struct OpenURLSheet: View {
             .onAppear { focused = true }
         }
         .presentationDetents([.medium])
+    }
+}
+
+/// Keeps the left-edge swipe-back working after the navigation bar is hidden.
+private struct ReaderPopGestureEnabler: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.coordinator = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.coordinator = context.coordinator
+    }
+
+    static func dismantleUIViewController(_ uiViewController: Controller, coordinator: Coordinator) {
+        coordinator.restore(on: uiViewController.navigationController)
+    }
+
+    final class Controller: UIViewController {
+        var coordinator: Coordinator?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            DispatchQueue.main.async { [weak self] in
+                self?.coordinator?.install(on: self?.navigationController)
+            }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            coordinator?.restore(on: navigationController)
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private weak var navigationController: UINavigationController?
+        private weak var previousDelegate: UIGestureRecognizerDelegate?
+
+        func install(on navigationController: UINavigationController?) {
+            guard let navigationController else { return }
+            let pop = navigationController.interactivePopGestureRecognizer
+            if self.navigationController !== navigationController {
+                previousDelegate = pop?.delegate
+                self.navigationController = navigationController
+            }
+            pop?.isEnabled = true
+            pop?.delegate = self
+        }
+
+        func restore(on navigationController: UINavigationController?) {
+            let pop = navigationController?.interactivePopGestureRecognizer
+            if pop?.delegate === self {
+                pop?.delegate = previousDelegate
+            }
+            self.navigationController = nil
+            previousDelegate = nil
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let navigationController else { return false }
+            return navigationController.viewControllers.count > 1
+        }
+    }
+}
+
+/// Slides the real tab bar off the bottom edge, Dock-style, instead of the
+/// system fade used by `.toolbar(.hidden, for: .tabBar)`.
+private struct TabBarSlideEnabler: UIViewControllerRepresentable {
+    let isHidden: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.coordinator = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.coordinator = context.coordinator
+        context.coordinator.apply(isHidden: isHidden, from: uiViewController)
+    }
+
+    static func dismantleUIViewController(_ uiViewController: Controller, coordinator: Coordinator) {
+        coordinator.restore()
+    }
+
+    final class Controller: UIViewController {
+        var coordinator: Coordinator?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                coordinator?.apply(isHidden: coordinator?.desiredHidden ?? true, from: self, force: true)
+            }
+        }
+    }
+
+    final class Coordinator {
+        var desiredHidden = true
+        private var lastApplied: Bool?
+        private weak var tabBar: UITabBar?
+
+        func apply(isHidden: Bool, from controller: UIViewController, force: Bool = false) {
+            desiredHidden = isHidden
+            guard let found = controller.tabBarController?.tabBar else { return }
+            tabBar = found
+            guard force || lastApplied != isHidden else { return }
+            lastApplied = isHidden
+
+            let distance: CGFloat
+            if let window = found.window {
+                distance = window.bounds.height - found.frame.minY + 12
+            } else {
+                distance = found.bounds.height + 40
+            }
+            UIView.animate(
+                withDuration: 0.38,
+                delay: 0,
+                options: [.curveEaseInOut, .allowUserInteraction]
+            ) {
+                found.transform = isHidden
+                    ? CGAffineTransform(translationX: 0, y: max(distance, 0))
+                    : .identity
+            }
+        }
+
+        func restore() {
+            tabBar?.transform = .identity
+            lastApplied = false
+        }
     }
 }

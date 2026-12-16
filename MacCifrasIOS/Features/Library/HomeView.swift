@@ -10,6 +10,8 @@ struct HomeView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    homeHeader
+
                     if model.isLibraryLoading {
                         ProgressView()
                             .controlSize(.large)
@@ -21,10 +23,7 @@ struct HomeView: View {
                         if !model.recentSongs.isEmpty {
                             section(title: "Recentes") {
                                 LibraryGlassList(items: Array(model.recentSongs.prefix(5))) { song in
-                                    SongRow(
-                                        song: song,
-                                        imageURL: artistImageURL(for: song.artistID)
-                                    ) {
+                                    SongRow(song: song, showsCover: false) {
                                         model.openStoredSong(song)
                                     }
                                 }
@@ -75,15 +74,21 @@ struct HomeView: View {
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
         }
-        .navigationTitle("Home")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var homeHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("Home")
+                .font(.largeTitle.weight(.bold))
+                .foregroundStyle(.white)
+            Spacer(minLength: 0)
             if !model.activeArtistDownloads.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
-                }
+                ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 
     private var emptyLibrary: some View {
@@ -110,15 +115,12 @@ struct HomeView: View {
             content()
         }
     }
-
-    private func artistImageURL(for artistID: Int64) -> URL? {
-        model.artists.first(where: { $0.id == artistID })?.imageURL
-    }
 }
 
 struct SongRow: View {
     let song: StoredSongSummary
     var imageURL: URL? = nil
+    var showsCover: Bool = true
     let action: () -> Void
 
     var body: some View {
@@ -128,7 +130,8 @@ struct SongRow: View {
                 subtitle: song.artistName,
                 imageURL: imageURL,
                 imageName: song.artistName,
-                trailingText: song.key
+                trailingText: song.key,
+                showsCover: showsCover
             )
         }
         .buttonStyle(.plain)

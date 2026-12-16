@@ -26,10 +26,14 @@ struct LibraryMediaRow: View {
     var saved: Bool = false
     var trailingText: String? = nil
     var trailingSymbol: String? = nil
+    /// Artist artwork belongs on artist rows; song rows can opt out.
+    var showsCover: Bool = true
 
     var body: some View {
         HStack(spacing: 12) {
-            cover
+            if showsCover {
+                cover
+            }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -84,8 +88,7 @@ struct LibraryMediaRow: View {
             ArtistAvatar(
                 name: imageName.isEmpty ? title : imageName,
                 imageURL: imageURL,
-                size: 48,
-                asCover: true
+                size: 48
             )
         }
     }

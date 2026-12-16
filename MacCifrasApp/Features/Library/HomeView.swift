@@ -29,7 +29,7 @@ struct HomeView: View {
             LibraryAtmosphere()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 22) {
                     header
 
                     if model.isLibraryLoading {
@@ -167,13 +167,9 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Biblioteca")
-                .font(.largeTitle.weight(.semibold))
-            Text("Cifras salvas neste Mac · ⌥⌘C abre a aba do Safari")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
+        Text("Biblioteca")
+            .font(.largeTitle.weight(.bold))
+            .foregroundStyle(.white)
     }
 
     private var emptyLibrary: some View {
@@ -199,9 +195,10 @@ struct HomeView: View {
 
     @ViewBuilder
     private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
             content()
         }
     }
@@ -214,26 +211,25 @@ struct SongRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
                     Text(song.artistName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.62))
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 12)
                 if !song.key.isEmpty {
                     Text(song.key)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.5))
                 }
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -252,26 +248,25 @@ struct ArtistRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
+                ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(resolved.name)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
                     Text(
                         resolved.listCount == 1
                             ? "1 música"
                             : "\(resolved.listCount) músicas"
                     )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.62))
+                        .lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 12)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

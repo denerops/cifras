@@ -1,5 +1,6 @@
 import MacCifrasCore
 import SwiftUI
+import UIKit
 
 struct ArtistView: View {
     @Bindable var model: AppViewModel
@@ -11,6 +12,7 @@ struct ArtistView: View {
     }
 
     @State private var headerAppeared = false
+    @State private var backdropImage: UIImage?
     @State private var isSyncingCatalog = false
     @State private var listFilter: ListFilter = .featured
     @State private var isSearchPresented = false
@@ -46,6 +48,10 @@ struct ArtistView: View {
 
     private var resolvedArtist: StoredArtist {
         model.artists.first(where: { $0.id == artist.id }) ?? artist
+    }
+
+    private var coverURL: URL? {
+        resolvedArtist.imageURL.map(ArtistArtwork.coverURL(from:))
     }
 
     private var headerCountText: String {
@@ -102,11 +108,7 @@ struct ArtistView: View {
                         .padding(.horizontal, 16)
                     } else {
                         LibraryGlassList(items: visibleSongs) { song in
-                            ArtistSongRow(
-                                song: song,
-                                artistName: resolvedArtist.name,
-                                imageURL: resolvedArtist.imageURL
-                            ) {
+                            ArtistSongRow(song: song) {
                                 model.openArtistSong(song)
                             }
                         }
@@ -118,13 +120,15 @@ struct ArtistView: View {
         }
         .scrollContentBackground(.hidden)
         .background {
-            LibraryAtmosphere()
-                .ignoresSafeArea()
+            ZStack {
+                LibraryAtmosphere()
+                blurredBackdrop
+            }
+            .ignoresSafeArea()
         }
         .navigationTitle(resolvedArtist.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(LibraryAtmosphere.screen, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             if !model.activeArtistDownloads.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -138,6 +142,7 @@ struct ArtistView: View {
             isSearchPresented = false
             reloadSongs()
             await model.ensureArtistArtwork(artist)
+            await loadBackdrop()
             withAnimation(.easeOut(duration: 0.35)) {
                 headerAppeared = true
             }
@@ -145,6 +150,9 @@ struct ArtistView: View {
             await model.ensureArtistCatalog(artist)
             isSyncingCatalog = false
             reloadSongs()
+        }
+        .task(id: coverURL?.absoluteString) {
+            await loadBackdrop()
         }
         .onChange(of: resolvedArtist.songCount) { _, _ in
             reloadSongs()
@@ -161,6 +169,50 @@ struct ArtistView: View {
 
     private func reloadSongs() {
         songs = model.songList(for: artist)
+    }
+
+    private func loadBackdrop() async {
+        guard let coverURL else {
+            backdropImage = nil
+            return
+        }
+        if let cached = ArtistImageCache.image(for: coverURL) {
+            backdropImage = cached
+            return
+        }
+        backdropImage = await ArtistImageCache.image(from: coverURL)
+    }
+
+    @ViewBuilder
+    private var blurredBackdrop: some View {
+        let image = backdropImage ?? coverURL.flatMap { ArtistImageCache.image(for: $0) }
+        if let image {
+            // Same recipe as macOS: one blurred cover filling the whole
+            // page, darkened by a canvas gradient from top to bottom.
+            ZStack {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: 32, opaque: true)
+                    .scaleEffect(1.35)
+                    .opacity(0.42)
+
+                LinearGradient(
+                    colors: [
+                        AppTheme.canvas.opacity(0.35),
+                        AppTheme.canvas.opacity(0.72),
+                        AppTheme.canvas.opacity(0.90),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     private var filterBar: some View {
@@ -246,8 +298,7 @@ struct ArtistView: View {
             ArtistAvatar(
                 name: resolvedArtist.name,
                 imageURL: resolvedArtist.imageURL,
-                size: 72,
-                asCover: true
+                size: 72
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -276,19 +327,41 @@ struct ArtistView: View {
 
 private struct ArtistSongRow: View {
     let song: ArtistSongListItem
-    let artistName: String
-    var imageURL: URL?
     let action: () -> Void
+
+    /// Second line under the title: what a player needs before opening the cifra.
+    private var detailText: String {
+        var parts: [String] = []
+        if !song.key.isEmpty { parts.append("Tom \(song.key)") }
+        if song.capo > 0 { parts.append("Capo \(song.capo)") }
+        if parts.isEmpty { return song.isDownloaded ? "Salva" : "Toque para baixar" }
+        return parts.joined(separator: " · ")
+    }
 
     var body: some View {
         Button(action: action) {
-            LibraryMediaRow(
-                title: song.title,
-                subtitle: artistName,
-                imageURL: imageURL,
-                imageName: artistName,
-                trailingText: song.key
-            )
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(song.title)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+
+                    Text(detailText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 12)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.35))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

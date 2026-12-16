@@ -1,7 +1,7 @@
 import MacCifrasCore
 import SwiftUI
 
-/// Every chord diagram for the open song, in first-appearance order, to the left of the cifra.
+/// Every chord diagram for the open song, in song order, including repeated chords.
 struct ChordDiagramRail: View {
     let song: SongDocument
     let instrument: InstrumentKind
@@ -25,9 +25,9 @@ struct ChordDiagramRail: View {
     }
 
     private var entries: [Entry] {
-        ChordPresentation.namesInAppearanceOrder(tokens: song.tokens).map { name in
+        ChordPresentation.namesInAppearanceOrder(tokens: song.tokens).enumerated().map { index, name in
             Entry(
-                id: name,
+                id: "\(index)-\(name)",
                 badge: ChordPresentation.resolve(
                     bodyName: name,
                     transposeSemitones: transposeSemitones,

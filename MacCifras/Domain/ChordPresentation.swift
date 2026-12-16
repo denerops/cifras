@@ -39,14 +39,12 @@ public enum ChordPresentation {
         )
     }
 
-    /// Chord names in the order they first appear in the song body.
-    /// Later repeats are skipped. Tablature markers are not a separate appearance.
+    /// Every chord name in the order it appears in the song body, including repeats.
+    /// Tablature markers are skipped; they restate chords already written in the cifra.
     public static func namesInAppearanceOrder(tokens: [CifraToken]) -> [String] {
-        var seen = Set<String>()
         var ordered: [String] = []
         for token in tokens {
-            guard case .chord(let name) = token.kind else { continue }
-            guard !name.isEmpty, seen.insert(name).inserted else { continue }
+            guard case .chord(let name) = token.kind, !name.isEmpty else { continue }
             ordered.append(name)
         }
         return ordered

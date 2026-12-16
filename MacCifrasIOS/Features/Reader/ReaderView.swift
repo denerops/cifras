@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ReaderView: View {
     @Bindable var model: AppViewModel
+    /// Tap on a non-interactive part of the cifra (toggles the main bar).
+    var onEmptyTap: () -> Void = {}
     @State private var continuousPage: RenderedPage = RenderedPage(columns: [])
     @State private var layoutKey: PageLayoutKey?
     @State private var scrollAnchor = 0
@@ -100,20 +102,30 @@ struct ReaderView: View {
 
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: true) {
-                ContinuousScrollCanvas(
-                    chunks: chunks,
-                    fontSize: model.fontSize,
-                    transposeSemitones: model.transposeSemitones,
-                    instrument: model.selectedInstrument,
-                    song: song,
-                    contentWidth: contentWidth
-                )
-                .frame(width: contentWidth, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 8) {
+                    WindowTitleLabel(
+                        title: song.title,
+                        artistName: song.artist,
+                        onArtistTap: { model.openArtistForCurrentSong() }
+                    )
+                    ContinuousScrollCanvas(
+                        chunks: chunks,
+                        fontSize: model.fontSize,
+                        transposeSemitones: model.transposeSemitones,
+                        instrument: model.selectedInstrument,
+                        song: song,
+                        contentWidth: contentWidth
+                    )
+                    .frame(width: contentWidth, alignment: .topLeading)
+                }
                 .padding(.horizontal, horizontalPadding)
                 .padding(.top, PagePaginator.readerTopPadding)
                 .padding(.bottom, 24)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onTapGesture {
+                onEmptyTap()
+            }
             .onChange(of: scrollAnchor) { _, newValue in
                 withAnimation(.linear(duration: 0.12)) {
                     proxy.scrollTo(Self.scrollID(newValue), anchor: .top)

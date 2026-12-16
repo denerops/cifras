@@ -14,18 +14,18 @@ final class AppViewModel {
     var song: SongDocument?
     var isLoading = false
     var errorMessage: String?
-    var fontSize: Double = 15
+    var fontSize: Double = GlobalReaderSettings.fontSize
     var transposeSemitones: Int = 0
-    var selectedInstrument: InstrumentKind = .guitar
-    var columnCount: Int = 2
+    var selectedInstrument: InstrumentKind = GlobalReaderSettings.instrument
+    var columnCount: Int = GlobalReaderSettings.columnCount
     var hideTablature: Bool = GlobalReaderSettings.hideTablature
     var hideChords: Bool = GlobalReaderSettings.hideChords
     var hideChordDiagrams: Bool = GlobalReaderSettings.hideChordDiagrams
     var contentMode: ReaderContentMode = .full
-    var scrollMode: ReaderScrollMode = .pages
-    var scrollSpeed: Double = 1.0
+    var scrollMode: ReaderScrollMode = GlobalReaderSettings.scrollMode
+    var scrollSpeed: Double = GlobalReaderSettings.scrollSpeed
     var isAutoScrolling = false
-    var metronomeBPM: Int = 90
+    var metronomeBPM: Int = GlobalReaderSettings.metronomeBPM
     var metronomeBeatsPerMeasure: Int = GlobalReaderSettings.metronomeBeatsPerMeasure
     let metronome = MetronomeEngine()
 
@@ -533,16 +533,19 @@ final class AppViewModel {
 
     func increaseFont() {
         fontSize = min(28, fontSize + 1)
+        GlobalReaderSettings.fontSize = fontSize
         schedulePrefsSave()
     }
 
     func decreaseFont() {
         fontSize = max(11, fontSize - 1)
+        GlobalReaderSettings.fontSize = fontSize
         schedulePrefsSave()
     }
 
     func setColumnCount(_ value: Int) {
         columnCount = max(1, min(3, value))
+        GlobalReaderSettings.columnCount = columnCount
         schedulePrefsSave()
     }
 
@@ -567,6 +570,7 @@ final class AppViewModel {
 
     func setSelectedInstrument(_ value: InstrumentKind) {
         selectedInstrument = value
+        GlobalReaderSettings.instrument = value
         schedulePrefsSave()
     }
 
@@ -577,6 +581,7 @@ final class AppViewModel {
 
     func setScrollMode(_ value: ReaderScrollMode) {
         scrollMode = value
+        GlobalReaderSettings.scrollMode = value
         if value == .pages {
             isAutoScrolling = false
         }
@@ -585,16 +590,19 @@ final class AppViewModel {
 
     func setScrollSpeed(_ value: Double) {
         scrollSpeed = min(3.0, max(0.4, value))
+        GlobalReaderSettings.scrollSpeed = scrollSpeed
         schedulePrefsSave()
     }
 
     func setFontSize(_ value: Double) {
         fontSize = min(28, max(11, value.rounded()))
+        GlobalReaderSettings.fontSize = fontSize
         schedulePrefsSave()
     }
 
     func setMetronomeBPM(_ value: Int) {
         metronomeBPM = max(40, min(240, value))
+        GlobalReaderSettings.metronomeBPM = metronomeBPM
         metronome.setBPM(metronomeBPM)
         schedulePrefsSave()
     }
@@ -644,44 +652,20 @@ final class AppViewModel {
         isReaderTitleHidden = false
         refreshPlaylistMembership()
 
-        let preferred = document.availableInstruments.first ?? .guitar
-        if let storedSongID,
-           let prefs = try? store?.loadPrefs(songID: storedSongID) {
-            applyPrefs(prefs, preferredInstrument: preferred)
-        } else if let storedSongID {
-            applyPrefs(
-                .defaults(songID: storedSongID, preferredInstrument: preferred),
-                preferredInstrument: preferred
-            )
-        } else {
-            isApplyingPrefs = true
-            transposeSemitones = 0
-            selectedInstrument = preferred
-            contentMode = .full
-            scrollMode = .pages
-            scrollSpeed = 1.0
-            metronomeBPM = 90
-            isApplyingPrefs = false
-        }
+        selectedInstrument = GlobalReaderSettings.instrument(available: document.availableInstruments)
+        applySongTranspose(songID: storedSongID)
         metronome.setBPM(metronomeBPM)
         metronome.setBeatsPerMeasure(metronomeBeatsPerMeasure)
     }
 
-    private func applyPrefs(_ prefs: ReaderSongPrefs, preferredInstrument: InstrumentKind) {
+    /// Key change is the only control remembered per cifra.
+    private func applySongTranspose(songID: Int64?) {
         isApplyingPrefs = true
-        transposeSemitones = max(-11, min(11, prefs.transpose))
-        columnCount = max(1, min(3, prefs.columnCount))
-        fontSize = min(28, max(11, prefs.fontSize))
-        let allowed = song?.availableInstruments ?? []
-        if allowed.contains(prefs.instrument) {
-            selectedInstrument = prefs.instrument
+        if let songID, let prefs = try? store?.loadPrefs(songID: songID) {
+            transposeSemitones = max(-11, min(11, prefs.transpose))
         } else {
-            selectedInstrument = preferredInstrument
+            transposeSemitones = 0
         }
-        contentMode = prefs.contentMode
-        scrollMode = prefs.scrollMode
-        scrollSpeed = min(3.0, max(0.4, prefs.scrollSpeed))
-        metronomeBPM = max(40, min(240, prefs.metronomeBPM))
         isApplyingPrefs = false
     }
 

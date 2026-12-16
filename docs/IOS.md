@@ -11,7 +11,7 @@ O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
 - Transpose, fonte, conteúdo, tablatura, auto-scroll
 - Diagramas de acorde no toque
 - Afinador (microfone)
-- Metrônomo (BPM por cifra)
+- Metrônomo (BPM global, igual nos demais controles do reader)
 - Compartilhar link do Safari → importa a cifra (Share Extension)
 - Mini player Spotify Connect (Premium; OAuth PKCE + Web API)
 

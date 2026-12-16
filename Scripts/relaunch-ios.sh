@@ -4,9 +4,9 @@
 #
 # A physical device is only registered for a provisioning profile when the
 # build uses -scheme plus -destination. -target ignores -destination, so the
-# team looks like it has no devices. actool still fails asset catalogs
-# without a Simulator runtime, so xcassets stay excluded. Install the
-# Xcode-signed bundle as-is: a later codesign makes the device refuse to launch.
+# team looks like it has no devices. Compile Assets.xcassets in this build so
+# the home-screen icon is inside the bundle Xcode signs. Copying the icon in
+# afterward and signing again installs, then the device refuses to launch.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,9 +50,6 @@ xcodebuild \
   ENABLE_PREVIEWS=NO \
   ENABLE_ON_DEMAND_RESOURCES=NO \
   SUPPORTS_MACCATALYST=NO \
-  EXCLUDED_SOURCE_FILE_NAMES='Assets.xcassets' \
-  ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOLS=NO \
-  ASSETCATALOG_COMPILER_APPICON_NAME= \
   build
 
 APP="$(find "$PRODUCTS" -path '*-iphoneos/MacCifrasIOS.app' -type d -print -quit)"

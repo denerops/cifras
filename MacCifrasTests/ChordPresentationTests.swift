@@ -79,7 +79,7 @@ final class ChordPresentationTests: XCTestCase {
         XCTAssertEqual(selection.index(shapeName: "C", instrument: .guitar), 0)
     }
 
-    func testNamesInAppearanceOrderKeepsFirstChordAndSkipsRepeatsAndTablature() {
+    func testNamesInAppearanceOrderKeepsRepeatsAndSkipsTablature() {
         let tokens = [
             CifraToken(kind: .text("[Intro] ")),
             CifraToken(kind: .chord("Am")),
@@ -95,7 +95,7 @@ final class ChordPresentationTests: XCTestCase {
 
         XCTAssertEqual(
             ChordPresentation.namesInAppearanceOrder(tokens: tokens),
-            ["Am", "G", "C"]
+            ["Am", "G", "Am", "C", "G"]
         )
     }
 

@@ -258,6 +258,33 @@ public struct CifraClubParser: Sendable {
         return nil
     }
 
+    /// Artist photo from the artist profile page (`/{slug}/`), whose `og:image`
+    /// is the artist photo. Song pages cannot reuse this: their `og:image` is
+    /// the album cover, not the artist.
+    public func artistProfileImageURL(in html: String) -> URL? {
+        let patterns = [
+            #"property=["']og:image["'][^>]*?content=["'](https://[^"']+)["']"#,
+            #"content=["'](https://[^"']+)["'][^>]*?property=["']og:image["']"#,
+            #"\\"og:image\\",\\"content\\":\\"(https://[^\\"]+)\\""#,
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            let ns = html as NSString
+            guard let match = regex.firstMatch(in: html, range: NSRange(location: 0, length: ns.length)),
+                  match.numberOfRanges > 1
+            else { continue }
+            let raw = ns.substring(with: match.range(at: 1))
+            if let url = URL(string: raw),
+               url.host?.contains("sscdn") == true,
+               url.path.contains("fotos") {
+                return url
+            }
+        }
+        return nil
+    }
+
     // MARK: - HTML extraction
 
     private func extractPreInnerHTML(from html: String) -> String? {
