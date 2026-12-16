@@ -80,6 +80,13 @@ struct ReaderView: View {
             scrollAnchor = 0
             invalidateLayout()
         }
+        .onChange(of: model.contentMode) { _, _ in
+            scrollAnchor = 0
+            invalidateLayout()
+        }
+        .onChange(of: model.simplifyChords) { _, _ in
+            invalidateLayout()
+        }
         .onChange(of: model.isAutoScrolling) { _, _ in
             syncAutoScrollTask()
         }
@@ -133,14 +140,76 @@ struct ReaderView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if model.isAutoScrolling {
-                Label("Auto-scroll", systemImage: "arrow.down")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .padding(16)
+            VStack(alignment: .trailing, spacing: 8) {
+                if model.isAutoScrolling {
+                    Label("Auto-scroll", systemImage: "arrow.down")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                if model.metronome.isRunning {
+                    metronomeDots
+                }
             }
+            .padding(16)
+        }
+        .overlay(alignment: .bottom) {
+            performanceBar
+        }
+    }
+
+    @ViewBuilder
+    private var metronomeDots: some View {
+        HStack(spacing: 6) {
+            ForEach(1...model.metronomeBeatsPerMeasure, id: \.self) { beat in
+                let isCurrent = model.metronome.currentBeat == beat
+                Circle()
+                    .fill(isCurrent ? AppTheme.accent : Color.white.opacity(0.25))
+                    .frame(width: beat == 1 ? 10 : 8, height: beat == 1 ? 10 : 8)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityLabel("Metrônomo, batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)")
+    }
+
+    @ViewBuilder
+    private var performanceBar: some View {
+        if let index = model.performanceIndex, model.performanceSongs.count > 1 {
+            HStack(spacing: 14) {
+                Button {
+                    model.openPerformanceSong(offset: -1)
+                } label: {
+                    Image(systemName: "backward.fill")
+                }
+                .disabled(index == 0)
+                .accessibilityLabel("Música anterior")
+
+                VStack(spacing: 1) {
+                    Text("\(index + 1) de \(model.performanceSongs.count)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                    if let name = model.performancePlaylistName {
+                        Text(name)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Button {
+                    model.openPerformanceSong(offset: 1)
+                } label: {
+                    Image(systemName: "forward.fill")
+                }
+                .disabled(index >= model.performanceSongs.count - 1)
+                .accessibilityLabel("Próxima música")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, 14)
         }
     }
 

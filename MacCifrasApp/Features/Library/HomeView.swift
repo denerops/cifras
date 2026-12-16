@@ -37,9 +37,20 @@ struct HomeView: View {
                             .controlSize(.large)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
-                    } else if model.recentSongs.isEmpty && model.artists.isEmpty {
+                    } else if model.recentSongs.isEmpty && model.artists.isEmpty && model.favoriteSongs().isEmpty {
                         emptyLibrary
                     } else {
+                        let favorites = model.favoriteSongs()
+                        if !favorites.isEmpty {
+                            section(title: "Favoritos") {
+                                LibraryGlassList(items: favorites) { song in
+                                    SongRow(song: song) {
+                                        model.openStoredSong(song)
+                                    }
+                                }
+                            }
+                        }
+
                         if !model.recentSongs.isEmpty {
                             section(title: "Recentes") {
                                 LibraryGlassList(items: model.recentSongs) { song in
@@ -213,18 +224,18 @@ struct SongRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(song.artistName)
-                        .font(.system(size: 13))
+                        .font(.subheadline)
                         .foregroundStyle(Color.white.opacity(0.62))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 12)
                 if !song.key.isEmpty {
                     Text(song.key)
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .font(.subheadline.weight(.medium).monospaced())
                         .foregroundStyle(Color.white.opacity(0.5))
                 }
             }
@@ -233,6 +244,11 @@ struct SongRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            song.key.isEmpty
+                ? "\(song.title), \(song.artistName)"
+                : "\(song.title), \(song.artistName), tom \(song.key)"
+        )
     }
 }
 
@@ -251,7 +267,7 @@ struct ArtistRow: View {
                 ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(resolved.name)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(
@@ -259,7 +275,7 @@ struct ArtistRow: View {
                             ? "1 música"
                             : "\(resolved.listCount) músicas"
                     )
-                        .font(.system(size: 13))
+                        .font(.subheadline)
                         .foregroundStyle(Color.white.opacity(0.62))
                         .lineLimit(1)
                 }
@@ -270,6 +286,9 @@ struct ArtistRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            "\(resolved.name), \(resolved.listCount == 1 ? "1 música" : "\(resolved.listCount) músicas")"
+        )
         .task(id: artist.id) {
             await model.ensureArtistArtwork(artist)
         }

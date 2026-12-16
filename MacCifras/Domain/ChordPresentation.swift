@@ -30,8 +30,11 @@ public enum ChordPresentation {
         song: SongDocument,
         instrument: InstrumentKind
     ) -> ChordBadgeModel {
-        ChordBadgeModel(
-            displayName: Transpose.chord(bodyName, by: transposeSemitones),
+        let displayed = Transpose.chord(bodyName, by: transposeSemitones)
+        return ChordBadgeModel(
+            displayName: GlobalReaderSettings.simplifyChords
+                ? Transpose.simplified(displayed)
+                : displayed,
             chord: song.chord(named: bodyName),
             instrument: instrument,
             transposeSemitones: transposeSemitones,

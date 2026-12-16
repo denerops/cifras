@@ -152,6 +152,11 @@ final class SpotifyClientTests: XCTestCase {
         let preferred = try XCTUnwrap(SpotifyClient.preferredDevice(in: devices))
         XCTAssertEqual(preferred.id, "phone")
         XCTAssertEqual(preferred.name, "iPhone")
+
+        let macPreferred = try XCTUnwrap(
+            SpotifyClient.preferredDevice(in: devices, preferringType: "Computer")
+        )
+        XCTAssertEqual(macPreferred.id, "mac")
     }
 
     func testPreferredDeviceFallsBackToFirstUsable() {
@@ -161,6 +166,107 @@ final class SpotifyClientTests: XCTestCase {
         ]
         XCTAssertEqual(SpotifyClient.preferredDevice(in: devices)?.id, "b")
         XCTAssertNil(SpotifyClient.preferredDevice(in: []))
+    }
+
+    func testPreferredDeviceSkipsPrivateSession() {
+        let devices = [
+            SpotifyDevice(
+                id: "private",
+                name: "Mac",
+                type: "Computer",
+                isActive: true,
+                isRestricted: false,
+                isPrivateSession: true
+            ),
+            SpotifyDevice(id: "open", name: "Phone", type: "Smartphone", isActive: false, isRestricted: false),
+        ]
+        XCTAssertEqual(SpotifyClient.preferredDevice(in: devices)?.id, "open")
+    }
+
+    func testShouldIgnoreStalePausedPollDuringGrace() {
+        let issued = Date()
+        XCTAssertFalse(
+            SpotifyClient.shouldApplyPolledState(
+                SpotifyPlaybackState(isPlaying: false, trackURI: "spotify:track:x", progressMs: 0),
+                expectingURI: "spotify:track:x",
+                playIssuedAt: issued,
+                now: issued.addingTimeInterval(1.5)
+            )
+        )
+        XCTAssertTrue(
+            SpotifyClient.shouldApplyPolledState(
+                SpotifyPlaybackState(isPlaying: true, trackURI: "spotify:track:x", progressMs: 200),
+                expectingURI: "spotify:track:x",
+                playIssuedAt: issued,
+                now: issued.addingTimeInterval(1.5)
+            )
+        )
+        XCTAssertTrue(
+            SpotifyClient.shouldApplyPolledState(
+                SpotifyPlaybackState(isPlaying: false, trackURI: "spotify:track:x", progressMs: 0),
+                expectingURI: "spotify:track:x",
+                playIssuedAt: issued,
+                now: issued.addingTimeInterval(5)
+            )
+        )
+    }
+
+    func testResolvePlaybackDevicePinsSavedID() {
+        let devices = [
+            SpotifyDevice(id: "phone", name: "iPhone", type: "Smartphone", isActive: true, isRestricted: false),
+            SpotifyDevice(id: "mac", name: "MacBook", type: "Computer", isActive: false, isRestricted: false),
+        ]
+        let pinned = SpotifyClient.resolvePlaybackDevice(
+            in: devices,
+            pinnedID: "mac",
+            preferringType: "Computer"
+        )
+        XCTAssertEqual(pinned?.id, "mac")
+    }
+
+    func testResolvePlaybackDeviceIgnoresWebPlayer() {
+        let devices = [
+            SpotifyDevice(
+                id: "web",
+                name: "Web Player (Chrome)",
+                type: "Computer",
+                isActive: true,
+                isRestricted: false
+            ),
+            SpotifyDevice(id: "mac", name: "MacBook Pro de Dener", type: "Computer", isActive: false, isRestricted: false),
+        ]
+        let resolved = SpotifyClient.resolvePlaybackDevice(
+            in: devices,
+            preferringType: "Computer",
+            preferringName: "MacBook Pro de Dener"
+        )
+        XCTAssertEqual(resolved?.id, "mac")
+    }
+
+    func testResolvePlaybackDeviceReturnsNilWhenOnlyWebPlayer() {
+        let devices = [
+            SpotifyDevice(
+                id: "web",
+                name: "Web Player (Chrome)",
+                type: "Computer",
+                isActive: true,
+                isRestricted: false
+            ),
+        ]
+        XCTAssertNil(
+            SpotifyClient.resolvePlaybackDevice(in: devices, preferringType: "Computer")
+        )
+    }
+
+    func testMergeDevicesAddsPlayerWhenMissingFromList() {
+        let listed = [
+            SpotifyDevice(id: "phone", name: "iPhone", type: "Smartphone", isActive: false, isRestricted: false),
+        ]
+        let player = SpotifyDevice(id: "mac", name: "MacBook", type: "Computer", isActive: true, isRestricted: false)
+        let merged = SpotifyClient.mergeDevices(listed, player: player)
+        XCTAssertEqual(merged.map(\.id), ["phone", "mac"])
+        let resolved = SpotifyClient.resolvePlaybackDevice(in: merged, preferringType: "Computer")
+        XCTAssertEqual(resolved?.id, "mac")
     }
 
     func testBestMatchingArtistImagePrefersExactName() throws {

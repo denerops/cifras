@@ -95,6 +95,15 @@ struct ReaderView: View {
             scrollAnchor = 0
             invalidateLayout(for: song)
         }
+        .onChange(of: model.contentMode) { _, _ in
+            pageIndex = 0
+            scrollAnchor = 0
+            invalidateLayout(for: song)
+        }
+        .onChange(of: model.simplifyChords) { _, _ in
+            pageIndex = 0
+            invalidateLayout(for: song)
+        }
         .onChange(of: model.scrollMode) { _, _ in
             pageIndex = 0
             scrollAnchor = 0

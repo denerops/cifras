@@ -20,10 +20,22 @@ struct SettingsView: View {
                     Text("Ocultar cifra")
                 }
                 Toggle(isOn: Binding(
+                    get: { model.contentMode == .chordsOnly },
+                    set: { model.setChordsOnly($0) }
+                )) {
+                    Text("Só acordes")
+                }
+                Toggle(isOn: Binding(
                     get: { model.hideTablature },
                     set: { model.setHideTablature($0) }
                 )) {
                     Text("Ocultar tablaturas")
+                }
+                Toggle(isOn: Binding(
+                    get: { model.simplifyChords },
+                    set: { model.setSimplifyChords($0) }
+                )) {
+                    Text("Acordes simplificados")
                 }
             }
 
@@ -40,6 +52,15 @@ struct SettingsView: View {
                 Button("Abrir URL") {
                     model.isOpenURLPresented = true
                 }
+                ShareLink(item: model.libraryBackupText()) {
+                    Label("Exportar backup", systemImage: "square.and.arrow.up")
+                }
+            }
+
+            Section("Ajuda") {
+                Text("No Safari, use Compartilhar → Cifras para importar uma página do Cifra Club. Na cifra, o botão de controles (canto superior direito) abre tom, metrônomo e favoritos.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Configurações")

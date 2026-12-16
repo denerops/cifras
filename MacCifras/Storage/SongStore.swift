@@ -420,6 +420,125 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    public func renamePlaylist(id: Int64, name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw SongStoreError.prepareFailed("Nome da playlist vazio.") }
+        try queue.sync {
+            let statement = try prepare("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?;")
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, trimmed)
+            bind(statement, 2, Date().timeIntervalSince1970)
+            bind(statement, 3, id)
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
+    /// Persists a new order for the songs of a playlist (setlist order).
+    public func reorderPlaylistSongs(playlistID: Int64, songIDs: [Int64]) throws {
+        try queue.sync {
+            for (index, songID) in songIDs.enumerated() {
+                let statement = try prepare(
+                    "UPDATE playlist_songs SET sort_index = ? WHERE playlist_id = ? AND song_id = ?;"
+                )
+                defer { sqlite3_finalize(statement) }
+                bind(statement, 1, Int64(index))
+                bind(statement, 2, playlistID)
+                bind(statement, 3, songID)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            }
+        }
+    }
+
+    public func setFavorite(songID: Int64, isFavorite: Bool) throws {
+        try queue.sync {
+            if isFavorite {
+                let statement = try prepare(
+                    "INSERT INTO song_favorites (song_id, added_at) VALUES (?, ?) ON CONFLICT(song_id) DO NOTHING;"
+                )
+                defer { sqlite3_finalize(statement) }
+                bind(statement, 1, songID)
+                bind(statement, 2, Date().timeIntervalSince1970)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            } else {
+                let statement = try prepare("DELETE FROM song_favorites WHERE song_id = ?;")
+                defer { sqlite3_finalize(statement) }
+                bind(statement, 1, songID)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            }
+        }
+    }
+
+    public func favoriteSongIDs() throws -> Set<Int64> {
+        try queue.sync {
+            let statement = try prepare("SELECT song_id FROM song_favorites;")
+            defer { sqlite3_finalize(statement) }
+            var ids = Set<Int64>()
+            while sqlite3_step(statement) == SQLITE_ROW {
+                ids.insert(sqlite3_column_int64(statement, 0))
+            }
+            return ids
+        }
+    }
+
+    public func favoriteSongs() throws -> [StoredSongSummary] {
+        try queue.sync {
+            let sql = """
+            SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
+            FROM song_favorites f
+            JOIN songs s ON s.id = f.song_id
+            JOIN artists a ON a.id = s.artist_id
+            ORDER BY f.added_at DESC;
+            """
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            return mapSongSummaries(statement)
+        }
+    }
+
+    public func songNote(songID: Int64) throws -> String {
+        try queue.sync {
+            let statement = try prepare("SELECT text FROM song_notes WHERE song_id = ?;")
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, songID)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return "" }
+            return columnText(statement, 0)
+        }
+    }
+
+    public func setSongNote(songID: Int64, text: String) throws {
+        try queue.sync {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                let statement = try prepare("DELETE FROM song_notes WHERE song_id = ?;")
+                defer { sqlite3_finalize(statement) }
+                bind(statement, 1, songID)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            } else {
+                let statement = try prepare("""
+                INSERT INTO song_notes (song_id, text, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(song_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at;
+                """)
+                defer { sqlite3_finalize(statement) }
+                bind(statement, 1, songID)
+                bind(statement, 2, trimmed)
+                bind(statement, 3, Date().timeIntervalSince1970)
+                guard sqlite3_step(statement) == SQLITE_DONE else {
+                    throw SongStoreError.stepFailed(errmsg())
+                }
+            }
+        }
+    }
+
     public func playlistIDsContaining(songID: Int64) throws -> Set<Int64> {
         try queue.sync {
             let sql = "SELECT playlist_id FROM playlist_songs WHERE song_id = ?;"
@@ -1002,6 +1121,19 @@ public final class SongStore: @unchecked Sendable {
         """)
         try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_playlist ON playlist_songs(playlist_id);")
         try execute("CREATE INDEX IF NOT EXISTS idx_playlist_songs_song ON playlist_songs(song_id);")
+        try execute("""
+        CREATE TABLE IF NOT EXISTS song_favorites (
+          song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+          added_at REAL NOT NULL
+        );
+        """)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS song_notes (
+          song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+          text TEXT NOT NULL,
+          updated_at REAL NOT NULL
+        );
+        """)
 
         let version = readUserVersion()
         if version < Self.schemaUserVersion {

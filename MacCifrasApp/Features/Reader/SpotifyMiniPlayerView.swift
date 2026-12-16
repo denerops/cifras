@@ -45,6 +45,8 @@ struct SpotifyMiniPlayerView: View {
         .padding(.bottom, 14)
         .frame(maxWidth: 340, alignment: .trailing)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(playerAccessibilityLabel)
         .onHover { isHovering = $0 }
         .animation(.smooth(duration: 0.18), value: showsSeekControls)
         .animation(.smooth(duration: 0.18), value: playback.isPlaying)
@@ -241,6 +243,18 @@ struct SpotifyMiniPlayerView: View {
         .glassEffect(.regular.interactive(), in: .circle)
         .disabled(playback.isBusy)
         .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private var playerAccessibilityLabel: String {
+        if let track = playback.resolvedTrack {
+            let state = playback.isPlaying ? "tocando" : "pausado"
+            return "Spotify, \(track.name), \(track.artistName), \(state)"
+        }
+        if let error = playback.errorMessage {
+            return "Spotify, \(error)"
+        }
+        return "Spotify"
     }
 
     private var clientIDSheet: some View {

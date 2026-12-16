@@ -29,11 +29,24 @@ public struct SpotifyPlaybackState: Hashable, Sendable {
     public var isPlaying: Bool
     public var trackURI: String?
     public var progressMs: Int
+    public var deviceID: String?
+    public var device: SpotifyDevice?
+    public var isPrivateSession: Bool
 
-    public init(isPlaying: Bool, trackURI: String? = nil, progressMs: Int = 0) {
+    public init(
+        isPlaying: Bool,
+        trackURI: String? = nil,
+        progressMs: Int = 0,
+        deviceID: String? = nil,
+        device: SpotifyDevice? = nil,
+        isPrivateSession: Bool = false
+    ) {
         self.isPlaying = isPlaying
         self.trackURI = trackURI
         self.progressMs = progressMs
+        self.deviceID = deviceID ?? device?.id
+        self.device = device
+        self.isPrivateSession = isPrivateSession
     }
 }
 
@@ -43,17 +56,36 @@ public struct SpotifyDevice: Identifiable, Hashable, Sendable {
     public let type: String
     public let isActive: Bool
     public let isRestricted: Bool
+    public let isPrivateSession: Bool
 
-    public init(id: String, name: String, type: String, isActive: Bool, isRestricted: Bool) {
+    public init(
+        id: String,
+        name: String,
+        type: String,
+        isActive: Bool,
+        isRestricted: Bool,
+        isPrivateSession: Bool = false
+    ) {
         self.id = id
         self.name = name
         self.type = type
         self.isActive = isActive
         self.isRestricted = isRestricted
+        self.isPrivateSession = isPrivateSession
     }
 
     public var canAcceptPlayback: Bool {
-        !isRestricted
+        !isRestricted && !isPrivateSession
+    }
+
+    /// Browser Connect targets are typed as Computer and steal play from the desktop app.
+    public var isLikelyWebPlayer: Bool {
+        let n = name.lowercased()
+        return n.contains("web player") || n.contains("spotify web")
+    }
+
+    public var isComputer: Bool {
+        type.caseInsensitiveCompare("Computer") == .orderedSame
     }
 }
 
@@ -81,7 +113,9 @@ public enum SpotifyError: LocalizedError, Sendable, Equatable {
     case tokenExchangeFailed(String)
     case httpStatus(Int, String?)
     case noActiveDevice
+    case playbackDidNotStart
     case premiumRequired
+    case privateSession
     case trackNotFound
     case transport(String)
 
@@ -113,8 +147,12 @@ public enum SpotifyError: LocalizedError, Sendable, Equatable {
             return body.map { "Erro Spotify HTTP \(code): \($0)" } ?? "Erro Spotify HTTP \(code)."
         case .noActiveDevice:
             return "Abra o app Spotify neste Mac (ou no celular) e tente de novo."
+        case .playbackDidNotStart:
+            return "O Spotify está aberto, mas o Connect não iniciou. Dê play uma vez no Spotify e tente de novo."
         case .premiumRequired:
             return "Spotify Premium é necessário para controlar a reprodução."
+        case .privateSession:
+            return "Desative a sessão privada no Spotify para controlar a reprodução."
         case .trackNotFound:
             return "Não achei essa música no Spotify."
         case .transport(let message):

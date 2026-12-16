@@ -17,12 +17,23 @@ struct HomeView: View {
                             .controlSize(.large)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
-                    } else if model.recentSongs.isEmpty && model.artists.isEmpty {
+                    } else if model.recentSongs.isEmpty && model.artists.isEmpty && model.favoriteSongs().isEmpty {
                         emptyLibrary
                     } else {
+                        let favorites = model.favoriteSongs()
+                        if !favorites.isEmpty {
+                            section(title: "Favoritos") {
+                                LibraryGlassList(items: Array(favorites.prefix(8))) { song in
+                                    SongRow(song: song, showsCover: false) {
+                                        model.openStoredSong(song)
+                                    }
+                                }
+                            }
+                        }
+
                         if !model.recentSongs.isEmpty {
                             section(title: "Recentes") {
-                                LibraryGlassList(items: Array(model.recentSongs.prefix(5))) { song in
+                                LibraryGlassList(items: model.recentSongs) { song in
                                     SongRow(song: song, showsCover: false) {
                                         model.openStoredSong(song)
                                     }
@@ -98,6 +109,14 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
             Text("Nenhuma cifra salva ainda")
                 .font(.title3.weight(.medium))
+            Text("No Safari, compartilhe uma página do Cifra Club com o Cifras — ou cole o link na aba Buscar.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button("Abrir Buscar") {
+                model.selectedTab = .search
+            }
+            .buttonStyle(.borderedProminent)
         }
         .padding(24)
         .frame(maxWidth: .infinity)

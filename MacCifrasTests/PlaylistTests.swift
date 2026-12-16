@@ -44,6 +44,43 @@ final class PlaylistTests: XCTestCase {
         XCTAssertTrue(try store.songsInPlaylist(playlistID: playlist.id).isEmpty)
     }
 
+    func testRenameReorderFavoriteAndNote() throws {
+        let dbURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("playlists-extra-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: dbURL) }
+
+        let store = try SongStore(databaseURL: dbURL)
+        func addSong(id: String, title: String) throws -> StoredSongSummary {
+            try store.upsert(song: SongDocument(
+                id: id, title: title, artist: "Oasis", key: "Em", capo: 0, tuning: "",
+                sourceURL: URL(string: "https://www.cifraclub.com.br/oasis/\(id)/")!,
+                tokens: [], chords: []
+            ))
+        }
+        let first = try addSong(id: "1", title: "One")
+        let second = try addSong(id: "2", title: "Two")
+
+        let playlist = try store.createPlaylist(name: "Show")
+        try store.addSongToPlaylist(playlistID: playlist.id, songID: first.id)
+        try store.addSongToPlaylist(playlistID: playlist.id, songID: second.id)
+        try store.reorderPlaylistSongs(playlistID: playlist.id, songIDs: [second.id, first.id])
+        XCTAssertEqual(try store.songsInPlaylist(playlistID: playlist.id).map(\.title), ["Two", "One"])
+
+        try store.renamePlaylist(id: playlist.id, name: "Show 2")
+        XCTAssertEqual(try store.playlists().first?.name, "Show 2")
+
+        try store.setFavorite(songID: first.id, isFavorite: true)
+        XCTAssertEqual(try store.favoriteSongIDs(), [first.id])
+        XCTAssertEqual(try store.favoriteSongs().map(\.title), ["One"])
+        try store.setFavorite(songID: first.id, isFavorite: false)
+        XCTAssertTrue(try store.favoriteSongs().isEmpty)
+
+        try store.setSongNote(songID: first.id, text: "Entrar no refrão baixo")
+        XCTAssertEqual(try store.songNote(songID: first.id), "Entrar no refrão baixo")
+        try store.setSongNote(songID: first.id, text: " ")
+        XCTAssertEqual(try store.songNote(songID: first.id), "")
+    }
+
     func testDeletePlaylistCascades() throws {
         let dbURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("playlists-cascade-\(UUID().uuidString).sqlite")

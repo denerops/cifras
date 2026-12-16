@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import SystemConfiguration
+#endif
 
 public enum SpotifyConfig: Sendable {
     public static let redirectURI = "maccifras://spotify/callback"
@@ -12,6 +15,44 @@ public enum SpotifyConfig: Sendable {
         "user-modify-playback-state",
         "user-read-currently-playing",
     ].joined(separator: " ")
+
+    /// Connect device type to wake first (desktop on Mac, phone on iOS).
+    public static var preferredDeviceType: String {
+        #if os(macOS)
+        "Computer"
+        #else
+        "Smartphone"
+        #endif
+    }
+
+    /// System computer name, used to match this Mac's Spotify Connect device.
+    public static var localComputerName: String? {
+        #if os(macOS)
+        if let name = SCDynamicStoreCopyComputerName(nil, nil) as String?, !name.isEmpty {
+            return name
+        }
+        return Host.current().localizedName
+        #else
+        return nil
+        #endif
+    }
+
+    private static let pinnedDeviceIDKey = "spotify.pinnedDeviceID"
+    private static let pinnedDeviceNameKey = "spotify.pinnedDeviceName"
+
+    public static func loadPinnedDevice() -> (id: String, name: String)? {
+        let id = UserDefaults.standard.string(forKey: pinnedDeviceIDKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !id.isEmpty else { return nil }
+        let name = UserDefaults.standard.string(forKey: pinnedDeviceNameKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return (id, name)
+    }
+
+    public static func savePinnedDevice(id: String, name: String) {
+        UserDefaults.standard.set(id, forKey: pinnedDeviceIDKey)
+        UserDefaults.standard.set(name, forKey: pinnedDeviceNameKey)
+    }
 
     /// Bundle / Info.plist key for the Spotify Developer Client ID.
     public static let clientIDKey = "SpotifyClientID"

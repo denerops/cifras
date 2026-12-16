@@ -21,6 +21,7 @@ final class AppViewModel {
     var hideTablature: Bool = GlobalReaderSettings.hideTablature
     var hideChords: Bool = GlobalReaderSettings.hideChords
     var hideChordDiagrams: Bool = GlobalReaderSettings.hideChordDiagrams
+    var simplifyChords: Bool = GlobalReaderSettings.simplifyChords
     var contentMode: ReaderContentMode = .full
     var scrollMode: ReaderScrollMode = GlobalReaderSettings.scrollMode
     var scrollSpeed: Double = GlobalReaderSettings.scrollSpeed
@@ -36,11 +37,19 @@ final class AppViewModel {
     var playlists: [StoredPlaylist] = []
     /// Playlist ids that contain the cifra currently open in the reader.
     var playlistMembership: Set<Int64> = []
+    var favoriteSongIDs: Set<Int64> = []
+    var performancePlaylistName: String?
+    var performanceSongs: [StoredSongSummary] = []
+    var currentSongNote: String = ""
     var searchQuery: String = ""
     var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
+    var remoteSearchHits: [CifraClubSearchHit] = []
+    var isRemoteSearching = false
     var isSpotlightPresented = false
     var isReaderTitleHidden = false
     var path: [LibraryRoute] = []
+    private var remoteSearchTask: Task<Void, Never>?
+    private let remoteSearchClient = CifraClubSearchClient()
     /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
     var artistDownloadProgressByID: [Int64: ArtistDownloadProgress] = [:]
     let chordShapeSelection = ChordShapeSelection()
@@ -64,6 +73,8 @@ final class AppViewModel {
     private var downloadProgressClearTasks: [Int64: Task<Void, Never>] = [:]
 
     init(store: SongStore? = nil) {
+        GlobalReaderSettings.startCloudSync()
+        observeCloudPreferenceChanges()
         if let store {
             self.store = store
             self.library = SongLibrary(store: store)
@@ -73,6 +84,34 @@ final class AppViewModel {
         }
         isLibraryLoading = true
         Task { await self.openPersistentStore() }
+    }
+
+    private func observeCloudPreferenceChanges() {
+        NotificationCenter.default.addObserver(
+            forName: .globalReaderSettingsDidChangeFromCloud,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reloadGlobalSettingsFromDefaults()
+            }
+        }
+    }
+
+    func reloadGlobalSettingsFromDefaults() {
+        hideTablature = GlobalReaderSettings.hideTablature
+        hideChords = GlobalReaderSettings.hideChords
+        hideChordDiagrams = GlobalReaderSettings.hideChordDiagrams
+        simplifyChords = GlobalReaderSettings.simplifyChords
+        fontSize = GlobalReaderSettings.fontSize
+        columnCount = GlobalReaderSettings.columnCount
+        scrollMode = GlobalReaderSettings.scrollMode
+        scrollSpeed = GlobalReaderSettings.scrollSpeed
+        metronomeBPM = GlobalReaderSettings.metronomeBPM
+        metronomeBeatsPerMeasure = GlobalReaderSettings.metronomeBeatsPerMeasure
+        selectedInstrument = GlobalReaderSettings.instrument
+        metronome.setBPM(metronomeBPM)
+        metronome.setBeatsPerMeasure(metronomeBeatsPerMeasure)
     }
 
     private func openPersistentStore() async {
@@ -139,6 +178,17 @@ final class AppViewModel {
         return Transpose.key(key, by: transposeSemitones)
     }
 
+    var capoPlayHint: String? {
+        guard let song else { return nil }
+        let key = SongKey.normalized(song.key)
+        guard !key.isEmpty else { return nil }
+        return Transpose.capoPlayHint(
+            originalKey: key,
+            songCapo: song.capo,
+            transposeSemitones: transposeSemitones
+        )
+    }
+
     var instrumentsForPicker: [InstrumentKind] {
         if let available = song?.availableInstruments, !available.isEmpty {
             return available
@@ -172,6 +222,7 @@ final class AppViewModel {
             artists = try store.artists()
             recentArtists = try store.recentArtists(limit: 10)
             playlists = try store.playlists()
+            favoriteSongIDs = try store.favoriteSongIDs()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -195,6 +246,9 @@ final class AppViewModel {
         isSpotlightPresented = false
         searchQuery = ""
         searchResults = LibrarySearchResults(artists: [], songs: [])
+        remoteSearchHits = []
+        remoteSearchTask?.cancel()
+        isRemoteSearching = false
     }
 
     func openArtist(_ artist: StoredArtist) {
@@ -264,6 +318,129 @@ final class AppViewModel {
         }
     }
 
+    func toggleCurrentSongInPlaylist(_ playlistID: Int64) {
+        if playlistMembership.contains(playlistID) {
+            guard let songID = storedSongID, let store else { return }
+            do {
+                try store.removeSongFromPlaylist(playlistID: playlistID, songID: songID)
+                refreshLibrary()
+                playlistMembership.remove(playlistID)
+            } catch { errorMessage = error.localizedDescription }
+        } else {
+            addCurrentSongToPlaylist(playlistID)
+        }
+    }
+
+    func renamePlaylist(id: Int64, name: String) {
+        guard let store else { return }
+        do { try store.renamePlaylist(id: id, name: name); refreshLibrary() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func deletePlaylist(id: Int64) {
+        guard let store else { return }
+        do {
+            try store.deletePlaylist(id: id)
+            performanceSongs = []; performancePlaylistName = nil
+            refreshLibrary()
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    func removeSong(_ song: StoredSongSummary, fromPlaylist playlistID: Int64) {
+        guard let store else { return }
+        do { try store.removeSongFromPlaylist(playlistID: playlistID, songID: song.id); refreshLibrary() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func reorderPlaylist(playlistID: Int64, songs newOrder: [StoredSongSummary]) {
+        guard let store else { return }
+        do { try store.reorderPlaylistSongs(playlistID: playlistID, songIDs: newOrder.map(\.id)); refreshLibrary() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    var isFavoriteCurrentSong: Bool {
+        guard let storedSongID else { return false }
+        return favoriteSongIDs.contains(storedSongID)
+    }
+
+    func toggleFavoriteCurrentSong() {
+        guard let songID = storedSongID, let store else { return }
+        do {
+            try store.setFavorite(songID: songID, isFavorite: !favoriteSongIDs.contains(songID))
+            refreshLibrary()
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    func favoriteSongs() -> [StoredSongSummary] {
+        guard let store else { return [] }
+        return (try? store.favoriteSongs()) ?? []
+    }
+
+    func setCurrentSongNote(_ text: String) {
+        guard let songID = storedSongID, let store else { return }
+        currentSongNote = text
+        do { try store.setSongNote(songID: songID, text: text) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Plain-text cifra with the current transposition applied, for sharing/export.
+    func currentSongExportText() -> String? {
+        guard let song else { return nil }
+        var lines: [String] = [song.title, song.artist]
+        if !displayedKey.isEmpty { lines.append("Tom: \(displayedKey)") }
+        lines.append("")
+        var body = ""
+        for token in song.tokens {
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                body += value
+            case .chord(let name), .tablatureChord(let name):
+                body += ChordPresentation.resolve(
+                    bodyName: name,
+                    transposeSemitones: transposeSemitones,
+                    song: song,
+                    instrument: selectedInstrument
+                ).displayName
+            case .lineBreak:
+                body += "\n"
+            }
+        }
+        lines.append(body)
+        return lines.joined(separator: "\n")
+    }
+
+    func copyCurrentSongExportText() {
+        guard let text = currentSongExportText() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // MARK: Performance (setlist)
+
+    var performanceIndex: Int? {
+        guard let storedSongID else { return nil }
+        return performanceSongs.firstIndex { $0.id == storedSongID }
+    }
+
+    private var startingPerformance = false
+
+    func startPerformance(playlistName: String, songs: [StoredSongSummary], startingAt song: StoredSongSummary) {
+        performancePlaylistName = playlistName
+        performanceSongs = songs
+        startingPerformance = true
+        openStoredSong(song)
+        startingPerformance = false
+    }
+
+    func openPerformanceSong(offset: Int) {
+        guard let index = performanceIndex else { return }
+        let target = index + offset
+        guard performanceSongs.indices.contains(target) else { return }
+        startingPerformance = true
+        openStoredSong(performanceSongs[target])
+        startingPerformance = false
+    }
+
     func openArtistForCurrentSong() {
         guard let song else { return }
         do {
@@ -298,6 +475,10 @@ final class AppViewModel {
     }
 
     private func openStoredSong(id: Int64) {
+        if !startingPerformance {
+            performanceSongs = []
+            performancePlaylistName = nil
+        }
         isLoading = true
         errorMessage = nil
         Task {
@@ -319,7 +500,7 @@ final class AppViewModel {
                     await load(from: sourceURL.absoluteString)
                 case .ready(let document):
                     present(document, storedSongID: id)
-                    path.removeAll()
+                    // Keep artist/playlist under the reader so Back returns there.
                     refreshLibrary()
                 }
             } catch {
@@ -355,7 +536,6 @@ final class AppViewModel {
             )
             let songID = try? store.songID(forSourceURL: document.sourceURL)
             present(document, storedSongID: songID)
-            path.removeAll()
             refreshLibrary()
         } catch {
             errorMessage = error.localizedDescription
@@ -426,14 +606,73 @@ final class AppViewModel {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             searchResults = LibrarySearchResults(artists: [], songs: [])
+            remoteSearchHits = []
+            remoteSearchTask?.cancel()
+            isRemoteSearching = false
             return
         }
-        guard let store else { return }
-        do {
-            searchResults = try store.search(query)
-        } catch {
-            errorMessage = error.localizedDescription
+        if let store {
+            do {
+                searchResults = try store.search(query)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
+        scheduleRemoteSearch(query: query)
+    }
+
+    private func scheduleRemoteSearch(query: String) {
+        remoteSearchTask?.cancel()
+        guard query.count >= 2, !SongLibrary.looksLikeCifraClubURL(query) else {
+            remoteSearchHits = []
+            isRemoteSearching = false
+            return
+        }
+        isRemoteSearching = true
+        remoteSearchTask = Task { [remoteSearchClient] in
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled else { return }
+            do {
+                let hits = try await remoteSearchClient.search(query: query, limit: 10)
+                guard !Task.isCancelled else { return }
+                let localURLs = Set(searchResults.songs.map(\.sourceURL.absoluteString))
+                remoteSearchHits = hits.filter { !localURLs.contains($0.sourceURL.absoluteString) }
+                isRemoteSearching = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                remoteSearchHits = []
+                isRemoteSearching = false
+            }
+        }
+    }
+
+    func openRemoteSearchHit(_ hit: CifraClubSearchHit) {
+        closeSearch()
+        Task { await load(from: hit.sourceURL.absoluteString) }
+    }
+
+    /// Text backup of playlists, favorites and local song URLs for sharing.
+    func libraryBackupText() -> String {
+        var lines: [String] = ["# Cifras backup", ""]
+        let favorites = favoriteSongs()
+        if !favorites.isEmpty {
+            lines.append("## Favoritos")
+            for song in favorites {
+                lines.append("- \(song.artistName) — \(song.title) | \(song.sourceURL.absoluteString)")
+            }
+            lines.append("")
+        }
+        for playlist in playlists {
+            lines.append("## Playlist: \(playlist.name)")
+            for song in songs(for: playlist) {
+                lines.append("- \(song.artistName) — \(song.title) | \(song.sourceURL.absoluteString)")
+            }
+            lines.append("")
+        }
+        if lines.count <= 2 {
+            lines.append("(Biblioteca vazia)")
+        }
+        return lines.joined(separator: "\n")
     }
 
     func songs(for artist: StoredArtist) -> [StoredSongSummary] {
@@ -557,6 +796,19 @@ final class AppViewModel {
     func setHideChords(_ value: Bool) {
         hideChords = value
         GlobalReaderSettings.hideChords = value
+        if value, contentMode == .chordsOnly {
+            contentMode = .full
+        }
+    }
+
+    func setChordsOnly(_ enabled: Bool) {
+        if enabled {
+            hideChords = false
+            GlobalReaderSettings.hideChords = false
+            contentMode = .chordsOnly
+        } else if contentMode == .chordsOnly {
+            contentMode = .full
+        }
     }
 
     func setHideChordDiagrams(_ value: Bool) {
@@ -564,8 +816,28 @@ final class AppViewModel {
         GlobalReaderSettings.hideChordDiagrams = value
     }
 
+    func setSimplifyChords(_ value: Bool) {
+        simplifyChords = value
+        GlobalReaderSettings.simplifyChords = value
+    }
+
+    private var tapTempoTimestamps: [Date] = []
+
+    /// Sets the metronome BPM from repeated taps (average interval).
+    func tapTempo() {
+        let now = Date()
+        tapTempoTimestamps = tapTempoTimestamps.filter { now.timeIntervalSince($0) < 2.5 }
+        tapTempoTimestamps.append(now)
+        guard tapTempoTimestamps.count >= 2,
+              let first = tapTempoTimestamps.first else { return }
+        let average = now.timeIntervalSince(first) / Double(tapTempoTimestamps.count - 1)
+        guard average > 0 else { return }
+        setMetronomeBPM(Int((60 / average).rounded()))
+    }
+
     var displayedContentMode: ReaderContentMode {
-        hideChords ? .lyricsOnly : .full
+        if hideChords { return .lyricsOnly }
+        return contentMode == .chordsOnly ? .chordsOnly : .full
     }
 
     func setSelectedInstrument(_ value: InstrumentKind) {
@@ -629,7 +901,8 @@ final class AppViewModel {
         schedulePrefsSave()
     }
 
-    private func leaveReader() {
+    /// Leaves the reader and returns to the artist/playlist underneath (if any).
+    func closeReader() {
         prefsSaveTask?.cancel()
         savePrefsNow()
         metronome.stop()
@@ -637,7 +910,16 @@ final class AppViewModel {
         song = nil
         storedSongID = nil
         playlistMembership = []
+        currentSongNote = ""
         transposeSemitones = 0
+        if !startingPerformance {
+            performanceSongs = []
+            performancePlaylistName = nil
+        }
+    }
+
+    private func leaveReader() {
+        closeReader()
     }
 
     private func present(_ document: SongDocument, storedSongID: Int64?) {
@@ -651,6 +933,7 @@ final class AppViewModel {
         self.storedSongID = storedSongID
         isReaderTitleHidden = false
         refreshPlaylistMembership()
+        currentSongNote = storedSongID.flatMap { try? store?.songNote(songID: $0) } ?? ""
 
         selectedInstrument = GlobalReaderSettings.instrument(available: document.availableInstruments)
         applySongTranspose(songID: storedSongID)

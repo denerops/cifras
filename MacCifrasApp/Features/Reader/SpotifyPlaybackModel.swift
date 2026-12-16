@@ -27,6 +27,8 @@ final class SpotifyPlaybackModel {
     private var tickTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var boundSongID: String?
+    private var playIssuedAt: Date?
+    private var pinnedDeviceID: String?
 
     var durationMs: Int {
         max(resolvedTrack?.durationMs ?? 0, 0)
@@ -39,6 +41,7 @@ final class SpotifyPlaybackModel {
 
     init() {
         isConnected = tokenStore.load() != nil
+        pinnedDeviceID = SpotifyConfig.loadPinnedDevice()?.id
     }
 
     func bind(song: SongDocument?) {
@@ -51,6 +54,7 @@ final class SpotifyPlaybackModel {
         errorMessage = nil
         statusMessage = nil
         stopPolling()
+        playIssuedAt = nil
 
         guard let song else { return }
         guard isConnected else {
@@ -99,6 +103,7 @@ final class SpotifyPlaybackModel {
         isPlaying = false
         progressMs = 0
         stopPolling()
+        playIssuedAt = nil
         statusMessage = "Conecte o Spotify para tocar a música."
         errorMessage = nil
     }
@@ -117,8 +122,9 @@ final class SpotifyPlaybackModel {
         do {
             let token = try await validAccessToken()
             if isPlaying {
-                try await client.pause(accessToken: token)
+                try await client.pause(deviceID: pinnedDeviceID, accessToken: token)
                 isPlaying = false
+                playIssuedAt = nil
                 stopPolling()
             } else {
                 try await resumeOrStart(uri: track.uri, accessToken: token)
@@ -144,13 +150,14 @@ final class SpotifyPlaybackModel {
         do {
             let token = try await validAccessToken()
             if isPlaying {
-                try await client.pause(accessToken: token)
+                try await client.pause(deviceID: pinnedDeviceID, accessToken: token)
             }
         } catch {
             // Best-effort stop — still clear local transport state.
         }
         isPlaying = false
         stopPolling()
+        playIssuedAt = nil
     }
 
     func seekTo(positionMs: Int) async {
@@ -163,7 +170,7 @@ final class SpotifyPlaybackModel {
         defer { isBusy = false }
         do {
             let token = try await validAccessToken()
-            try await client.seek(positionMs: target, accessToken: token)
+            try await client.seek(positionMs: target, deviceID: pinnedDeviceID, accessToken: token)
             if isPlaying { startPolling() }
         } catch {
             progressMs = previous
@@ -179,6 +186,7 @@ final class SpotifyPlaybackModel {
         errorMessage = nil
         statusMessage = nil
         stopPolling()
+        playIssuedAt = nil
         guard let song else { return }
         boundSongID = song.id
         await search(for: song)
@@ -187,50 +195,140 @@ final class SpotifyPlaybackModel {
     // MARK: - Private
 
     private func resumeOrStart(uri: String, accessToken: String) async throws {
+        var positionMs = 0
         if let state = try? await client.playbackState(accessToken: accessToken),
            state.trackURI == uri
         {
-            progressMs = state.progressMs
-            do {
-                try await client.resume(accessToken: accessToken)
-                return
-            } catch SpotifyError.noActiveDevice {
-                // Fall through to a full start on an available device.
-            }
+            positionMs = state.progressMs
+            progressMs = positionMs
         } else {
             progressMs = 0
         }
-        try await startPlayback(uri: uri, accessToken: accessToken)
+        try await startPlayback(uri: uri, positionMs: positionMs, accessToken: accessToken)
     }
 
-    private func startPlayback(uri: String, accessToken: String) async throws {
-        do {
-            try await client.play(uri: uri, accessToken: accessToken)
-            return
-        } catch SpotifyError.noActiveDevice {
-            log.info("play() no active device — listing Connect targets")
-        }
+    private func startPlayback(uri: String, positionMs: Int, accessToken: String) async throws {
+        let device = try await resolveLocalDevice(accessToken: accessToken)
+        SpotifyConfig.savePinnedDevice(id: device.id, name: device.name)
+        pinnedDeviceID = device.id
+        playIssuedAt = Date()
+        log.info("play() on \(device.name, privacy: .public) (\(device.id, privacy: .public))")
 
-        let devices = try await client.listDevices(accessToken: accessToken)
-        guard let device = SpotifyClient.preferredDevice(in: devices) else {
-            openSpotifyAppIfPossible()
-            throw SpotifyError.noActiveDevice
+        var lastError: Error = SpotifyError.playbackDidNotStart
+        for attempt in 0..<2 {
+            do {
+                try await client.startTrack(
+                    uri: uri,
+                    positionMs: positionMs,
+                    on: device,
+                    accessToken: accessToken
+                )
+                if await confirmedPlaying(uri: uri, deviceID: device.id, accessToken: accessToken) {
+                    return
+                }
+                lastError = SpotifyError.playbackDidNotStart
+            } catch SpotifyError.noActiveDevice {
+                lastError = isSpotifyAppRunning
+                    ? SpotifyError.playbackDidNotStart
+                    : SpotifyError.noActiveDevice
+            } catch {
+                lastError = error
+                break
+            }
+            if attempt == 0 {
+                try await Task.sleep(for: .milliseconds(400))
+            }
         }
+        playIssuedAt = nil
+        throw lastError
+    }
 
-        log.info("play() on device \(device.name, privacy: .public)")
-        do {
-            try await client.play(uri: uri, deviceID: device.id, accessToken: accessToken)
-        } catch SpotifyError.noActiveDevice {
-            // Some Connect targets need transfer before accepting uris.
-            try await client.transferPlayback(to: device.id, play: false, accessToken: accessToken)
+    private func resolveLocalDevice(accessToken: String) async throws -> SpotifyDevice {
+        let pin = SpotifyConfig.loadPinnedDevice()
+        if let device = try await listedDevice(accessToken: accessToken, pin: pin) {
+            return device
+        }
+        if devicesIndicatePrivateSession(try await client.listDevices(accessToken: accessToken)) {
+            throw SpotifyError.privateSession
+        }
+        if isSpotifyAppRunning {
+            for _ in 0..<8 {
+                try await Task.sleep(for: .milliseconds(350))
+                if let device = try await listedDevice(accessToken: accessToken, pin: pin) {
+                    return device
+                }
+            }
+            throw SpotifyError.playbackDidNotStart
+        }
+        openSpotifyAppInBackground()
+        for _ in 0..<10 {
             try await Task.sleep(for: .milliseconds(400))
-            try await client.play(uri: uri, deviceID: device.id, accessToken: accessToken)
+            if let device = try await listedDevice(accessToken: accessToken, pin: pin) {
+                return device
+            }
         }
+        throw SpotifyError.noActiveDevice
     }
 
-    private func openSpotifyAppIfPossible() {
+    private func listedDevice(
+        accessToken: String,
+        pin: (id: String, name: String)?
+    ) async throws -> SpotifyDevice? {
+        let listed = try await client.listDevices(accessToken: accessToken)
+        let player = try? await client.playbackState(accessToken: accessToken)
+        let merged = SpotifyClient.mergeDevices(listed, player: player?.device)
+        return pickDevice(from: merged, pin: pin)
+    }
+
+    private func devicesIndicatePrivateSession(_ devices: [SpotifyDevice]) -> Bool {
+        devices.contains { $0.isComputer && $0.isPrivateSession }
+    }
+
+    private var isSpotifyAppRunning: Bool {
+        NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.spotify.client" }
+    }
+
+    private func pickDevice(
+        from devices: [SpotifyDevice],
+        pin: (id: String, name: String)?
+    ) -> SpotifyDevice? {
+        SpotifyClient.resolvePlaybackDevice(
+            in: devices,
+            pinnedID: pin?.id ?? pinnedDeviceID,
+            pinnedName: pin?.name,
+            preferringType: SpotifyConfig.preferredDeviceType,
+            preferringName: SpotifyConfig.localComputerName
+        )
+    }
+
+    private func confirmedPlaying(uri: String, deviceID: String, accessToken: String) async -> Bool {
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let state = try? await client.playbackState(accessToken: accessToken) else {
+                continue
+            }
+            let onThisDevice = state.deviceID == nil || state.deviceID == deviceID
+            if state.isPlaying, onThisDevice, state.trackURI == nil || state.trackURI == uri {
+                progressMs = state.progressMs
+                return true
+            }
+            if onThisDevice, state.trackURI == uri, !state.isPlaying {
+                try? await client.resume(deviceID: deviceID, accessToken: accessToken)
+            }
+        }
+        return false
+    }
+
+    /// Launch Spotify without activating it, so it can register as a Connect device.
+    private func openSpotifyAppInBackground() {
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.spotify.client") {
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+            return
+        }
         guard let url = URL(string: "spotify:") else { return }
-        NSWorkspace.shared.open(url)
+        NSWorkspace.shared.open(url, configuration: config)
     }
 
     private func search(for song: SongDocument) async {
@@ -248,10 +346,12 @@ final class SpotifyPlaybackModel {
             guard !Task.isCancelled else { return }
             resolvedTrack = track
             let state = try? await client.playbackState(accessToken: token)
-            if let state, state.trackURI == track.uri {
-                isPlaying = state.isPlaying
+            if let state, state.trackURI == track.uri, state.isPlaying,
+               pinnedDeviceID == nil || state.deviceID == pinnedDeviceID
+            {
+                isPlaying = true
                 progressMs = state.progressMs
-                if state.isPlaying { startPolling() }
+                startPolling()
             } else {
                 progressMs = 0
             }
@@ -292,6 +392,7 @@ final class SpotifyPlaybackModel {
     }
 
     private func mapPlaybackError(_ error: Error) {
+        log.error("Spotify playback error: \(error.localizedDescription, privacy: .public)")
         if let spotify = error as? SpotifyError {
             errorMessage = spotify.errorDescription
             if case .notAuthorized = spotify {
@@ -341,13 +442,34 @@ final class SpotifyPlaybackModel {
         do {
             let token = try await validAccessToken()
             let state = try await client.playbackState(accessToken: token)
+            let expectingURI = resolvedTrack?.uri
+            if !SpotifyClient.shouldApplyPolledState(
+                state,
+                expectingURI: expectingURI,
+                expectingDeviceID: pinnedDeviceID,
+                playIssuedAt: playIssuedAt
+            ) {
+                return
+            }
+            playIssuedAt = nil
+
             guard let state else {
-                // No active player after a successful play command — surface the real issue.
                 if isPlaying {
                     isPlaying = false
                     errorMessage = SpotifyError.noActiveDevice.errorDescription
                     stopPolling()
                 }
+                return
+            }
+            if let pinned = pinnedDeviceID, let deviceID = state.deviceID, deviceID != pinned {
+                isPlaying = false
+                stopPolling()
+                return
+            }
+            if state.isPrivateSession {
+                isPlaying = false
+                errorMessage = SpotifyError.privateSession.errorDescription
+                stopPolling()
                 return
             }
             isPlaying = state.isPlaying

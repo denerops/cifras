@@ -19,7 +19,7 @@ struct AddToPlaylistMenu: View {
             }
             ForEach(model.playlists) { playlist in
                 Button {
-                    model.addCurrentSongToPlaylist(playlist.id)
+                    model.toggleCurrentSongInPlaylist(playlist.id)
                 } label: {
                     if model.playlistMembership.contains(playlist.id) {
                         Label(playlist.name, systemImage: "checkmark")

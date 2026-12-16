@@ -128,8 +128,10 @@ private struct ReaderScreen: View {
     @Bindable var model: AppViewModel
     @Bindable var spotify: SpotifyPlaybackModel
     @AppStorage("spotify.playerDocked") private var isPlayerDocked = false
+    @AppStorage("hasSeenReaderControlsTip") private var hasSeenReaderControlsTip = false
     /// Starts hidden so the bar slides down (Dock-style) once the cifra appears.
     @State private var isTabBarHidden = true
+    @State private var showsControlsTip = false
 
     var body: some View {
         ZStack {
@@ -169,6 +171,34 @@ private struct ReaderScreen: View {
                 .contentShape(Rectangle())
                 .gesture(openControlsGesture)
         }
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 8) {
+                Button {
+                    model.isControlsPresented = true
+                    dismissControlsTip()
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Controles da cifra")
+
+                if showsControlsTip {
+                    Text("Controles: tom, metrônomo, favoritos")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .onTapGesture { dismissControlsTip() }
+                }
+            }
+            .padding(.trailing, 14)
+            .padding(.top, 8)
+        }
         .overlay(alignment: .bottomTrailing) {
             if isPlayerDocked {
                 SpotifyMiniPlayerView(
@@ -192,6 +222,9 @@ private struct ReaderScreen: View {
         }
         .onAppear {
             spotify.bind(song: model.song)
+            if !hasSeenReaderControlsTip {
+                showsControlsTip = true
+            }
         }
         .onDisappear {
             isTabBarHidden = false
@@ -200,6 +233,15 @@ private struct ReaderScreen: View {
         .onChange(of: model.song?.id) { _, _ in
             spotify.bind(song: model.song)
         }
+        .onChange(of: model.isControlsPresented) { _, presented in
+            if presented { dismissControlsTip() }
+        }
+    }
+
+    private func dismissControlsTip() {
+        guard showsControlsTip || !hasSeenReaderControlsTip else { return }
+        showsControlsTip = false
+        hasSeenReaderControlsTip = true
     }
 
     /// Tapping an empty part of the cifra brings the bar back (and hides it again).

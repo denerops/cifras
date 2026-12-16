@@ -238,9 +238,19 @@ public struct SpotifyClient: Sendable {
         return Self.parseDevices(from: data)
     }
 
-    public func play(uri: String, deviceID: String? = nil, accessToken: String) async throws {
+    public func play(
+        uri: String,
+        positionMs: Int = 0,
+        deviceID: String? = nil,
+        accessToken: String
+    ) async throws {
         let url = try playURL(deviceID: deviceID)
-        let body = try JSONSerialization.data(withJSONObject: ["uris": [uri]])
+        let body = try JSONSerialization.data(
+            withJSONObject: [
+                "uris": [uri],
+                "position_ms": max(0, positionMs),
+            ]
+        )
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: body)
     }
 
@@ -249,22 +259,51 @@ public struct SpotifyClient: Sendable {
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
     }
 
-    public func pause(accessToken: String) async throws {
-        let url = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/pause")
+    /// Transfer Connect to `device` (waking it if idle), then start `uri` there.
+    public func startTrack(
+        uri: String,
+        positionMs: Int = 0,
+        on device: SpotifyDevice,
+        accessToken: String
+    ) async throws {
+        if !device.isActive {
+            do {
+                try await transferPlayback(to: device.id, play: true, accessToken: accessToken)
+                try await Task.sleep(for: .milliseconds(450))
+            } catch {
+                // Still try play with device_id; Connect transfer 404s on idle desktop.
+            }
+        }
+        do {
+            try await play(
+                uri: uri,
+                positionMs: positionMs,
+                deviceID: device.id,
+                accessToken: accessToken
+            )
+        } catch SpotifyError.noActiveDevice {
+            try await transferPlayback(to: device.id, play: true, accessToken: accessToken)
+            try await Task.sleep(for: .milliseconds(500))
+            try await play(
+                uri: uri,
+                positionMs: positionMs,
+                deviceID: device.id,
+                accessToken: accessToken
+            )
+        }
+    }
+
+    public func pause(deviceID: String? = nil, accessToken: String) async throws {
+        let url = try playerCommandURL(path: "me/player/pause", deviceID: deviceID)
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
     }
 
-    public func seek(positionMs: Int, accessToken: String) async throws {
-        var components = URLComponents(
-            url: SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/seek"),
-            resolvingAgainstBaseURL: false
-        )!
-        components.queryItems = [
-            URLQueryItem(name: "position_ms", value: String(max(0, positionMs))),
-        ]
-        guard let url = components.url else {
-            throw SpotifyError.transport("URL de seek inválida.")
-        }
+    public func seek(positionMs: Int, deviceID: String? = nil, accessToken: String) async throws {
+        let url = try playerCommandURL(
+            path: "me/player/seek",
+            deviceID: deviceID,
+            extra: [URLQueryItem(name: "position_ms", value: String(max(0, positionMs)))]
+        )
         try await authorizedVoid(url: url, method: "PUT", accessToken: accessToken, body: nil)
     }
 
@@ -280,9 +319,100 @@ public struct SpotifyClient: Sendable {
     }
 
     /// Prefer the active device; otherwise the first unrestricted Connect target.
-    public static func preferredDevice(in devices: [SpotifyDevice]) -> SpotifyDevice? {
+    public static func preferredDevice(
+        in devices: [SpotifyDevice],
+        preferringType: String? = nil
+    ) -> SpotifyDevice? {
+        resolvePlaybackDevice(in: devices, preferringType: preferringType)
+    }
+
+    /// Picks the device this app should always use: pinned id/name, then this machine, never a Web Player.
+    public static func resolvePlaybackDevice(
+        in devices: [SpotifyDevice],
+        pinnedID: String? = nil,
+        pinnedName: String? = nil,
+        preferringType: String? = nil,
+        preferringName: String? = nil
+    ) -> SpotifyDevice? {
         let usable = devices.filter(\.canAcceptPlayback)
-        return usable.first(where: \.isActive) ?? usable.first
+
+        if let pinnedID,
+           let match = usable.first(where: { $0.id == pinnedID && !$0.isLikelyWebPlayer })
+        {
+            return match
+        }
+        if let pinnedName, !pinnedName.isEmpty,
+           let match = usable.first(where: { namesMatch($0.name, pinnedName) })
+        {
+            return match
+        }
+
+        var pool = usable
+        if let preferringType, !preferringType.isEmpty {
+            pool = usable.filter { $0.type.caseInsensitiveCompare(preferringType) == .orderedSame }
+        }
+
+        let native = pool.filter { !$0.isLikelyWebPlayer }
+        if preferringType?.caseInsensitiveCompare("Computer") == .orderedSame {
+            if !native.isEmpty {
+                pool = native
+            } else {
+                // Desktop sometimes uses a type other than Computer; never fall back to the phone.
+                pool = usable.filter {
+                    !$0.isLikelyWebPlayer
+                        && $0.type.caseInsensitiveCompare("Smartphone") != .orderedSame
+                }
+            }
+        } else if !native.isEmpty {
+            pool = native
+        }
+
+        if let preferringName, !preferringName.isEmpty,
+           let match = pool.first(where: { namesMatch($0.name, preferringName) })
+        {
+            return match
+        }
+
+        return pool.first(where: \.isActive) ?? pool.first
+    }
+
+    public static func mergeDevices(_ listed: [SpotifyDevice], player: SpotifyDevice?) -> [SpotifyDevice] {
+        guard let player, !player.id.isEmpty else { return listed }
+        if listed.contains(where: { $0.id == player.id }) { return listed }
+        return listed + [player]
+    }
+
+    /// Connect `/play` is accepted before the player actually starts. Ignore paused/empty
+    /// polls for a few seconds so the local timer is not reset by stale state.
+    public static let playbackConfirmGrace: TimeInterval = 4
+
+    public static func shouldApplyPolledState(
+        _ state: SpotifyPlaybackState?,
+        expectingURI: String?,
+        expectingDeviceID: String? = nil,
+        playIssuedAt: Date?,
+        now: Date = Date()
+    ) -> Bool {
+        guard let playIssuedAt, now.timeIntervalSince(playIssuedAt) < playbackConfirmGrace else {
+            return true
+        }
+        guard let state, state.isPlaying else { return false }
+        if let expectingURI, let uri = state.trackURI, uri != expectingURI {
+            return false
+        }
+        if let expectingDeviceID, let id = state.deviceID, id != expectingDeviceID {
+            return false
+        }
+        return true
+    }
+
+    private static func namesMatch(_ lhs: String, _ rhs: String) -> Bool {
+        let a = lhs.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = rhs.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a == b || a.contains(b) || b.contains(a)
     }
 
     // MARK: - Parsing (testable)
@@ -324,7 +454,15 @@ public struct SpotifyClient: Sendable {
         let isPlaying = root["is_playing"] as? Bool ?? false
         let progress = root["progress_ms"] as? Int ?? 0
         let uri = (root["item"] as? [String: Any])?["uri"] as? String
-        return SpotifyPlaybackState(isPlaying: isPlaying, trackURI: uri, progressMs: progress)
+        let parsedDevice = parseDevice(from: root["device"] as? [String: Any])
+        return SpotifyPlaybackState(
+            isPlaying: isPlaying,
+            trackURI: uri,
+            progressMs: progress,
+            deviceID: parsedDevice?.id,
+            device: parsedDevice,
+            isPrivateSession: parsedDevice?.isPrivateSession ?? false
+        )
     }
 
     public static func parseDevices(from data: Data) -> [SpotifyDevice] {
@@ -333,26 +471,43 @@ public struct SpotifyClient: Sendable {
             let devices = root["devices"] as? [[String: Any]]
         else { return [] }
 
-        return devices.compactMap { item in
-            guard
-                let id = item["id"] as? String,
-                let name = item["name"] as? String
-            else { return nil }
-            return SpotifyDevice(
-                id: id,
-                name: name,
-                type: item["type"] as? String ?? "Unknown",
-                isActive: item["is_active"] as? Bool ?? false,
-                isRestricted: item["is_restricted"] as? Bool ?? false
-            )
-        }
+        return devices.compactMap { parseDevice(from: $0) }
+    }
+
+    public static func parseDevice(from item: [String: Any]?) -> SpotifyDevice? {
+        guard
+            let item,
+            let id = item["id"] as? String,
+            !id.isEmpty,
+            let name = item["name"] as? String
+        else { return nil }
+        return SpotifyDevice(
+            id: id,
+            name: name,
+            type: item["type"] as? String ?? "Unknown",
+            isActive: item["is_active"] as? Bool ?? false,
+            isRestricted: item["is_restricted"] as? Bool ?? false,
+            isPrivateSession: item["is_private_session"] as? Bool ?? false
+        )
     }
 
     private func playURL(deviceID: String?) throws -> URL {
-        let base = SpotifyConfig.apiBaseURL.appendingPathComponent("me/player/play")
-        guard let deviceID, !deviceID.isEmpty else { return base }
+        try playerCommandURL(path: "me/player/play", deviceID: deviceID)
+    }
+
+    private func playerCommandURL(
+        path: String,
+        deviceID: String?,
+        extra: [URLQueryItem] = []
+    ) throws -> URL {
+        let base = SpotifyConfig.apiBaseURL.appendingPathComponent(path)
+        var items = extra
+        if let deviceID, !deviceID.isEmpty {
+            items.append(URLQueryItem(name: "device_id", value: deviceID))
+        }
+        guard !items.isEmpty else { return base }
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "device_id", value: deviceID)]
+        components.queryItems = items
         guard let url = components.url else {
             throw SpotifyError.transport("URL de reprodução inválida.")
         }
@@ -373,6 +528,10 @@ public struct SpotifyClient: Sendable {
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        } else if method == "PUT" || method == "POST" {
+            // Spotify rejects body-less player PUTs without Content-Length (HTTP 411).
+            request.httpBody = Data()
+            request.setValue("0", forHTTPHeaderField: "Content-Length")
         }
         let (data, response): (Data, URLResponse)
         do {
@@ -399,11 +558,20 @@ public struct SpotifyClient: Sendable {
 
     private func throwMappedHTTP(status: Int, data: Data) throws -> Never {
         let body = String(data: data, encoding: .utf8)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let errorObj = json?["error"] as? [String: Any]
+        let reason = (errorObj?["reason"] as? String) ?? ""
+        let message = (errorObj?["message"] as? String) ?? body ?? ""
         if status == 403 {
-            if body?.localizedCaseInsensitiveContains("premium") == true
-                || body?.localizedCaseInsensitiveContains("PREMIUM_REQUIRED") == true
+            if message.localizedCaseInsensitiveContains("premium")
+                || reason.localizedCaseInsensitiveContains("PREMIUM_REQUIRED")
             {
                 throw SpotifyError.premiumRequired
+            }
+            if message.localizedCaseInsensitiveContains("private")
+                || reason.localizedCaseInsensitiveContains("PRIVATE_SESSION")
+            {
+                throw SpotifyError.privateSession
             }
         }
         if status == 404 {

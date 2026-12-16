@@ -37,18 +37,18 @@ struct LibraryMediaRow: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
                 HStack(spacing: 4) {
                     if saved {
                         Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 12))
+                            .font(.caption)
                             .foregroundStyle(AppTheme.accent)
                     }
                     Text(subtitle)
-                        .font(.system(size: 13))
+                        .font(.subheadline)
                         .foregroundStyle(Color.white.opacity(0.62))
                         .lineLimit(1)
                 }
@@ -58,12 +58,12 @@ struct LibraryMediaRow: View {
 
             if let trailingText, !trailingText.isEmpty {
                 Text(trailingText)
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .font(.subheadline.weight(.medium).monospaced())
                     .foregroundStyle(Color.white.opacity(0.5))
             }
             if let trailingSymbol {
                 Image(systemName: trailingSymbol)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Color.white.opacity(0.55))
                     .frame(width: 24)
             }
@@ -71,6 +71,19 @@ struct LibraryMediaRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityRowLabel)
+    }
+
+    private var accessibilityRowLabel: String {
+        var parts = [title, subtitle]
+        if let trailingText, !trailingText.isEmpty {
+            parts.append(trailingText)
+        }
+        if saved {
+            parts.append("baixada")
+        }
+        return parts.joined(separator: ", ")
     }
 
     @ViewBuilder

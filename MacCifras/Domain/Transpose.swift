@@ -27,6 +27,68 @@ public enum Transpose {
         chord(key, by: semitones)
     }
 
+    /// Plain triad form for beginners: drops extensions, added notes and slash bass.
+    /// `A7(4)` → `A`, `C#m7` → `C#m`, `Eb7M` → `Eb`, `D11/F#` → `D`.
+    public static func simplified(_ symbol: String) -> String {
+        var main = symbol
+        if let slash = main.firstIndex(of: "/") {
+            main = String(main[..<slash])
+        }
+        while let open = main.firstIndex(of: "("),
+              let close = main[open...].firstIndex(of: ")") {
+            main.removeSubrange(open...close)
+        }
+        guard let (root, suffix) = splitRoot(main) else { return main }
+        if suffix.hasPrefix("dim") { return root + "dim" }
+        if suffix.hasPrefix("m"), !suffix.hasPrefix("maj") { return root + "m" }
+        return root
+    }
+
+    /// Easy open-position keys preferred when suggesting capo fingerings.
+    private static let easyMajorRoots: Set<String> = ["C", "G", "D", "A", "E", "F"]
+    private static let easyMinorRoots: Set<String> = ["Am", "Em", "Dm", "Bm"]
+
+    /// Suggests how to finger the current sounding key with a capo.
+    /// Example: original A + transpose −2 → "Toque em G com capo 0" / best easy shape.
+    public static func capoPlayHint(
+        originalKey: String,
+        songCapo: Int,
+        transposeSemitones: Int
+    ) -> String? {
+        let trimmed = originalKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let sounding = key(trimmed, by: transposeSemitones)
+        guard splitRoot(sounding) != nil else { return nil }
+        let plainSounding = simplified(sounding)
+        let minor = plainSounding.hasSuffix("m") && !plainSounding.hasSuffix("dim")
+
+        var best: (capo: Int, fingering: String, score: Int)?
+        for capo in 0...7 {
+            let fingering = key(sounding, by: -capo)
+            let plain = simplified(fingering)
+            let score: Int
+            if minor {
+                score = easyMinorRoots.contains(plain) ? 0 : (plain.hasSuffix("m") ? 2 : 5)
+            } else {
+                let root = splitRoot(plain)?.root ?? plain
+                score = easyMajorRoots.contains(root) ? 0 : 3
+            }
+            // Prefer the song's printed capo when scores tie.
+            let preference = capo == max(0, songCapo) ? -1 : 0
+            let ranked = score * 10 + capo + preference
+            if best == nil || ranked < best!.score {
+                best = (capo, plain, ranked)
+            }
+        }
+
+        guard let best else { return nil }
+        if best.capo == 0 {
+            return "Toque em \(best.fingering)"
+        }
+        return "Toque em \(best.fingering) com capo \(best.capo)"
+    }
+
     private static func transposeSingle(_ symbol: String, steps: Int) -> String {
         guard let (root, suffix) = splitRoot(symbol) else { return symbol }
         let preferFlats = root.contains("b")

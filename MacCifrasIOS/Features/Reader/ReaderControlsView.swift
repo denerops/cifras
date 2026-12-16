@@ -44,6 +44,16 @@ struct ReaderControlsView: View {
                         model.resetTranspose()
                     }
                     .disabled(model.transposeSemitones == 0)
+
+                    if let hint = model.capoPlayHint {
+                        Text(hint)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    } else if let song = model.song, song.capo > 0 {
+                        Text("Capo na casa \(song.capo)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Leitura") {
@@ -99,10 +109,24 @@ struct ReaderControlsView: View {
                     }
 
                     Toggle(isOn: Binding(
+                        get: { model.contentMode == .chordsOnly },
+                        set: { model.setChordsOnly($0) }
+                    )) {
+                        Label("Só acordes", systemImage: "music.quarternote.3")
+                    }
+
+                    Toggle(isOn: Binding(
                         get: { model.hideTablature },
                         set: { model.setHideTablature($0) }
                     )) {
                         Label("Ocultar tablaturas", systemImage: "guitars")
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { model.simplifyChords },
+                        set: { model.setSimplifyChords($0) }
+                    )) {
+                        Label("Acordes simplificados", systemImage: "music.note")
                     }
                 }
 
@@ -250,10 +274,43 @@ struct ReaderControlsView: View {
                         .font(.subheadline.monospacedDigit().weight(.medium))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
+
+                    Button("Tap tempo") {
+                        model.tapTempo()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Definir BPM tocando no ritmo")
                 }
 
                 Section("Playlist") {
                     AddToPlaylistMenu(model: model, presentation: .labeled)
+                }
+
+                Section("Música") {
+                    Button {
+                        model.toggleFavoriteCurrentSong()
+                    } label: {
+                        Label(
+                            model.isFavoriteCurrentSong ? "Favoritada" : "Favoritar",
+                            systemImage: model.isFavoriteCurrentSong ? "heart.fill" : "heart"
+                        )
+                    }
+
+                    TextField(
+                        "Nota (ex.: entrar baixo no refrão)",
+                        text: Binding(
+                            get: { model.currentSongNote },
+                            set: { model.setCurrentSongNote($0) }
+                        ),
+                        axis: .vertical
+                    )
+                    .lineLimit(1...3)
+
+                    if let exportText = model.currentSongExportText() {
+                        ShareLink(item: exportText) {
+                            Label("Compartilhar cifra (texto)", systemImage: "square.and.arrow.up")
+                        }
+                    }
                 }
 
                 Section {

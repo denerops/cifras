@@ -24,7 +24,10 @@ struct ContentView: View {
                     .padding(.bottom, model.isReading ? 8 : 0)
             }
             .overlay(alignment: .bottom) {
-                miniMetronomeOverlay
+                VStack(spacing: 10) {
+                    performanceBar
+                    miniMetronomeOverlay
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if model.isReading {
@@ -130,11 +133,15 @@ struct ContentView: View {
         if showsArtistBackButton {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    model.path.removeAll()
+                    if model.isReading {
+                        model.closeReader()
+                    } else {
+                        model.path.removeAll()
+                    }
                 } label: {
                     Image(systemName: "chevron.left")
                 }
-                .help("Voltar")
+                .help(model.isReading ? "Voltar à lista" : "Voltar")
             }
         }
 
@@ -218,6 +225,9 @@ struct ContentView: View {
             .allowsHitTesting(false)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
             .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityLabel(
+                "Metrônomo, batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)"
+            )
         }
     }
 
@@ -232,7 +242,50 @@ struct ContentView: View {
     }
 
     private var showsArtistBackButton: Bool {
-        !model.isReading && model.path.last != nil
+        model.path.last != nil
+    }
+
+    @ViewBuilder
+    private var performanceBar: some View {
+        if model.isReading,
+           let index = model.performanceIndex,
+           model.performanceSongs.count > 1 {
+            HStack(spacing: 14) {
+                Button {
+                    model.openPerformanceSong(offset: -1)
+                } label: {
+                    Image(systemName: "backward.fill")
+                }
+                .disabled(index == 0)
+                .help("Música anterior")
+                .accessibilityLabel("Música anterior")
+
+                VStack(spacing: 1) {
+                    Text("\(index + 1) de \(model.performanceSongs.count)")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                    if let name = model.performancePlaylistName {
+                        Text(name)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Button {
+                    model.openPerformanceSong(offset: 1)
+                } label: {
+                    Image(systemName: "forward.fill")
+                }
+                .disabled(index >= model.performanceSongs.count - 1)
+                .help("Próxima música")
+                .accessibilityLabel("Próxima música")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.bottom, showsMiniMetronome ? 0 : 14)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
     }
 
     @ViewBuilder

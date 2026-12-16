@@ -139,19 +139,77 @@ struct SidebarPanel: View {
             )
 
             trailingSwitch(
+                isOn: Binding(
+                    get: { model.contentMode == .chordsOnly },
+                    set: { model.setChordsOnly($0) }
+                ),
+                title: "Só acordes",
+                systemImage: "music.quarternote.3",
+                help: "Mostra só a linha de acordes, sem a letra"
+            )
+
+            trailingSwitch(
                 isOn: hideTablatureBinding,
                 title: "Ocultar tablaturas",
                 systemImage: "guitars",
                 help: "Esconde blocos de tablatura em todas as cifras (Tab)"
             )
 
+            trailingSwitch(
+                isOn: Binding(
+                    get: { model.simplifyChords },
+                    set: { model.setSimplifyChords($0) }
+                ),
+                title: "Acordes simplificados",
+                systemImage: "music.note",
+                help: "Mostra tríades simples (A7 → A, C#m7 → C#m)"
+            )
+
             keepDisplayAwakeToggle
+
+            if let hint = model.capoPlayHint {
+                Text(hint)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if let song = model.song, song.capo > 0 {
+                Text("Capo na casa \(song.capo)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
     private var playlistControls: some View {
-        AddToPlaylistMenu(model: model, presentation: .labeled)
+        VStack(alignment: .leading, spacing: 8) {
+            AddToPlaylistMenu(model: model, presentation: .labeled)
+                .buttonStyle(.bordered)
+
+            Button {
+                model.toggleFavoriteCurrentSong()
+            } label: {
+                Label(
+                    model.isFavoriteCurrentSong ? "Favoritada" : "Favoritar",
+                    systemImage: model.isFavoriteCurrentSong ? "heart.fill" : "heart"
+                )
+                .frame(maxWidth: .infinity)
+            }
             .buttonStyle(.bordered)
+            .disabled(model.currentStoredSongID == nil)
+            .accessibilityLabel(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Adicionar aos favoritos")
+
+            Button {
+                model.copyCurrentSongExportText()
+            } label: {
+                Label("Copiar cifra", systemImage: "doc.on.doc")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(model.song == nil)
+            .help("Copia a cifra com o tom atual")
+            .accessibilityLabel("Copiar cifra para a área de transferência")
+        }
     }
 
     private var instrumentControls: some View {
@@ -381,6 +439,16 @@ struct SidebarPanel: View {
                 .font(.subheadline.monospacedDigit().weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
+
+            Button {
+                model.tapTempo()
+            } label: {
+                Label("Tap tempo", systemImage: "hand.tap")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .help("Toque no ritmo para definir o BPM")
+            .accessibilityLabel("Definir BPM tocando no ritmo")
         }
     }
 
