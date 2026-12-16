@@ -9,7 +9,7 @@ struct ReaderControlsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Tom") {
+                Section("Ensaio") {
                     HStack {
                         Button {
                             model.transpose(-1)
@@ -24,7 +24,7 @@ struct ReaderControlsView: View {
                         VStack(spacing: 2) {
                             Text(model.displayedKey.isEmpty ? "—" : model.displayedKey)
                                 .font(.title2.weight(.semibold).monospaced())
-                            Text("\(model.transposeSemitones >= 0 ? "+" : "")\(model.transposeSemitones)")
+                            Text(transposeCaption)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -49,89 +49,9 @@ struct ReaderControlsView: View {
                         Text(hint)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                    } else if let song = model.song, song.capo > 0 {
-                        Text("Capo na casa \(song.capo)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("Leitura") {
-                    HStack {
-                        Button {
-                            model.decreaseFont()
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.title2)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.fontSize <= AppViewModel.minFontSize)
-
-                        Spacer()
-
-                        VStack(spacing: 2) {
-                            Text("\(Int(model.fontSize)) pt")
-                                .font(.title2.weight(.semibold).monospacedDigit())
-                            Text("Fonte")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        Button {
-                            model.increaseFont()
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title2)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.fontSize >= AppViewModel.maxFontSize)
                     }
 
-                    Button("Tamanho original") {
-                        model.resetFontSize()
-                    }
-                    .disabled(model.fontSize == AppViewModel.defaultFontSize)
-
-                    Toggle(isOn: Binding(
-                        get: { model.hideChordDiagrams },
-                        set: { model.setHideChordDiagrams($0) }
-                    )) {
-                        Label("Ocultar diagramas", systemImage: "square.grid.2x2")
-                    }
-
-                    Toggle(isOn: Binding(
-                        get: { model.hideChords },
-                        set: { model.setHideChords($0) }
-                    )) {
-                        Label("Ocultar cifra", systemImage: "music.note.list")
-                    }
-
-                    Toggle(isOn: Binding(
-                        get: { model.contentMode == .chordsOnly },
-                        set: { model.setChordsOnly($0) }
-                    )) {
-                        Label("Só acordes", systemImage: "music.quarternote.3")
-                    }
-
-                    Toggle(isOn: Binding(
-                        get: { model.hideTablature },
-                        set: { model.setHideTablature($0) }
-                    )) {
-                        Label("Ocultar tablaturas", systemImage: "guitars")
-                    }
-
-                    Toggle(isOn: Binding(
-                        get: { model.simplifyChords },
-                        set: { model.setSimplifyChords($0) }
-                    )) {
-                        Label("Acordes simplificados", systemImage: "music.note")
-                    }
-                }
-
-                if model.instrumentsForPicker.count > 1 {
-                    Section("Instrumento") {
+                    if model.instrumentsForPicker.count > 1 {
                         HStack(spacing: 8) {
                             ForEach(model.instrumentsForPicker, id: \.self) { instrument in
                                 let selected = model.selectedInstrument == instrument
@@ -156,29 +76,7 @@ struct ReaderControlsView: View {
                     }
                 }
 
-                Section("Auto-scroll") {
-                    Toggle("Ativo", isOn: Binding(
-                        get: { model.isAutoScrolling },
-                        set: { model.isAutoScrolling = $0 }
-                    ))
-                    HStack {
-                        Text("Velocidade")
-                        Slider(
-                            value: Binding(
-                                get: { model.scrollSpeed },
-                                set: { model.setScrollSpeed($0) }
-                            ),
-                            in: 0.4...3.0,
-                            step: 0.1
-                        )
-                        Text(String(format: "%.1f×", model.scrollSpeed))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, alignment: .trailing)
-                    }
-                }
-
-                Section("Metrônomo") {
+                Section("Tempo") {
                     HStack(spacing: 12) {
                         Button {
                             model.setMetronomeBeats(model.metronomeBeatsPerMeasure - 1)
@@ -233,11 +131,6 @@ struct ReaderControlsView: View {
                     .animation(.easeOut(duration: 0.08), value: model.metronome.currentBeat)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Batidas do compasso")
-                    .accessibilityValue(
-                        model.metronome.isRunning
-                            ? "Batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)"
-                            : "Parado"
-                    )
 
                     HStack(spacing: 10) {
                         Button {
@@ -282,8 +175,99 @@ struct ReaderControlsView: View {
                     .accessibilityLabel("Definir BPM tocando no ritmo")
                 }
 
-                Section("Playlist") {
-                    AddToPlaylistMenu(model: model, presentation: .labeled)
+                Section("Leitura") {
+                    Picker("Modo", selection: readingModeBinding) {
+                        Text("Completa").tag(ReaderContentMode.full)
+                        Text("Só letra").tag(ReaderContentMode.lyricsOnly)
+                        Text("Só acordes").tag(ReaderContentMode.chordsOnly)
+                    }
+                    .pickerStyle(.segmented)
+
+                    HStack {
+                        Button {
+                            model.decreaseFont()
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.fontSize <= AppViewModel.minFontSize)
+
+                        Spacer()
+
+                        VStack(spacing: 2) {
+                            Text("\(Int(model.fontSize)) pt")
+                                .font(.title2.weight(.semibold).monospacedDigit())
+                            Text("Fonte")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            model.increaseFont()
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title2)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.fontSize >= AppViewModel.maxFontSize)
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { !model.hideChordDiagrams },
+                        set: { model.setHideChordDiagrams(!$0) }
+                    )) {
+                        Label("Diagramas", systemImage: "square.grid.2x2")
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { !model.hideTablature },
+                        set: { model.setHideTablature(!$0) }
+                    )) {
+                        Label("Tablatura", systemImage: "guitars")
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { model.simplifyChords },
+                        set: { model.setSimplifyChords($0) }
+                    )) {
+                        Label("Simplificar acordes", systemImage: "music.note")
+                    }
+
+                    Toggle("Auto-scroll", isOn: Binding(
+                        get: { model.isAutoScrolling },
+                        set: { model.isAutoScrolling = $0 }
+                    ))
+                    HStack {
+                        Text("Velocidade")
+                        Slider(
+                            value: Binding(
+                                get: { model.scrollSpeed },
+                                set: { model.setScrollSpeed($0) }
+                            ),
+                            in: 0.4...3.0,
+                            step: 0.1
+                        )
+                        Text(String(format: "%.1f×", model.scrollSpeed))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, alignment: .trailing)
+                    }
+                }
+
+                Section("Presets") {
+                    Button {
+                        applyStudyPreset()
+                    } label: {
+                        Label("Estudo", systemImage: "book")
+                    }
+                    Button {
+                        applyStagePreset()
+                    } label: {
+                        Label("Palco", systemImage: "music.mic")
+                    }
                 }
 
                 Section("Música") {
@@ -295,6 +279,8 @@ struct ReaderControlsView: View {
                             systemImage: model.isFavoriteCurrentSong ? "heart.fill" : "heart"
                         )
                     }
+
+                    AddToPlaylistMenu(model: model, presentation: .labeled)
 
                     TextField(
                         "Nota (ex.: entrar baixo no refrão)",
@@ -341,5 +327,48 @@ struct ReaderControlsView: View {
                 }
             }
         }
+    }
+
+    private var transposeCaption: String {
+        if model.transposeSemitones == 0 { return "Original" }
+        let value = model.transposeSemitones
+        return value > 0 ? "Tom +\(value)" : "Tom \(value)"
+    }
+
+    private var readingModeBinding: Binding<ReaderContentMode> {
+        Binding(
+            get: {
+                if model.hideChords { return .lyricsOnly }
+                if model.contentMode == .chordsOnly { return .chordsOnly }
+                return .full
+            },
+            set: { mode in
+                switch mode {
+                case .full:
+                    model.setHideChords(false)
+                    model.setChordsOnly(false)
+                case .lyricsOnly:
+                    model.setChordsOnly(false)
+                    model.setHideChords(true)
+                case .chordsOnly:
+                    model.setChordsOnly(true)
+                }
+            }
+        )
+    }
+
+    private func applyStudyPreset() {
+        model.setHideChordDiagrams(false)
+        model.setHideTablature(false)
+        model.setHideChords(false)
+        model.setChordsOnly(false)
+        model.setSimplifyChords(false)
+    }
+
+    private func applyStagePreset() {
+        model.setHideChordDiagrams(true)
+        model.setHideTablature(true)
+        model.setChordsOnly(true)
+        keepDisplayAwake = true
     }
 }

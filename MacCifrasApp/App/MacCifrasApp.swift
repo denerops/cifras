@@ -111,7 +111,7 @@ struct MacCifrasApp: App {
                 }
                 .keyboardShortcut("t", modifiers: [])
 
-                Button("Alternar barra lateral") {
+                Button("Controles da cifra") {
                     NotificationCenter.default.post(name: .macCifrasToggleSidebar, object: nil)
                 }
                 .keyboardShortcut("m", modifiers: [])

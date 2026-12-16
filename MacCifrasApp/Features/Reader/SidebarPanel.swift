@@ -1,401 +1,233 @@
 import SwiftUI
 import MacCifrasCore
 
-struct SidebarPanel: View {
+/// Trailing reader inspector: Ensaio → Tempo → Leitura.
+struct ReaderControlsInspector: View {
     @Bindable var model: AppViewModel
+    var onClose: () -> Void = {}
     @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
 
+    private let panelWidth: CGFloat = 304
+
     var body: some View {
-        Group {
-            if model.song != nil {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        controlBlock(title: "Tom", systemImage: "music.note") {
-                            transposeControls
-                        }
-
-                        controlBlock(title: "Instrumento", systemImage: "guitars") {
-                            instrumentControls
-                        }
-
-                        controlBlock(title: "Exibição", systemImage: "eye") {
-                            displayControls
-                        }
-
-                        controlBlock(title: "Layout", systemImage: "rectangle.split.3x1") {
-                            layoutControls
-                        }
-
-                        controlBlock(title: "Texto", systemImage: "textformat.size") {
-                            fontControls
-                        }
-
-                        controlBlock(title: "Playlist", systemImage: "bookmark") {
-                            playlistControls
-                        }
-
-                        controlBlock(title: "Metrônomo", systemImage: "metronome") {
-                            metronomeControls
-                        }
-
-                        controlBlock(title: "Afinador", systemImage: "tuningfork") {
-                            tunerControls
-                        }
-                    }
-                    .padding(14)
+        VStack(spacing: 0) {
+            header
+            Divider().opacity(0.35)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ensaioZone
+                    sectionDivider
+                    tempoZone
+                    sectionDivider
+                    leituraZone
+                    sectionDivider
+                    presetsRow
+                    keepAwakeRow
                 }
-            } else {
-                VStack(spacing: 16) {
-                    ContentUnavailableView {
-                        Label("Controles", systemImage: "slider.horizontal.3")
-                    } description: {
-                        Text("Abra uma cifra para ajustar tom, colunas e tamanho do texto.")
-                    }
-
-                    controlBlock(title: "Tela", systemImage: "sun.max") {
-                        keepDisplayAwakeToggle
-                    }
-                    .padding(.horizontal, 14)
-
-                    controlBlock(title: "Afinador", systemImage: "tuningfork") {
-                        tunerControls
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 14)
-                }
+                .padding(16)
             }
         }
+        .frame(width: panelWidth)
+        .frame(maxHeight: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.35), radius: 28, y: 10)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .controlSize(.regular)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Controles")
+        .onExitCommand(perform: onClose)
     }
 
-    private var transposeControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(transposeCaption)
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(model.transposeSemitones == 0 ? .secondary : AppTheme.chord)
+    // MARK: - Header
 
-                if !model.displayedKey.isEmpty {
-                    Text(model.displayedKey)
-                        .font(.title3.weight(.semibold).monospaced())
+    private var header: some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let song = model.song {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.headline)
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(song.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 0)
+            } else {
+                Text("Controles")
+                    .font(.headline)
             }
 
-            if let song = model.song, song.capo > 0 {
-                Text("Capo \(song.capo)")
-                    .font(.caption.weight(.semibold))
+            Spacer(minLength: 8)
+
+            Button {
+                model.toggleFavoriteCurrentSong()
+            } label: {
+                Image(systemName: model.isFavoriteCurrentSong ? "heart.fill" : "heart")
+                    .foregroundStyle(model.isFavoriteCurrentSong ? AppTheme.accent : .secondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.currentStoredSongID == nil)
+            .help(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Favoritar")
+            .accessibilityLabel(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Favoritar")
+
+            Menu {
+                Section("Playlist") {
+                    if model.playlists.isEmpty {
+                        Text("Nenhuma playlist ainda")
+                    }
+                    ForEach(model.playlists) { playlist in
+                        Button {
+                            model.toggleCurrentSongInPlaylist(playlist.id)
+                        } label: {
+                            if model.playlistMembership.contains(playlist.id) {
+                                Label(playlist.name, systemImage: "checkmark")
+                            } else {
+                                Text(playlist.name)
+                            }
+                        }
+                    }
+                }
+                Divider()
+                Button {
+                    model.copyCurrentSongExportText()
+                } label: {
+                    Label("Copiar cifra", systemImage: "doc.on.doc")
+                }
+                .disabled(model.song == nil)
+            } label: {
+                Image(systemName: "ellipsis.circle")
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(.white.opacity(0.08)))
+            }
+            .menuStyle(.borderlessButton)
+            .frame(width: 28, height: 28)
+            .help("Mais ações")
+            .onAppear {
+                model.refreshPlaylistMembership()
             }
 
-            HStack(spacing: 8) {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+            }
+            .buttonStyle(.plain)
+            .help("Fechar controles (M)")
+            .accessibilityLabel("Fechar controles")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: - Ensaio
+
+    private var ensaioZone: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            zoneLabel("Ensaio")
+
+            HStack(spacing: 12) {
                 Button {
                     model.transpose(-1)
                 } label: {
                     Image(systemName: "minus")
+                        .frame(width: 40, height: 40)
                 }
+                .buttonStyle(InspectorIconButtonStyle())
                 .help("Diminuir meio tom (−)")
 
-                Button {
-                    model.resetTranspose()
-                } label: {
-                    Text("Original")
+                VStack(spacing: 2) {
+                    Text(model.displayedKey.isEmpty ? "—" : model.displayedKey)
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .monospaced()
+                        .foregroundStyle(model.transposeSemitones == 0 ? .primary : AppTheme.chord)
+                        .contentTransition(.numericText())
+                    Text(transposeCaption)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .disabled(model.transposeSemitones == 0)
-                .help("Tom original (0)")
+                .frame(maxWidth: .infinity)
 
                 Button {
                     model.transpose(1)
                 } label: {
                     Image(systemName: "plus")
+                        .frame(width: 40, height: 40)
                 }
+                .buttonStyle(InspectorIconButtonStyle())
                 .help("Aumentar meio tom (+)")
             }
-            .buttonStyle(SidebarBarButtonStyle())
-        }
-    }
 
-    private var displayControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            trailingSwitch(
-                isOn: hideChordDiagramsBinding,
-                title: "Ocultar diagramas",
-                systemImage: "square.grid.2x2",
-                help: "Esconde ou mostra os diagramas de todos os acordes ao lado da cifra"
-            )
-
-            trailingSwitch(
-                isOn: hideChordsBinding,
-                title: "Ocultar cifra",
-                systemImage: "music.note.list",
-                help: "Esconde os acordes e deixa só a letra"
-            )
-
-            trailingSwitch(
-                isOn: Binding(
-                    get: { model.contentMode == .chordsOnly },
-                    set: { model.setChordsOnly($0) }
-                ),
-                title: "Só acordes",
-                systemImage: "music.quarternote.3",
-                help: "Mostra só a linha de acordes, sem a letra"
-            )
-
-            trailingSwitch(
-                isOn: hideTablatureBinding,
-                title: "Ocultar tablaturas",
-                systemImage: "guitars",
-                help: "Esconde blocos de tablatura em todas as cifras (Tab)"
-            )
-
-            trailingSwitch(
-                isOn: Binding(
-                    get: { model.simplifyChords },
-                    set: { model.setSimplifyChords($0) }
-                ),
-                title: "Acordes simplificados",
-                systemImage: "music.note",
-                help: "Mostra tríades simples (A7 → A, C#m7 → C#m)"
-            )
-
-            keepDisplayAwakeToggle
+            Button("Tom original") {
+                model.resetTranspose()
+            }
+            .buttonStyle(.plain)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(model.transposeSemitones == 0 ? Color.secondary.opacity(0.55) : AppTheme.accent)
+            .disabled(model.transposeSemitones == 0)
+            .frame(maxWidth: .infinity)
 
             if let hint = model.capoPlayHint {
                 Text(hint)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if let song = model.song, song.capo > 0 {
-                Text("Capo na casa \(song.capo)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-        }
-    }
 
-    private var playlistControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AddToPlaylistMenu(model: model, presentation: .labeled)
-                .buttonStyle(.bordered)
-
-            Button {
-                model.toggleFavoriteCurrentSong()
-            } label: {
-                Label(
-                    model.isFavoriteCurrentSong ? "Favoritada" : "Favoritar",
-                    systemImage: model.isFavoriteCurrentSong ? "heart.fill" : "heart"
-                )
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .disabled(model.currentStoredSongID == nil)
-            .accessibilityLabel(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Adicionar aos favoritos")
-
-            Button {
-                model.copyCurrentSongExportText()
-            } label: {
-                Label("Copiar cifra", systemImage: "doc.on.doc")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .disabled(model.song == nil)
-            .help("Copia a cifra com o tom atual")
-            .accessibilityLabel("Copiar cifra para a área de transferência")
-        }
-    }
-
-    private var instrumentControls: some View {
-        HStack(spacing: 8) {
-            ForEach(model.instrumentsForPicker) { instrument in
-                let selected = model.selectedInstrument == instrument
-                Button {
-                    model.setSelectedInstrument(instrument)
-                } label: {
-                    InstrumentPickerIcon(kind: instrument)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+            if model.instrumentsForPicker.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(model.instrumentsForPicker) { instrument in
+                        let selected = model.selectedInstrument == instrument
+                        Button {
+                            model.setSelectedInstrument(instrument)
+                        } label: {
+                            InstrumentPickerIcon(kind: instrument)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                        }
+                        .buttonStyle(InspectorChipButtonStyle(isSelected: selected))
+                        .help(instrument.displayName)
+                        .accessibilityLabel(instrument.displayName)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    }
                 }
-                .buttonStyle(InstrumentChipButtonStyle(isSelected: selected))
-                .help(instrument.displayName)
-                .accessibilityLabel(instrument.displayName)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
             }
         }
     }
 
-    private var keepDisplayAwakeToggle: some View {
-        trailingSwitch(
-            isOn: $keepDisplayAwake,
-            title: "Manter tela ligada",
-            systemImage: "sun.max",
-            help: "Impede que a tela hiberne enquanto o app estiver em primeiro plano."
-        )
-    }
+    // MARK: - Tempo
 
-    private func trailingSwitch(
-        isOn: Binding<Bool>,
-        title: String,
-        systemImage: String,
-        help: String
-    ) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Label(title, systemImage: systemImage)
-                .labelStyle(.titleAndIcon)
-                .imageScale(.small)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Toggle(title, isOn: isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.regular)
-        }
-        .help(help)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var layoutControls: some View {
+    private var tempoZone: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Modo", selection: scrollModeBinding) {
-                ForEach(ReaderScrollMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            zoneLabel("Tempo")
 
-            Picker("Colunas", selection: columnCountBinding) {
-                Text("1").tag(1)
-                Text("2").tag(2)
-                Text("3").tag(3)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .disabled(model.scrollMode == .continuous)
-            .opacity(model.scrollMode == .continuous ? 0.45 : 1)
-            .help(model.scrollMode == .continuous ? "Colunas só no modo Páginas" : "Atalhos: 1, 2 e 3")
-
-            if model.scrollMode == .continuous {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Velocidade")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(String(format: "%.1f×", model.scrollSpeed))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(
-                        value: scrollSpeedBinding,
-                        in: 0.4...3.0,
-                        step: 0.1
-                    )
-                    .controlSize(.small)
-
-                    Button {
-                        model.toggleAutoScroll()
-                    } label: {
-                        Label(
-                            model.isAutoScrolling ? "Pausar scroll" : "Rolar automaticamente",
-                            systemImage: model.isAutoScrolling ? "pause.fill" : "play.fill"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .help("Atalho: S")
-                }
-            }
-        }
-    }
-
-    private var fontControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("A")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Int(model.fontSize)) pt")
-                    .font(.subheadline.monospacedDigit().weight(.medium))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text("A")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-
-            Slider(
-                value: fontSizeBinding,
-                in: 11...28,
-                step: 1
-            )
-            .controlSize(.small)
-            .help("Tamanho do texto (⌘+ / ⌘−)")
-
-            HStack(spacing: 8) {
-                Button {
-                    model.decreaseFont()
-                } label: {
-                    Image(systemName: "textformat.size.smaller")
-                }
-                .help("Diminuir texto (⌘-)")
-
-                Button {
-                    model.increaseFont()
-                } label: {
-                    Image(systemName: "textformat.size.larger")
-                }
-                .help("Aumentar texto (⌘+)")
-            }
-            .buttonStyle(SidebarBarButtonStyle())
-        }
-    }
-
-    private var metronomeControls: some View {
-        VStack(spacing: 14) {
             HStack(spacing: 10) {
-                Button {
-                    model.setMetronomeBeats(model.metronomeBeatsPerMeasure - 1)
-                } label: {
-                    Image(systemName: "minus")
-                }
-                .buttonStyle(SidebarIconButtonStyle())
-                .disabled(model.metronomeBeatsPerMeasure <= MetronomeMeter.minBeats)
-                .help("Menos batidas no compasso")
-
-                Text("\(model.metronomeBeatsPerMeasure)")
-                    .font(.system(size: 32, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .frame(minWidth: 36)
-                    .accessibilityLabel("\(model.metronomeBeatsPerMeasure) batidas por compasso")
-
-                Button {
-                    model.setMetronomeBeats(model.metronomeBeatsPerMeasure + 1)
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(SidebarIconButtonStyle())
-                .disabled(model.metronomeBeatsPerMeasure >= MetronomeMeter.maxBeats)
-                .help("Mais batidas no compasso")
-
-                Spacer(minLength: 8)
-
                 Button {
                     model.toggleMetronome()
                 } label: {
                     Image(systemName: model.metronome.isRunning ? "stop.fill" : "play.fill")
-                        .frame(width: 28, height: 28)
+                        .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppTheme.accent)
                 .help(model.metronome.isRunning ? "Parar metrônomo" : "Iniciar metrônomo")
+
+                meterStepper
+
+                Spacer(minLength: 4)
+
+                Text("\(model.metronomeBPM)")
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .frame(minWidth: 40, alignment: .trailing)
+                Text("BPM")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
 
             MetronomeBeatDotsView(
@@ -410,10 +242,10 @@ struct SidebarPanel: View {
                     model.setMetronomeBPM(model.metronomeBPM - 1)
                 } label: {
                     Image(systemName: "minus")
+                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(SidebarIconButtonStyle())
+                .buttonStyle(InspectorIconButtonStyle())
                 .disabled(model.metronomeBPM <= 40)
-                .help("Diminuir BPM")
 
                 Slider(
                     value: Binding(
@@ -429,16 +261,11 @@ struct SidebarPanel: View {
                     model.setMetronomeBPM(model.metronomeBPM + 1)
                 } label: {
                     Image(systemName: "plus")
+                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(SidebarIconButtonStyle())
+                .buttonStyle(InspectorIconButtonStyle())
                 .disabled(model.metronomeBPM >= 240)
-                .help("Aumentar BPM")
             }
-
-            Text("\(model.metronomeBPM) BPM")
-                .font(.subheadline.monospacedDigit().weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
 
             Button {
                 model.tapTempo()
@@ -448,26 +275,236 @@ struct SidebarPanel: View {
             }
             .buttonStyle(.bordered)
             .help("Toque no ritmo para definir o BPM")
-            .accessibilityLabel("Definir BPM tocando no ritmo")
         }
     }
 
-    private var tunerControls: some View {
-        Button {
-            NotificationCenter.default.post(name: .macCifrasShowTuner, object: nil)
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "tuningfork")
-                Text("Abrir afinador")
-                Spacer()
-                Text("T")
-                    .font(.caption.weight(.semibold).monospaced())
-                    .foregroundStyle(.secondary)
+    private var meterStepper: some View {
+        HStack(spacing: 4) {
+            Button {
+                model.setMetronomeBeats(model.metronomeBeatsPerMeasure - 1)
+            } label: {
+                Image(systemName: "minus")
+                    .frame(width: 24, height: 24)
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(InspectorIconButtonStyle())
+            .disabled(model.metronomeBeatsPerMeasure <= MetronomeMeter.minBeats)
+
+            Text("\(model.metronomeBeatsPerMeasure)/4")
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .frame(minWidth: 36)
+
+            Button {
+                model.setMetronomeBeats(model.metronomeBeatsPerMeasure + 1)
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(InspectorIconButtonStyle())
+            .disabled(model.metronomeBeatsPerMeasure >= MetronomeMeter.maxBeats)
         }
-        .buttonStyle(.borderedProminent)
-        .help("Afinador (T)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(model.metronomeBeatsPerMeasure) batidas por compasso")
+    }
+
+    // MARK: - Leitura
+
+    private var leituraZone: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            zoneLabel("Leitura")
+
+            // One visual language: label + control, stacked the same way.
+            labeledRow("Conteúdo") {
+                Picker("Conteúdo", selection: readingModeBinding) {
+                    Text("Completa").tag(ReaderContentMode.full)
+                    Text("Letra").tag(ReaderContentMode.lyricsOnly)
+                    Text("Acordes").tag(ReaderContentMode.chordsOnly)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            labeledRow("Página") {
+                Picker("Página", selection: scrollModeBinding) {
+                    ForEach(ReaderScrollMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+
+            if model.scrollMode == .pages {
+                labeledRow("Colunas") {
+                    Picker("Colunas", selection: columnCountBinding) {
+                        Text("1").tag(1)
+                        Text("2").tag(2)
+                        Text("3").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .help("Atalhos: 1, 2 e 3")
+                }
+            }
+
+            if model.scrollMode == .continuous {
+                labeledRow("Velocidade") {
+                    HStack(spacing: 8) {
+                        Slider(value: scrollSpeedBinding, in: 0.4...3.0, step: 0.1)
+                            .controlSize(.small)
+                        Text(String(format: "%.1f×", model.scrollSpeed))
+                            .font(.caption.monospacedDigit().weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, alignment: .trailing)
+                    }
+                }
+
+                Button {
+                    model.toggleAutoScroll()
+                } label: {
+                    Label(
+                        model.isAutoScrolling ? "Pausar auto-scroll" : "Auto-scroll",
+                        systemImage: model.isAutoScrolling ? "pause.fill" : "play.fill"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .help("Atalho: S")
+            }
+
+            labeledRow("Texto") {
+                HStack(spacing: 8) {
+                    Text("A")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Slider(value: fontSizeBinding, in: 11...28, step: 1)
+                        .controlSize(.small)
+                        .help("Tamanho do texto (⌘+ / ⌘−)")
+                    Text("A")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text("\(Int(model.fontSize))")
+                        .font(.caption.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, alignment: .trailing)
+                }
+            }
+
+            VStack(spacing: 0) {
+                switchRow(
+                    title: "Diagramas",
+                    isOn: Binding(
+                        get: { !model.hideChordDiagrams },
+                        set: { model.setHideChordDiagrams(!$0) }
+                    )
+                )
+                Rectangle()
+                    .fill(Color.primary.opacity(0.06))
+                    .frame(height: 1)
+                switchRow(
+                    title: "Tablatura",
+                    isOn: Binding(
+                        get: { !model.hideTablature },
+                        set: { model.setHideTablature(!$0) }
+                    )
+                )
+                Rectangle()
+                    .fill(Color.primary.opacity(0.06))
+                    .frame(height: 1)
+                switchRow(
+                    title: "Simplificar acordes",
+                    isOn: Binding(
+                        get: { model.simplifyChords },
+                        set: { model.setSimplifyChords($0) }
+                    )
+                )
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            }
+        }
+    }
+
+    private func labeledRow<Content: View>(
+        _ title: String,
+        @ViewBuilder control: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            control()
+        }
+    }
+
+    private func switchRow(title: String, isOn: Binding<Bool>) -> some View {
+        // Label leading + switch trailing on a full-width row so every
+        // switch shares the same vertical column (Toggle alone drifts).
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(title, isOn: isOn)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+        }
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Presets / footer
+
+    private var presetsRow: some View {
+        HStack(spacing: 8) {
+            Button {
+                applyStudyPreset()
+            } label: {
+                Label("Estudo", systemImage: "book")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .help("Diagramas ligados, cifra completa")
+
+            Button {
+                applyStagePreset()
+            } label: {
+                Label("Palco", systemImage: "music.mic")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .help("Só acordes, sem diagramas, tela ligada")
+        }
+    }
+
+    private var keepAwakeRow: some View {
+        Toggle(isOn: $keepDisplayAwake) {
+            Label("Manter tela ligada", systemImage: "sun.max")
+                .font(.callout)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .help("Impede que a tela hiberne enquanto o app estiver em primeiro plano.")
+    }
+
+    // MARK: - Helpers
+
+    private func zoneLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.secondary)
+            .textCase(.uppercase)
+            .tracking(0.6)
+    }
+
+    private var sectionDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .padding(.vertical, 2)
     }
 
     private var transposeCaption: String {
@@ -478,31 +515,32 @@ struct SidebarPanel: View {
         return value > 0 ? "Tom +\(value)" : "Tom \(value)"
     }
 
+    private var readingModeBinding: Binding<ReaderContentMode> {
+        Binding(
+            get: {
+                if model.hideChords { return .lyricsOnly }
+                if model.contentMode == .chordsOnly { return .chordsOnly }
+                return .full
+            },
+            set: { mode in
+                switch mode {
+                case .full:
+                    model.setHideChords(false)
+                    model.setChordsOnly(false)
+                case .lyricsOnly:
+                    model.setChordsOnly(false)
+                    model.setHideChords(true)
+                case .chordsOnly:
+                    model.setChordsOnly(true)
+                }
+            }
+        )
+    }
+
     private var columnCountBinding: Binding<Int> {
         Binding(
             get: { model.columnCount },
             set: { model.setColumnCount($0) }
-        )
-    }
-
-    private var hideTablatureBinding: Binding<Bool> {
-        Binding(
-            get: { model.hideTablature },
-            set: { model.setHideTablature($0) }
-        )
-    }
-
-    private var hideChordsBinding: Binding<Bool> {
-        Binding(
-            get: { model.hideChords },
-            set: { model.setHideChords($0) }
-        )
-    }
-
-    private var hideChordDiagramsBinding: Binding<Bool> {
-        Binding(
-            get: { model.hideChordDiagrams },
-            set: { model.setHideChordDiagrams($0) }
         )
     }
 
@@ -527,74 +565,48 @@ struct SidebarPanel: View {
         )
     }
 
-    @ViewBuilder
-    private func controlBlock<Content: View>(
-        title: String,
-        systemImage: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .labelStyle(.titleAndIcon)
-                .imageScale(.small)
+    private func applyStudyPreset() {
+        model.setHideChordDiagrams(false)
+        model.setHideTablature(false)
+        model.setHideChords(false)
+        model.setChordsOnly(false)
+        model.setSimplifyChords(false)
+    }
 
-            content()
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+    private func applyStagePreset() {
+        model.setHideChordDiagrams(true)
+        model.setHideTablature(true)
+        model.setChordsOnly(true)
+        keepDisplayAwake = true
     }
 }
 
-/// Equal-size chip so SF Symbols and text share the same background.
-private struct SidebarBarButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
+// Backward-compatible name used by older call sites / previews.
+typealias SidebarPanel = ReaderControlsInspector
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.semibold))
-            .imageScale(.medium)
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.7))
-            .background {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.white.opacity(fillOpacity(pressed: configuration.isPressed)))
-            }
-    }
+// MARK: - Styles
 
-    private func fillOpacity(pressed: Bool) -> Double {
-        if !isEnabled { return 0.05 }
-        return pressed ? 0.16 : 0.10
-    }
-}
-
-private struct SidebarIconButtonStyle: ButtonStyle {
+private struct InspectorIconButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .imageScale(.medium)
-            .frame(width: 28, height: 28)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.7))
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.5))
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.white.opacity(fillOpacity(pressed: configuration.isPressed)))
+                    .fill(Color.primary.opacity(fillOpacity(pressed: configuration.isPressed)))
             }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func fillOpacity(pressed: Bool) -> Double {
-        if !isEnabled { return 0.05 }
-        return pressed ? 0.16 : 0.10
+        if !isEnabled { return 0.04 }
+        return pressed ? 0.14 : 0.08
     }
 }
 
-private struct InstrumentChipButtonStyle: ButtonStyle {
+private struct InspectorChipButtonStyle: ButtonStyle {
     var isSelected: Bool
     @Environment(\.isEnabled) private var isEnabled
 
@@ -607,13 +619,13 @@ private struct InstrumentChipButtonStyle: ButtonStyle {
                     .fill(
                         isSelected
                             ? AppTheme.accent.opacity(configuration.isPressed ? 0.26 : 0.18)
-                            : Color.white.opacity(fillOpacity(pressed: configuration.isPressed))
+                            : Color.primary.opacity(fillOpacity(pressed: configuration.isPressed))
                     )
             }
     }
 
     private func fillOpacity(pressed: Bool) -> Double {
-        if !isEnabled { return 0.05 }
-        return pressed ? 0.16 : 0.10
+        if !isEnabled { return 0.04 }
+        return pressed ? 0.14 : 0.08
     }
 }

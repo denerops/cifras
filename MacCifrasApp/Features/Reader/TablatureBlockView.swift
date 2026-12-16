@@ -1,7 +1,8 @@
 import SwiftUI
 import MacCifrasCore
 
-/// Renders tablature as continuous string lines with frets/techniques sitting on the wire.
+/// Tablature in the same visual language as the cifra: monospaced, flat on the
+/// canvas, frets in chord green — no glass card or wire chrome.
 struct TablatureBlockView: View {
     let lines: [[CifraToken]]
     let fontSize: Double
@@ -9,12 +10,8 @@ struct TablatureBlockView: View {
     let song: SongDocument
     let instrument: InstrumentKind
 
-    private var charWidth: CGFloat { fontSize * 0.62 }
-    private var rowHeight: CGFloat { fontSize * 1.15 }
-    private var stringThickness: CGFloat { max(1.0, fontSize * 0.07) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: PagePaginator.readerLineSpacing) {
             ForEach(Array(headerLines.enumerated()), id: \.offset) { _, line in
                 if TabLineClassifier.isTabDecorationLine(line) {
                     decorationView(line)
@@ -23,22 +20,15 @@ struct TablatureBlockView: View {
                 }
             }
 
-            if !staffLines.isEmpty {
-                VStack(alignment: .leading, spacing: max(2, fontSize * 0.12)) {
-                    ForEach(Array(staffLines.enumerated()), id: \.offset) { _, line in
-                        staffLineView(line)
-                    }
-                }
-                .padding(.vertical, 4)
+            ForEach(Array(staffLines.enumerated()), id: \.offset) { _, line in
+                staffLineView(Self.parseStaff(TabLineClassifier.lineText(line)))
             }
 
             ForEach(Array(trailingDecorations.enumerated()), id: \.offset) { _, line in
                 decorationView(line)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .font(.system(size: fontSize, design: .monospaced))
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -77,40 +67,29 @@ struct TablatureBlockView: View {
                         )
                     case .tablatureText(let text), .text(let text):
                         Text(text)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                     case .lineBreak:
                         EmptyView()
                     }
                 }
             }
         }
-        .font(.system(size: fontSize, design: .monospaced))
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private func staffLineView(_ line: [CifraToken]) -> some View {
-        let parsed = Self.parseStaff(TabLineClassifier.lineText(line))
-
-        return HStack(spacing: 0) {
-            Text(parsed.label.isEmpty ? " " : parsed.label)
-                .font(.system(size: fontSize * 0.85, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.secondary.opacity(0.9))
-                .frame(width: charWidth, alignment: .trailing)
-                .padding(.trailing, 6)
-
-            ZStack {
-                Capsule(style: .continuous)
-                    .fill(Color.primary.opacity(0.20))
-                    .frame(height: stringThickness)
-                    .frame(maxWidth: .infinity)
-
-                HStack(spacing: 0) {
-                    ForEach(Array(parsed.cells.enumerated()), id: \.offset) { _, cell in
-                        cellView(cell)
-                    }
-                }
+    private func staffLineView(_ parsed: ParsedStaff) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if !parsed.label.isEmpty {
+                Text(parsed.label)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(AppTheme.chord.opacity(0.75))
+                Text("|")
+                    .foregroundStyle(Color.primary.opacity(0.35))
             }
-            .frame(height: rowHeight)
+
+            ForEach(Array(parsed.cells.enumerated()), id: \.offset) { _, cell in
+                cellView(cell)
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -119,30 +98,21 @@ struct TablatureBlockView: View {
     private func cellView(_ cell: StaffCell) -> some View {
         switch cell {
         case .gap:
-            Color.clear
-                .frame(width: charWidth, height: rowHeight)
+            Text("-")
+                .foregroundStyle(Color.primary.opacity(0.28))
         case .bar:
-            Rectangle()
-                .fill(Color.secondary.opacity(0.40))
-                .frame(width: 1.2, height: rowHeight * 0.72)
-                .frame(width: charWidth, height: rowHeight)
+            Text("|")
+                .foregroundStyle(Color.primary.opacity(0.35))
         case .mark(let text, let kind):
             Text(text)
-                .font(.system(
-                    size: fontSize * (kind == .fret ? 0.92 : 0.82),
-                    weight: kind == .fret ? .bold : .semibold,
-                    design: .monospaced
-                ))
-                .foregroundStyle(kind == .fret ? AppTheme.chord : AppTheme.accent.opacity(0.88))
-                .padding(.horizontal, text.count > 1 ? 2 : 1)
-                .frame(width: charWidth * CGFloat(max(text.count, 1)), height: rowHeight)
+                .fontWeight(kind == .fret ? .semibold : .medium)
+                .foregroundStyle(AppTheme.chord)
         }
     }
 
     private func decorationView(_ line: [CifraToken]) -> some View {
         Text(TabLineClassifier.lineText(line))
-            .font(.system(size: fontSize * 0.85, design: .monospaced))
-            .foregroundStyle(AppTheme.accent.opacity(0.55))
+            .foregroundStyle(AppTheme.chord.opacity(0.55))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
     }
@@ -195,7 +165,6 @@ struct TablatureBlockView: View {
                 continue
             }
 
-            // Group frets + techniques into one sitting mark on the string (e.g. 2h3p2, 0h2, 12).
             var mark = String(character)
             var cursor = body.index(after: index)
             while cursor < body.endIndex {

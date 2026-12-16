@@ -31,20 +31,20 @@ struct HelpSheetView: View {
                             ("⌘V", "Colar link do Cifra Club e abrir"),
                             ("⌥⌘C", "Abrir a aba atual do Safari"),
                             ("⌘I", "Ir para a página inicial"),
-                            ("M", "Abrir ou fechar o menu lateral"),
+                            ("M", "Abrir ou fechar o inspector de controles (direita)"),
                             ("T", "Abrir o afinador"),
                             ("H", "Abrir esta ajuda"),
                         ])
 
                         shortcutSection("Como usar", rows: [
-                            ("1.", "Cole um link (⌘V) ou busque na biblioteca (⌥Space)."),
-                            ("2.", "Abra o menu lateral (M) para tom, layout, playlist, afinador e metrônomo."),
-                            ("3.", "Só o tom é lembrado por cifra. Instrumento, colunas, fonte, metrônomo e ocultar diagramas/cifra/tablaturas valem para todas."),
-                            ("4.", "Os diagramas ficam à esquerda, na ordem da música, repetindo o acorde cada vez que ele aparece. Ocultar diagramas (menu Cifra ou menu lateral) esconde essa coluna. No acorde da cifra, o mouse abre o mesmo diagrama."),
+                            ("1.", "Cole um link (⌘V) ou busque na Biblioteca (campo de busca ou ⌥Space)."),
+                            ("2.", "Com a cifra aberta, Controles (M) abre o inspector à direita: Ensaio (tom), Tempo (metrônomo) e Leitura."),
+                            ("3.", "Só o tom é lembrado por cifra. Instrumento, colunas, fonte, metrônomo e modos de exibição valem para todas."),
+                            ("4.", "Os diagramas ficam à esquerda, na ordem da música. Presets Estudo / Palco ajustam diagramas e modo de uma vez."),
                             ("5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."),
                             ("6.", "No mini player, conecte o Spotify (Premium) para tocar a faixa."),
-                            ("7.", "No menu lateral, abra o afinador (T) para afinar o instrumento pelo microfone."),
-                            ("8.", "No menu lateral, ative Manter tela ligada para a tela não hibernar."),
+                            ("7.", "Afinador pelo atalho T (não fica no inspector)."),
+                            ("8.", "Favoritar e playlist ficam no menu ⋯ do inspector."),
                             ("9.", "Abra uma playlist e toque ▶︎ Performance para navegar próxima/anterior sem sair da cifra."),
                             ("10.", "No Spotlight (⌥Space) cole um link do Cifra Club ou busque músicas novas no site."),
                         ])

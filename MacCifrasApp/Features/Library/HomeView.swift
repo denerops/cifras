@@ -47,6 +47,7 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         header
+                        searchEntry
 
                         if model.isLibraryLoading {
                             ProgressView()
@@ -298,6 +299,37 @@ struct HomeView: View {
         Text("Biblioteca")
             .font(.largeTitle.weight(.bold))
             .foregroundStyle(.white)
+    }
+
+    private var searchEntry: some View {
+        Button {
+            model.openSearch()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                Text("Buscar músicas, artistas ou link")
+                    .font(.body)
+                    .foregroundStyle(Color.white.opacity(0.45))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help("Buscar (⌥Space)")
+        .accessibilityLabel("Buscar músicas, artistas ou link")
     }
 
     private var emptyLibrary: some View {

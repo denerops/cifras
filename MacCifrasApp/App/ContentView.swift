@@ -3,15 +3,14 @@ import SwiftUI
 struct ContentView: View {
     @State private var model = AppViewModel()
     @State private var spotify = SpotifyPlaybackModel()
-    @State private var columnVisibility: NavigationSplitViewVisibility = .detailOnly
+    @State private var isControlsPresented = false
     @State private var isHelpPresented = false
     @State private var isTunerPresented = false
     @State private var tuner = TunerEngine()
 
     var body: some View {
-        mainSplit
+        detailStack
             .environment(model.chordShapeSelection)
-            .navigationSplitViewStyle(.balanced)
             .tint(AppTheme.accent)
             .containerBackground(for: .window) {
                 AmbientBackground()
@@ -19,10 +18,6 @@ struct ContentView: View {
             // Keep windowed toolbar as-is; in fullscreen hide it until the cursor
             // reaches the top (avoids the opaque NSToolbar band macOS forces).
             .windowToolbarFullScreenVisibility(.onHover)
-            .overlay(alignment: .bottomLeading) {
-                helpFab
-                    .padding(.bottom, model.isReading ? 8 : 0)
-            }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 10) {
                     performanceBar
@@ -46,6 +41,7 @@ struct ContentView: View {
             .animation(.smooth(duration: 0.2), value: model.isReading)
             .animation(.smooth(duration: 0.18), value: isTunerPresented)
             .animation(.smooth(duration: 0.2), value: showsMiniMetronome)
+            .animation(.smooth(duration: 0.22), value: isControlsPresented)
             .animation(.smooth(duration: 0.2), value: model.activeArtistDownloads.map(\.completed))
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
@@ -68,6 +64,7 @@ struct ContentView: View {
             }
             .onChange(of: model.isReading) { _, isReading in
                 if !isReading {
+                    isControlsPresented = false
                     Task { await spotify.stopPlayback() }
                 }
             }
@@ -83,7 +80,7 @@ struct ContentView: View {
                 AppNotificationHandlers(
                     model: model,
                     spotify: spotify,
-                    onToggleSidebar: toggleSidebar,
+                    onToggleSidebar: toggleControls,
                     onShowHelp: { isHelpPresented = true },
                     onShowTuner: { isTunerPresented = true }
                 )
@@ -98,27 +95,52 @@ struct ContentView: View {
         )
     }
 
-    private var mainSplit: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarPanel(model: model)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
-        } detail: {
-            detailStack
-        }
-    }
-
     private var detailStack: some View {
         NavigationStack {
             detailRoot
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle(model.windowTitle)
                 .toolbar(removing: .title)
+                .toolbar(removing: .sidebarToggle)
                 .toolbar { toolbarContent }
                 .toolbarBackground(.hidden, for: .windowToolbar)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 .overlay { loadingOverlay }
+                .overlay { controlsOverlay }
                 .overlay { spotlightOverlay }
         }
+    }
+
+    /// Floats over the cifra — never resizes the reader layout.
+    @ViewBuilder
+    private var controlsOverlay: some View {
+        if model.isReading && isControlsPresented {
+            ZStack(alignment: .leading) {
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            isControlsPresented = false
+                        }
+                    }
+                    .transition(.opacity)
+
+                ReaderControlsInspector(model: model) {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        isControlsPresented = false
+                    }
+                }
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+                .padding(.leading, 12)
+                .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            .zIndex(8)
+        }
+    }
+
+    private var showsHomeButton: Bool {
+        model.isReading || model.path.last != nil
     }
 
     @ToolbarContentBuilder
@@ -129,6 +151,19 @@ struct ContentView: View {
                 .animation(.smooth(duration: 0.2), value: model.isReaderTitleHidden)
         }
         .sharedBackgroundVisibility(.hidden)
+
+        if model.isReading {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    toggleControls()
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .help("Controles da cifra (M)")
+                .accessibilityLabel("Controles da cifra")
+                .accessibilityAddTraits(isControlsPresented ? [.isSelected] : [])
+            }
+        }
 
         if showsArtistBackButton {
             ToolbarItem(placement: .navigation) {
@@ -145,13 +180,15 @@ struct ContentView: View {
             }
         }
 
-        ToolbarItem(placement: .navigation) {
-            Button {
-                model.goHome()
-            } label: {
-                Image(systemName: "house")
+        if showsHomeButton {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    model.goHome()
+                } label: {
+                    Image(systemName: "house")
+                }
+                .help("Página inicial (⌘I)")
             }
-            .help("Página inicial (⌘I)")
         }
 
         if !model.activeArtistDownloads.isEmpty {
@@ -168,22 +205,18 @@ struct ContentView: View {
                 Image(systemName: "magnifyingglass")
             }
             .help("Buscar (⌥Space)")
+            .accessibilityLabel("Buscar")
         }
-    }
 
-    private var helpFab: some View {
-        Button {
-            isHelpPresented = true
-        } label: {
-            Image(systemName: "questionmark.circle")
-                .font(.title3.weight(.medium))
-                .frame(width: 40, height: 40)
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                isHelpPresented = true
+            } label: {
+                Image(systemName: "questionmark.circle")
+            }
+            .help("Ajuda (H)")
+            .accessibilityLabel("Ajuda")
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-        .help("Ajuda (H)")
-        .padding(.leading, 16)
-        .padding(.bottom, 16)
     }
 
     @ViewBuilder
@@ -204,7 +237,7 @@ struct ContentView: View {
     }
 
     private var showsMiniMetronome: Bool {
-        model.metronome.isRunning && columnVisibility == .detailOnly
+        model.metronome.isRunning && (!isControlsPresented || !model.isReading)
     }
 
     @ViewBuilder
@@ -318,9 +351,10 @@ struct ContentView: View {
         }
     }
 
-    private func toggleSidebar() {
+    private func toggleControls() {
+        guard model.isReading else { return }
         withAnimation(.snappy(duration: 0.22)) {
-            columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+            isControlsPresented.toggle()
         }
     }
 }
