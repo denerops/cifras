@@ -258,7 +258,7 @@ struct HomeView: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveCard(cornerRadius: 16))
         .accessibilityLabel("Continuar \(song.title), \(song.artistName)")
         .task(id: song.artistID) {
             await ensureArtwork(for: song)
@@ -337,7 +337,7 @@ struct HomeView: View {
                 }
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactivePill)
     }
 
     private var header: some View {
@@ -439,7 +439,7 @@ private struct FavoriteSongCard: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveCard(cornerRadius: 14))
         .accessibilityLabel(
             song.key.isEmpty
                 ? "\(song.title), \(song.artistName)"
@@ -499,9 +499,9 @@ struct SongRow: View {
             )
             .padding(.vertical, LibraryHomeRowMetrics.verticalPadding)
             .frame(minHeight: LibraryHomeRowMetrics.rowMinHeight, alignment: .center)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
         .accessibilityLabel(
             song.key.isEmpty
                 ? "\(song.title), \(song.artistName)"
@@ -546,9 +546,9 @@ struct ArtistRow: View {
             .padding(.horizontal, LibraryHomeRowMetrics.horizontalPadding)
             .padding(.vertical, LibraryHomeRowMetrics.verticalPadding)
             .frame(minHeight: LibraryHomeRowMetrics.rowMinHeight, alignment: .center)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
         .accessibilityLabel(
             "\(resolved.name), \(resolved.listCount == 1 ? "1 música" : "\(resolved.listCount) músicas")"
         )
@@ -600,7 +600,7 @@ private struct PlaylistChip: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveCard(cornerRadius: 12))
         .accessibilityLabel(
             "\(playlist.name), \(playlist.songCount == 1 ? "1 música" : "\(playlist.songCount) músicas")"
         )
@@ -640,7 +640,7 @@ private struct CreatePlaylistChip: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveCard(cornerRadius: 12))
         .accessibilityLabel("Nova playlist")
         .alert("Nova playlist", isPresented: $isPresented) {
             TextField("Nome", text: $name)

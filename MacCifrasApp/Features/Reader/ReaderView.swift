@@ -286,7 +286,7 @@ struct ReaderView: View {
                     .font(.caption.weight(.semibold))
                     .frame(width: 22, height: 22)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .disabled(pageIndex <= 0)
             .help("Página anterior (↑)")
 
@@ -306,7 +306,7 @@ struct ReaderView: View {
                     .font(.caption.weight(.semibold))
                     .frame(width: 22, height: 22)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .disabled(pageIndex + 1 >= pageCount)
             .help("Próxima página (↓)")
         }

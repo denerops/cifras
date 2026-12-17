@@ -146,6 +146,6 @@ struct PlaylistRow: View {
                 symbol: "music.note.list"
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
     }
 }

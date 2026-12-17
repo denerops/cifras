@@ -250,7 +250,7 @@ struct ArtistView: View {
                 // Whole capsule is tappable, not just the glyph.
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactivePill)
     }
 
     private func loadBackdrop() async {
@@ -391,10 +391,22 @@ private struct ArtistSongRow: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: action)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(isHovering || isPlaylistPresented ? 0.06 : 0))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { hovering in
+            isHovering = hovering
+            if hovering {
+                NSCursor.pointingHand.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+        .animation(.easeOut(duration: 0.14), value: isHovering)
         .animation(.easeOut(duration: 0.12), value: showsActions)
     }
 
@@ -415,7 +427,7 @@ private struct ArtistSongRow: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .help(model.isFavorite(song) ? "Remover dos favoritos" : "Favoritar")
             .accessibilityLabel(model.isFavorite(song) ? "Remover dos favoritos" : "Favoritar")
 
@@ -428,7 +440,7 @@ private struct ArtistSongRow: View {
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .help("Salvar na playlist")
             .accessibilityLabel("Salvar na playlist")
             .popover(isPresented: $isPlaylistPresented, arrowEdge: .trailing) {

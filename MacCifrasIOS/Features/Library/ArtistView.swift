@@ -290,7 +290,7 @@ struct ArtistView: View {
                 }
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactivePill)
     }
 
     private var header: some View {
@@ -393,7 +393,7 @@ private struct ArtistSongRow: View {
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.interactiveIcon)
                 .accessibilityLabel(model.isFavorite(song) ? "Remover dos favoritos" : "Favoritar")
 
                 Menu {

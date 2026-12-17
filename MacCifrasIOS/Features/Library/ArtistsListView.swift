@@ -123,6 +123,6 @@ struct ArtistsListView: View {
                 }
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactivePill)
     }
 }

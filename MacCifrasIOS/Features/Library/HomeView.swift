@@ -153,7 +153,7 @@ struct SongRow: View {
                 showsCover: showsCover
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
     }
 }
 
@@ -175,7 +175,7 @@ struct ArtistRow: View {
                 imageName: resolved.name
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
         .task(id: artist.id) {
             await model.ensureArtistArtwork(artist)
         }

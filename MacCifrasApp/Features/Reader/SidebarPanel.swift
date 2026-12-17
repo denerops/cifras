@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import MacCifrasCore
 
@@ -71,7 +72,7 @@ struct ReaderControlsInspector: View {
                 Image(systemName: model.isFavoriteCurrentSong ? "heart.fill" : "heart")
                     .foregroundStyle(model.isFavoriteCurrentSong ? AppTheme.accent : .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .disabled(model.currentStoredSongID == nil)
             .help(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Favoritar")
             .accessibilityLabel(model.isFavoriteCurrentSong ? "Remover dos favoritos" : "Favoritar")
@@ -118,7 +119,7 @@ struct ReaderControlsInspector: View {
                     .frame(width: 24, height: 24)
                     .background(Circle().fill(Color.primary.opacity(0.08)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveIcon)
             .help("Fechar controles (M)")
             .accessibilityLabel("Fechar controles")
         }
@@ -167,7 +168,7 @@ struct ReaderControlsInspector: View {
             Button("Tom original") {
                 model.resetTranspose()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactivePill)
             .font(.caption.weight(.semibold))
             .foregroundStyle(model.transposeSemitones == 0 ? Color.secondary.opacity(0.55) : AppTheme.accent)
             .disabled(model.transposeSemitones == 0)
@@ -640,45 +641,88 @@ private struct InspectorTrackSlider: View {
 // MARK: - Styles
 
 private struct InspectorIconButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
     func makeBody(configuration: Configuration) -> some View {
+        InspectorIconButtonBody(configuration: configuration)
+    }
+}
+
+private struct InspectorIconButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
+
+    var body: some View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(isEnabled ? Color.primary : Color.secondary.opacity(0.5))
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(fillOpacity(pressed: configuration.isPressed)))
+                    .fill(Color.primary.opacity(fillOpacity))
             }
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .animation(.snappy(duration: 0.14), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: isHovering)
+            .onHover { hovering in
+                isHovering = hovering
+                if hovering, isEnabled {
+                    NSCursor.pointingHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
+            }
     }
 
-    private func fillOpacity(pressed: Bool) -> Double {
+    private var fillOpacity: Double {
         if !isEnabled { return 0.04 }
-        return pressed ? 0.14 : 0.08
+        if configuration.isPressed { return 0.18 }
+        if isHovering { return 0.14 }
+        return 0.08
     }
 }
 
 private struct InspectorChipButtonStyle: ButtonStyle {
     var isSelected: Bool
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        InspectorChipButtonBody(configuration: configuration, isSelected: isSelected)
+    }
+}
+
+private struct InspectorChipButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    var isSelected: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovering = false
+
+    var body: some View {
         configuration.label
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .foregroundStyle(isSelected ? AppTheme.accent : Color.primary)
             .background {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? AppTheme.accent.opacity(configuration.isPressed ? 0.26 : 0.18)
-                            : Color.primary.opacity(fillOpacity(pressed: configuration.isPressed))
-                    )
+                    .fill(fill)
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.14), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: isHovering)
+            .onHover { hovering in
+                isHovering = hovering
+                if hovering, isEnabled {
+                    NSCursor.pointingHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
             }
     }
 
-    private func fillOpacity(pressed: Bool) -> Double {
-        if !isEnabled { return 0.04 }
-        return pressed ? 0.14 : 0.08
+    private var fill: Color {
+        if isSelected {
+            return AppTheme.accent.opacity(configuration.isPressed ? 0.30 : (isHovering ? 0.24 : 0.18))
+        }
+        if !isEnabled { return Color.primary.opacity(0.04) }
+        if configuration.isPressed { return Color.primary.opacity(0.16) }
+        if isHovering { return Color.primary.opacity(0.12) }
+        return Color.primary.opacity(0.08)
     }
 }

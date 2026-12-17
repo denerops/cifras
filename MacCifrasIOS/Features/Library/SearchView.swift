@@ -42,7 +42,7 @@ struct SearchView: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 12)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.interactiveRow)
                         .accessibilityLabel("Abrir link do Cifra Club")
                     }
 
@@ -72,7 +72,7 @@ struct SearchView: View {
                                                 imageName: artist.name
                                             )
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.interactiveRow)
                                         .accessibilityLabel("\(artist.name), artista")
 
                                     case .song(let song):
@@ -88,7 +88,7 @@ struct SearchView: View {
                                                 imageName: song.artistName
                                             )
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.interactiveRow)
                                         .accessibilityLabel("\(song.title), \(song.artistName)")
 
                                     case .remote(let hit):
@@ -106,7 +106,7 @@ struct SearchView: View {
                                                 trailingSymbol: "arrow.down.circle"
                                             )
                                         }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(.interactiveRow)
                                         .accessibilityLabel("\(hit.title), \(hit.artistName), baixar do Cifra Club")
                                     }
                                 }
@@ -154,7 +154,7 @@ struct SearchView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.interactiveIcon)
                 .accessibilityLabel("Limpar busca")
             }
         }

@@ -147,8 +147,8 @@ struct PlaylistRow: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.interactiveRow)
     }
 }
