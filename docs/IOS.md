@@ -1,48 +1,40 @@
-# Cifras — iOS
+# Cifras — iPhone
 
-Cliente iOS SwiftUI que reutiliza o mesmo core (`MacCifras/`) do app macOS.
-O código da UI iOS vive em `MacCifrasIOS/` e **não altera** `MacCifrasApp/`.
+Cliente SwiftUI que usa o mesmo núcleo do Mac (`MacCifras/`). A interface fica em `MacCifrasIOS/` e não mexe em `MacCifrasApp/`.
 
-## Escopo atual
+Build e instalação no aparelho: [BUILD.md](BUILD.md).
 
-- Biblioteca local (SQLite) + busca
-- Abrir cifra por URL, colar link ou `maccifras://open?url=...`
-- Reader em scroll contínuo (1 coluna)
-- Transpose, fonte, conteúdo, tablatura, auto-scroll
-- Diagramas de acorde no toque
-- Afinador (microfone)
-- Metrônomo (BPM global, igual nos demais controles do reader)
-- Compartilhar link do Safari → importa a cifra (Share Extension)
-- Mini player Spotify Connect (Premium; OAuth PKCE + Web API)
+## Abas
 
-Ainda não portado: Safari hotkey (macOS), modo páginas multi-coluna.
+| Aba | O que faz |
+|-----|-----------|
+| Biblioteca | Continuar, favoritos, recentes, artistas recentes e playlists. A lupa abre a busca. |
+| Artistas | Lista alfabética com filtro por letra. |
+| Afinador | Afinador de cordas pelo microfone, com alvos de violão. |
+| Metrônomo | Clique no relógio de áudio, tap tempo e compasso. |
+| Configurações | O que a cifra mostra, tela ligada, colar link, abrir URL, backup e a ajuda. |
 
-## Pré-requisitos
+Recentes, favoritos, artista e playlist abrem em página própria, por cima da aba. O título rola com a lista. Voltar é o gesto da borda.
 
-- Xcode completo (SDK iOS) — Command Line Tools sozinho não basta
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+## Leitura
 
-## Build
+Uma coluna, com a letra quebrando na largura do telefone. Toque num acorde para o diagrama. O botão de controles (canto superior direito) reúne tom, metrônomo, favorito e o modo da cifra (completa, só letra, só acordes).
 
-```bash
-xcodegen generate
-./Scripts/build-ios.sh
-```
+Numa playlist, o modo performance mostra anterior e próxima sem sair da cifra.
 
-No Xcode: abra `MacCifras.xcodeproj`, scheme **MacCifrasIOS**, rode no Simulator ou device.
+O mini player do Spotify usa a mesma conta Premium do Mac (OAuth PKCE + Web API).
 
-O scheme **MacCifras** continua sendo o app macOS (inalterado).
+## Trazer uma cifra
 
-## Arquitetura
+- Lupa na Biblioteca: o que já está salvo e, a partir de duas letras, o Cifra Club. Quando a busca não traz foto, o app usa a imagem do artista já salvo ou a página do perfil.
+- Configurações → Colar link, ou Abrir URL.
+- Safari → Compartilhar → **Cifras**. Se o destino não aparecer, Editar na folha de compartilhamento e ativar. O link vira `maccifras://open?url=…`.
 
-| Target | Plataforma | Fontes |
-|--------|------------|--------|
-| `MacCifrasCore` | macOS | `MacCifras/` |
-| `MacCifras` | macOS | `MacCifrasApp/` |
-| `MacCifrasCoreIOS` | iOS | `MacCifras/` (mesmo código, módulo `MacCifrasCore`) |
-| `MacCifrasIOS` | iOS | `MacCifrasIOS/` |
-| `MacCifrasIOSShare` | iOS app extension | `MacCifrasIOSShare/` (share sheet → `maccifras://open?url=…`) |
+## O que continua só no Mac
 
-No Safari: Compartilhar → **Cifras** (se não aparecer, toque em Editar na folha de compartilhamento e ative). O link do Cifra Club abre o app e importa como “Colar link”.
+- Atalho ⌥⌘C na aba do Safari
+- Leitura em páginas e em 1, 2 ou 3 colunas
+- Spotlight com ⌥Space e a ajuda com **H**
+- Afinador pelo atalho **T** (no iPhone ele é uma aba)
 
-`Package.swift` permanece macOS-only — o fluxo `swift build` / `./Scripts/relaunch-app.sh` do desktop não muda.
+`Package.swift` segue só para macOS. `swift build` e `./Scripts/relaunch-app.sh` não compilam o app do iPhone.
