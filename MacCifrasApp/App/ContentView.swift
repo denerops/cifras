@@ -100,7 +100,7 @@ struct ContentView: View {
         NavigationStack {
             detailRoot
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(model.windowTitle)
+                .navigationTitle(model.isReading ? model.windowTitle : "")
                 .toolbar(removing: .title)
                 .toolbar(removing: .sidebarToggle)
                 .toolbar { toolbarContent }
@@ -146,12 +146,18 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            titleLabel
-                .opacity(model.isReading && model.isReaderTitleHidden ? 0 : 1)
+        if model.isReading, let song = model.song {
+            ToolbarItem(placement: .principal) {
+                WindowTitleLabel(
+                    title: song.title,
+                    artistName: song.artist,
+                    onArtistTap: { model.openArtistForCurrentSong() }
+                )
+                .opacity(model.isReaderTitleHidden ? 0 : 1)
                 .animation(.smooth(duration: 0.2), value: model.isReaderTitleHidden)
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
-        .sharedBackgroundVisibility(.hidden)
 
         if model.isReading {
             ToolbarItem(placement: .navigation) {
@@ -319,25 +325,6 @@ struct ContentView: View {
             .glassEffect(.regular.interactive(), in: .capsule)
             .padding(.bottom, showsMiniMetronome ? 0 : 14)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
-        }
-    }
-
-    @ViewBuilder
-    private var titleLabel: some View {
-        if let song = model.song {
-            WindowTitleLabel(
-                title: song.title,
-                artistName: song.artist,
-                onArtistTap: { model.openArtistForCurrentSong() }
-            )
-        } else if case .artist(let artist) = model.path.last {
-            WindowTitleLabel(title: artist.name)
-        } else if case .playlist(let playlist) = model.path.last {
-            WindowTitleLabel(title: playlist.name)
-        } else if case .collection(let kind) = model.path.last {
-            WindowTitleLabel(title: kind.title)
-        } else {
-            WindowTitleLabel(title: "Cifras")
         }
     }
 
