@@ -4,6 +4,7 @@ import Observation
 import UIKit
 
 enum LibraryRoute: Hashable {
+    case search
     case artist(StoredArtist)
     case playlist(StoredPlaylist)
     case reader
@@ -13,7 +14,7 @@ enum AppTab: Hashable {
     case home
     case artists
     case tuner
-    case search
+    case metronome
     case settings
 }
 
@@ -67,7 +68,6 @@ final class AppViewModel {
     private let remoteSearchClient = CifraClubSearchClient()
     var homePath: [LibraryRoute] = []
     var artistsPath: [LibraryRoute] = []
-    var searchPath: [LibraryRoute] = []
     var openURLDraft: String = ""
     var isOpenURLPresented = false
     /// Background artist bulk-downloads keyed by artist id (toolbar indicator + list).
@@ -254,7 +254,6 @@ final class AppViewModel {
         selectedTab = .home
         homePath.removeAll()
         artistsPath.removeAll()
-        searchPath.removeAll()
         refreshLibrary()
     }
 
@@ -264,28 +263,18 @@ final class AppViewModel {
         syncReaderWithNavigationPath()
     }
 
-    /// Search tab always opens the search field, not a pushed result.
-    func showSearchRoot() {
-        searchPath.removeAll()
-        searchQuery = ""
-        searchResults = LibrarySearchResults(artists: [], songs: [])
-        isSearchPresented = false
-        syncReaderWithNavigationPath()
-    }
-
     /// Leaves the reader and keeps library navigation (e.g. artist page).
     func closeReader() {
         leaveReader()
         isSearchPresented = false
         homePath.removeAll { if case .reader = $0 { return true } else { return false } }
         artistsPath.removeAll { if case .reader = $0 { return true } else { return false } }
-        searchPath.removeAll { if case .reader = $0 { return true } else { return false } }
         refreshLibrary()
     }
 
     /// Keeps song state in sync when the user swipes back in the navigation stack.
     func syncReaderWithNavigationPath() {
-        let hasReader = [homePath, artistsPath, searchPath].contains { path in
+        let hasReader = [homePath, artistsPath].contains { path in
             path.contains { if case .reader = $0 { return true } else { return false } }
         }
         guard !hasReader, song != nil else { return }
@@ -294,8 +283,14 @@ final class AppViewModel {
         refreshLibrary()
     }
 
+    /// Opens search on the Home stack, above the library.
     func openSearch() {
-        selectedTab = .search
+        selectedTab = .home
+        var path = homePath.filter { if case .reader = $0 { return false } else { return true } }
+        if path.last != .search {
+            path.append(.search)
+        }
+        homePath = path
     }
 
     func closeSearch() {
@@ -310,13 +305,24 @@ final class AppViewModel {
     func openArtist(_ artist: StoredArtist) {
         leaveReader()
         isSearchPresented = false
-        replaceActivePath([.artist(artist)])
+        if !pushOnSearch(.artist(artist)) {
+            replaceActivePath([.artist(artist)])
+        }
     }
 
     func openPlaylist(_ playlist: StoredPlaylist) {
         leaveReader()
         isSearchPresented = false
-        replaceActivePath([.playlist(playlist)])
+        if !pushOnSearch(.playlist(playlist)) {
+            replaceActivePath([.playlist(playlist)])
+        }
+    }
+
+    /// Keeps Buscar under the result so swipe-back returns to the query.
+    private func pushOnSearch(_ route: LibraryRoute) -> Bool {
+        guard selectedTab == .home, homePath.contains(.search) else { return false }
+        homePath = [.search, route]
+        return true
     }
 
     func songs(for playlist: StoredPlaylist) -> [StoredSongSummary] {
@@ -1021,7 +1027,6 @@ final class AppViewModel {
     private var activePath: [LibraryRoute] {
         switch selectedTab {
         case .artists: artistsPath
-        case .search: searchPath
         default: homePath
         }
     }
@@ -1030,8 +1035,6 @@ final class AppViewModel {
         switch selectedTab {
         case .artists:
             artistsPath = newPath
-        case .search:
-            searchPath = newPath
         default:
             homePath = newPath
         }
@@ -1042,9 +1045,6 @@ final class AppViewModel {
         case .artists:
             artistsPath.removeAll { if case .reader = $0 { return true } else { return false } }
             artistsPath.append(.reader)
-        case .search:
-            searchPath.removeAll { if case .reader = $0 { return true } else { return false } }
-            searchPath.append(.reader)
         default:
             homePath.removeAll { if case .reader = $0 { return true } else { return false } }
             homePath.append(.reader)

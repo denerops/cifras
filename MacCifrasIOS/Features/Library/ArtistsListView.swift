@@ -29,6 +29,10 @@ struct ArtistsListView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    pageTitle
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+
                     if model.isLibraryLoading {
                         ProgressView()
                             .controlSize(.large)
@@ -70,18 +74,22 @@ struct ArtistsListView: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .navigationTitle("Artistas")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.hidden, for: .navigationBar)
         .onChange(of: availableInitials) { _, letters in
             if let selectedInitial, !letters.contains(selectedInitial) {
                 self.selectedInitial = nil
             }
         }
-        .toolbar {
+    }
+
+    private var pageTitle: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("Artistas")
+                .font(.largeTitle.weight(.bold))
+                .foregroundStyle(.white)
+            Spacer(minLength: 0)
             if !model.activeArtistDownloads.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
-                }
+                ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
             }
         }
     }

@@ -5,39 +5,59 @@ struct TunerSheetView: View {
     @Bindable var engine: TunerEngine
     var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedStringID: String?
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                gauge
-                statusRow
+        ZStack {
+            LibraryAtmosphere()
+
+            VStack(alignment: .leading, spacing: 28) {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("Afinador")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.white)
+                    Spacer(minLength: 0)
+                    if !embedded {
+                        Button("Fechar") { dismiss() }
+                            .font(.body.weight(.semibold))
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 18) {
+                    gauge
+                        .frame(height: 220)
+                        .frame(maxWidth: .infinity)
+
+                    Text(engine.noteName)
+                        .font(.system(size: 92, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(noteColor)
+                        .shadow(color: showsInTune ? AppTheme.accent.opacity(0.45) : .clear, radius: 18)
+                        .contentTransition(.identity)
+                        .frame(maxWidth: .infinity)
+                        .animation(.easeOut(duration: 0.12), value: showsInTune)
+
+                    Text(statusCaption)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(showsInTune ? AppTheme.accent : .secondary)
+                        .frame(maxWidth: .infinity)
+
+                    Text(pitchCaption)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.62))
+                        .frame(maxWidth: .infinity)
+
+                    stringReference
+                }
+
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
             .padding(.top, 8)
             .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Afinador")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embedded {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Fechar") { dismiss() }
-                    }
-                }
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 0)
-                    .strokeBorder(
-                        engine.isInTune ? AppTheme.accent.opacity(0.35) : Color.clear,
-                        lineWidth: 2
-                    )
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .animation(.easeOut(duration: 0.2), value: engine.isInTune)
-            }
         }
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             if !embedded { engine.start() }
         }
@@ -46,99 +66,157 @@ struct TunerSheetView: View {
         }
     }
 
+    private var selectedString: GuitarString? {
+        guard let selectedStringID else { return nil }
+        return Self.guitarStrings.first { $0.id == selectedStringID }
+    }
+
+    /// Needle and “no tom” follow the tapped string. The big note stays the note that was heard.
+    private var showsInTune: Bool {
+        if let target = selectedString {
+            return engine.isClose(to: target.frequency)
+        }
+        return engine.isInTune
+    }
+
+    private var tuningCents: Double {
+        if let target = selectedString {
+            return engine.cents(relativeTo: target.frequency) ?? 0
+        }
+        return engine.cents
+    }
+
     private var needlePosition: Double {
-        engine.hasSignal ? engine.gaugePosition : 0
+        if let target = selectedString {
+            return engine.gaugePosition(relativeTo: target.frequency)
+        }
+        return engine.hasSignal ? engine.gaugePosition : 0
     }
 
     private var gauge: some View {
-        VStack(spacing: 6) {
-            TunerGauge(
-                position: needlePosition,
-                isInTune: engine.isInTune,
-                hasSignal: engine.hasSignal
-            )
-            .frame(height: 200)
-            .padding(.top, 12)
-            // Remount on note change so the needle snaps (no arc sweep through intermediates).
-            .id("\(engine.noteName)-\(engine.octave ?? -1)")
-            .animation(
-                .interactiveSpring(response: 0.18, dampingFraction: 0.86, blendDuration: 0),
-                value: needlePosition
-            )
-
-            Text(engine.noteName)
-                .font(.system(size: 72, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(noteColor)
-                .shadow(color: engine.isInTune ? AppTheme.accent.opacity(0.45) : .clear, radius: 18)
-                .animation(.easeOut(duration: 0.12), value: engine.isInTune)
-                .contentTransition(.identity)
-
-            HStack(spacing: 10) {
-                if let octave = engine.octave, engine.hasSignal {
-                    Text("oitava \(octave)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-                if let frequency = engine.frequency, engine.hasSignal {
-                    Text("\(frequency, format: .number.precision(.fractionLength(1))) Hz")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(height: 16)
-        }
-        .padding(.vertical, 8)
+        TunerGauge(
+            position: needlePosition,
+            isInTune: showsInTune,
+            hasSignal: engine.hasSignal
+        )
+        // Remount on note change so the needle snaps (no arc sweep through intermediates).
+        .id("\(engine.noteName)-\(engine.octave ?? -1)")
+        .animation(
+            .interactiveSpring(response: 0.18, dampingFraction: 0.86, blendDuration: 0),
+            value: needlePosition
+        )
     }
 
-    private var statusRow: some View {
-        Group {
+    private var statusCaption: String {
+        if engine.permissionDenied {
+            return engine.errorMessage ?? "Microfone negado."
+        }
+        if let errorMessage = engine.errorMessage {
+            return errorMessage
+        }
+        if !engine.hasSignal {
+            return engine.isRunning ? "Toque uma corda" : "Iniciando microfone"
+        }
+        if showsInTune {
+            return "No tom"
+        }
+        if tuningCents < 0 {
+            return "Aumente a frequência"
+        }
+        return "Diminua a frequência"
+    }
+
+    private var pitchCaption: String {
+        guard engine.hasSignal, let octave = engine.octave, let frequency = engine.frequency else {
+            return "— Hz"
+        }
+        let hz = frequency.formatted(.number.precision(.fractionLength(1)))
+        return "\(engine.noteName)\(octave)  ·  \(hz) Hz"
+    }
+
+    /// Standard guitar tuning, low to high, so the page has a target besides the needle.
+    private var stringReference: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if engine.permissionDenied {
-                VStack(spacing: 12) {
-                    Text(engine.errorMessage ?? "Microfone negado.")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-
-                    Button("Abrir Ajustes") {
-                        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                        UIApplication.shared.open(url)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppTheme.accent)
-                    .foregroundStyle(.black)
+                Button("Abrir Ajustes") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AppTheme.accent)
+                .foregroundStyle(.black)
                 .frame(maxWidth: .infinity)
-            } else if let errorMessage = engine.errorMessage {
-                Text(errorMessage)
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            } else if !engine.hasSignal {
-                Text(engine.isRunning ? "Toque uma corda…" : "Iniciando microfone…")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else if engine.isInTune {
-                Text("No tom")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(AppTheme.accent)
-            } else if engine.cents < 0 {
-                Text("Aumente a frequência")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Diminua a frequência")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            }
+
+            Text(selectedString.map { "Alvo \($0.note)\($0.octave)" } ?? "Toque uma corda para fixar o alvo")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                ForEach(Self.guitarStrings) { string in
+                    let isSelected = selectedStringID == string.id
+                    let matchesHeard = selectedStringID == nil
+                        && engine.hasSignal
+                        && engine.noteName == string.note
+                        && engine.octave == string.octave
+                    let inTune = isSelected && engine.isClose(to: string.frequency)
+                    let filled = inTune || matchesHeard
+                    Button {
+                        selectedStringID = isSelected ? nil : string.id
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(string.note)
+                                .font(.callout.weight(.semibold))
+                            Text("\(string.octave)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(filled ? Color.black.opacity(0.7) : Color.white.opacity(0.45))
+                        }
+                        .foregroundStyle(filled ? Color.black.opacity(0.9) : .white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(filled ? AppTheme.accent : Color.white.opacity(0.06))
+                        }
+                        .overlay {
+                            if isSelected && !inTune {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(AppTheme.accent, lineWidth: 1.5)
+                            }
+                        }
+                    }
+                    .buttonStyle(.interactiveCard(cornerRadius: 12))
+                    .accessibilityLabel("Corda \(string.note) \(string.octave)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
             }
         }
-        .padding(.top, 16)
-        .frame(minHeight: 28)
     }
+
+    private struct GuitarString: Identifiable {
+        let note: String
+        let octave: Int
+        let semitone: Int
+        var id: String { "\(note)\(octave)" }
+
+        /// Equal temperament, A4 = 440. MIDI C4 is 60, so octave 4 starts at `(octave + 1) * 12`.
+        var frequency: Double {
+            let midi = Double((octave + 1) * 12 + semitone)
+            return 440 * pow(2, (midi - 69) / 12)
+        }
+    }
+
+    private static let guitarStrings: [GuitarString] = [
+        GuitarString(note: "E", octave: 2, semitone: 4),
+        GuitarString(note: "A", octave: 2, semitone: 9),
+        GuitarString(note: "D", octave: 3, semitone: 2),
+        GuitarString(note: "G", octave: 3, semitone: 7),
+        GuitarString(note: "B", octave: 3, semitone: 11),
+        GuitarString(note: "E", octave: 4, semitone: 4),
+    ]
 
     private var noteColor: Color {
-        if engine.isInTune {
+        if showsInTune {
             return AppTheme.accent
         }
         if engine.hasSignal {

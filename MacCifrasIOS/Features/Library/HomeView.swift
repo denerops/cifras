@@ -103,6 +103,15 @@ struct HomeView: View {
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
+            Button {
+                model.openSearch()
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(.interactiveIcon)
+            .accessibilityLabel("Buscar")
             if !model.activeArtistDownloads.isEmpty {
                 ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
             }
@@ -363,12 +372,12 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
             Text("Nenhuma cifra salva ainda")
                 .font(.title3.weight(.medium))
-            Text("No Safari, compartilhe uma página do Cifra Club com o Cifras — ou cole o link na aba Buscar.")
+            Text("No Safari, compartilhe uma página do Cifra Club com o Cifras — ou busque pelo ícone de lupa.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("Abrir Buscar") {
-                model.selectedTab = .search
+                model.openSearch()
             }
             .buttonStyle(.borderedProminent)
         }

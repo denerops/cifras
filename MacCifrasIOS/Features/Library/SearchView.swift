@@ -27,9 +27,14 @@ struct SearchView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    Text("Buscar")
+                        .font(.largeTitle.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+
                     searchField
                         .padding(.horizontal, 16)
-                        .padding(.top, 4)
 
                     if SongLibrary.looksLikeCifraClubURL(query) {
                         Button {
@@ -124,8 +129,12 @@ struct SearchView: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .navigationTitle("Buscar")
-        .navigationBarTitleDisplayMode(.large)
+        .background {
+            NavigationPopGestureEnabler()
+                .frame(width: 0, height: 0)
+        }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             isFocused = true
             model.updateSearch()

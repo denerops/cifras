@@ -25,10 +25,8 @@ struct ContentView: View {
                 TunerSheetView(engine: tuner, embedded: true)
             }
 
-            Tab("Buscar", systemImage: "magnifyingglass", value: AppTab.search) {
-                LibraryNavigation(model: model, spotify: spotify, path: $model.searchPath) {
-                    SearchView(model: model)
-                }
+            Tab("Metrônomo", systemImage: "metronome", value: AppTab.metronome) {
+                MetronomeView(model: model)
             }
 
             Tab("Configurações", systemImage: "gearshape.fill", value: AppTab.settings) {
@@ -51,12 +49,10 @@ struct ContentView: View {
             switch tab {
             case .home:
                 model.showHomeRoot()
-            case .search:
-                model.showSearchRoot()
             case .tuner:
                 model.metronome.stop()
                 tuner.start()
-            case .artists, .settings:
+            case .metronome, .artists, .settings:
                 break
             }
             if tab != .tuner, tuner.isRunning {
@@ -104,6 +100,8 @@ private struct LibraryNavigation<Root: View>: View {
             root()
                 .navigationDestination(for: LibraryRoute.self) { route in
                     switch route {
+                    case .search:
+                        SearchView(model: model)
                     case .artist(let artist):
                         ArtistView(model: model, artist: artist)
                     case .playlist(let playlist):
@@ -137,6 +135,7 @@ private struct ReaderScreen: View {
             VStack(spacing: 0) {
                 ReaderView(model: model, onEmptyTap: toggleTabBar)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
 
                 if !isPlayerDocked {
                     SpotifyMiniPlayerView(

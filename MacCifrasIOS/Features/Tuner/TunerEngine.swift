@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import MacCifrasCore
 import os
 
 /// Live mic pitch detector for the instrument tuner sheet.
@@ -27,9 +28,25 @@ final class TunerEngine {
         return max(-1, min(1, cents / PitchConstants.gaugeCentsSpan))
     }
 
+    /// Cents from a chosen string, folding octave mistakes back onto that string.
+    func cents(relativeTo targetHz: Double) -> Double? {
+        guard hasSignal, let frequency else { return nil }
+        return PitchEstimator.centsFoldedToOctave(frequency: frequency, targetHz: targetHz)
+    }
+
+    func isClose(to targetHz: Double) -> Bool {
+        guard let cents = cents(relativeTo: targetHz) else { return false }
+        return abs(cents) <= PitchConstants.inTuneCents
+    }
+
+    func gaugePosition(relativeTo targetHz: Double) -> Double {
+        guard let cents = cents(relativeTo: targetHz) else { return 0 }
+        return max(-1, min(1, cents / PitchConstants.gaugeCentsSpan))
+    }
+
     /// Audio work stays off the MainActor so AVAudioEngine taps never trip isolation checks.
     private let capture = TunerCapture()
-    private var detectionContinuation: AsyncStream<PitchDetector.Result?>.Continuation?
+    private var detectionContinuation: AsyncStream<PitchEstimate?>.Continuation?
     private var listenTask: Task<Void, Never>?
     /// Locked equal-tempered MIDI note (integer). Note label snaps to this; never crawls.
     private var lockedMidiNote: Int?
@@ -60,7 +77,7 @@ final class TunerEngine {
             }
 
             let (stream, continuation) = AsyncStream.makeStream(
-                of: PitchDetector.Result?.self,
+                of: PitchEstimate?.self,
                 bufferingPolicy: .bufferingNewest(1)
             )
             detectionContinuation = continuation
@@ -101,7 +118,7 @@ final class TunerEngine {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func publish(_ detected: PitchDetector.Result?) {
+    private func publish(_ detected: PitchEstimate?) {
         let now = Date()
         guard now.timeIntervalSince(lastPublish) >= PitchConstants.publishInterval else { return }
         lastPublish = now
@@ -187,8 +204,10 @@ private final class TunerCapture: @unchecked Sendable {
         qos: .userInteractive
     )
 
-    func start(yieldingTo continuation: AsyncStream<PitchDetector.Result?>.Continuation) throws {
+    func start(yieldingTo continuation: AsyncStream<PitchEstimate?>.Continuation) throws {
         stop()
+        analysisQueue.sync {}
+        isAnalyzing.withLock { $0 = false }
 
         let engine = AVAudioEngine()
         let input = engine.inputNode
@@ -203,30 +222,40 @@ private final class TunerCapture: @unchecked Sendable {
         let silenceRMS = PitchConstants.silenceRMS
         let analysisQueue = analysisQueue
         let isAnalyzing = isAnalyzing
+        let buffers = TapBuffers()
 
-        // This method is nonisolated, so the tap closure is not MainActor-isolated.
-        input.installTap(onBus: 0, bufferSize: 2_048, format: nil) { buffer, _ in
+        // The tap often delivers a few hundred frames. Low E needs ~4k at 48 kHz,
+        // so the audio thread only appends and the analysis queue sees a full window.
+        input.installTap(onBus: 0, bufferSize: 1_024, format: nil) { buffer, _ in
             guard let channelData = buffer.floatChannelData?[0] else { return }
             let frameCount = Int(buffer.frameLength)
-            guard frameCount > 32 else { return }
+            guard frameCount > 0 else { return }
 
-            let shouldAnalyze = isAnalyzing.withLock { busy -> Bool in
+            let stored = buffers.write.append(channelData, count: frameCount)
+            guard stored >= TapBuffers.analysisCount else { return }
+
+            let claimed = isAnalyzing.withLock { busy -> Bool in
                 if busy { return false }
                 busy = true
                 return true
             }
-            guard shouldAnalyze else { return }
+            guard claimed else {
+                buffers.write.keepNewest(TapBuffers.analysisCount)
+                return
+            }
 
-            let samples = Array(UnsafeBufferPointer(start: channelData, count: frameCount))
+            let full = buffers.handOff()
             analysisQueue.async {
                 defer { isAnalyzing.withLock { $0 = false } }
-                let detected = PitchDetector.detect(
-                    samples: samples,
-                    sampleRate: sampleRate,
-                    minFrequency: minFrequency,
-                    maxFrequency: maxFrequency,
-                    silenceRMS: silenceRMS
-                )
+                let detected = full.withSamples { samples in
+                    PitchEstimator.detect(
+                        samples: samples,
+                        sampleRate: sampleRate,
+                        minFrequency: minFrequency,
+                        maxFrequency: maxFrequency,
+                        silenceRMS: silenceRMS
+                    )
+                }
                 continuation.yield(detected)
             }
         }
@@ -268,7 +297,7 @@ private enum PitchConstants: Sendable {
     static let inTuneCents: Double = 8
     static let gaugeCentsSpan: Double = 50
     static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-    static let minFrequency: Double = 60
+    static let minFrequency: Double = 70
     static let maxFrequency: Double = 1_200
     static let silenceRMS: Float = 0.012
     /// ~60 UI updates/s — enough for a responsive needle without thrashing SwiftUI.
@@ -290,97 +319,77 @@ private enum TunerError: LocalizedError {
     }
 }
 
-private enum PitchDetector: Sendable {
-    struct Result: Sendable {
-        var frequency: Double
-        var rms: Float
+/// Two fixed buffers. The audio thread fills one while analysis reads the other.
+private final class TapBuffers: @unchecked Sendable {
+    static let analysisCount = 4_096
+
+    private let slots: [SampleScratch]
+    private var writeIndex = 0
+
+    init() {
+        slots = [
+            SampleScratch(capacity: 8_192),
+            SampleScratch(capacity: 8_192),
+        ]
     }
 
-    nonisolated static func detect(
-        samples: [Float],
-        sampleRate: Double,
-        minFrequency: Double,
-        maxFrequency: Double,
-        silenceRMS: Float
-    ) -> Result? {
-        let count = samples.count
-        guard count > 32 else { return nil }
+    var write: SampleScratch { slots[writeIndex] }
 
-        var sumSquares: Float = 0
-        for sample in samples {
-            sumSquares += sample * sample
-        }
-        let rms = sqrt(sumSquares / Float(count))
-        guard rms >= silenceRMS else { return nil }
+    func handOff() -> SampleScratch {
+        let full = slots[writeIndex]
+        writeIndex ^= 1
+        slots[writeIndex].reset()
+        return full
+    }
+}
 
-        let minLag = max(2, Int((sampleRate / maxFrequency).rounded(.down)))
-        let maxLag = min(count - 1, Int((sampleRate / minFrequency).rounded(.up)))
-        guard minLag < maxLag else { return nil }
+/// Fixed buffer so the audio tap never allocates.
+private final class SampleScratch: @unchecked Sendable {
+    private let pointer: UnsafeMutablePointer<Float>
+    private let capacity: Int
+    private var count = 0
 
-        // Coarse NSDF (step 2), then refine ±2 — ~2× faster with negligible pitch error.
-        var bestLag = minLag
-        var bestCorr: Float = -1
-        var lag = minLag
-        while lag <= maxLag {
-            let normalized = normalizedCorrelation(samples, lag: lag)
-            if normalized > bestCorr {
-                bestCorr = normalized
-                bestLag = lag
-            }
-            lag += 2
-        }
-
-        let fineStart = max(minLag, bestLag - 2)
-        let fineEnd = min(maxLag, bestLag + 2)
-        for fineLag in fineStart...fineEnd {
-            let normalized = normalizedCorrelation(samples, lag: fineLag)
-            if normalized > bestCorr {
-                bestCorr = normalized
-                bestLag = fineLag
-            }
-        }
-
-        guard bestCorr > 0.55 else { return nil }
-
-        let y1 = correlation(samples, lag: max(minLag, bestLag - 1))
-        let y2 = correlation(samples, lag: bestLag)
-        let y3 = correlation(samples, lag: min(maxLag, bestLag + 1))
-        let denom = 2 * (2 * y2 - y1 - y3)
-        let delta = abs(denom) > 1e-6 ? (y1 - y3) / denom : 0
-        let refinedLag = Double(bestLag) + Double(delta)
-        guard refinedLag > 0 else { return nil }
-
-        let frequency = sampleRate / refinedLag
-        guard frequency.isFinite, frequency >= minFrequency, frequency <= maxFrequency else {
-            return nil
-        }
-        return Result(frequency: frequency, rms: rms)
+    init(capacity: Int) {
+        self.capacity = capacity
+        pointer = .allocate(capacity: capacity)
+        pointer.initialize(repeating: 0, count: capacity)
     }
 
-    nonisolated private static func normalizedCorrelation(_ samples: [Float], lag: Int) -> Float {
-        var corr: Float = 0
-        var energy1: Float = 0
-        var energy2: Float = 0
-        let n = samples.count - lag
-        for i in 0..<n {
-            let a = samples[i]
-            let b = samples[i + lag]
-            corr += a * b
-            energy1 += a * a
-            energy2 += b * b
-        }
-        let denom = sqrt(energy1 * energy2)
-        guard denom > 0 else { return -1 }
-        return corr / denom
+    deinit {
+        pointer.deinitialize(count: capacity)
+        pointer.deallocate()
     }
 
-    nonisolated private static func correlation(_ samples: [Float], lag: Int) -> Float {
-        var corr: Float = 0
-        let n = samples.count - lag
-        for i in 0..<n {
-            corr += samples[i] * samples[i + lag]
+    func reset() {
+        count = 0
+    }
+
+    func append(_ source: UnsafePointer<Float>, count incoming: Int) -> Int {
+        guard incoming > 0 else { return count }
+        if incoming >= capacity {
+            pointer.update(from: source.advanced(by: incoming - capacity), count: capacity)
+            count = capacity
+            return count
         }
-        return corr
+        if count + incoming > capacity {
+            keepNewest(capacity - incoming)
+        }
+        pointer.advanced(by: count).update(from: source, count: incoming)
+        count += incoming
+        return count
+    }
+
+    func keepNewest(_ limit: Int) {
+        guard count > limit, limit > 0 else { return }
+        let drop = count - limit
+        for index in 0..<limit {
+            pointer[index] = pointer[index + drop]
+        }
+        count = limit
+    }
+
+    func withSamples<T>(_ body: (UnsafeBufferPointer<Float>) -> T) -> T {
+        body(UnsafeBufferPointer(start: pointer, count: count))
     }
 }
 

@@ -6,6 +6,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Text("Configurações")
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+            }
+
             Section("Exibição") {
                 Toggle(isOn: Binding(
                     get: { model.hideChordDiagrams },
@@ -63,7 +72,8 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Configurações")
-        .navigationBarTitleDisplayMode(.large)
+        .scrollContentBackground(.hidden)
+        .background(LibraryAtmosphere())
+        .toolbar(.hidden, for: .navigationBar)
     }
 }

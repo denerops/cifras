@@ -72,7 +72,10 @@ struct SpotifyMiniPlayerView: View {
         .padding(.bottom, 8)
         .safeAreaPadding(.bottom)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Transparent — shares the single AmbientBackground behind the reader.
+        .background {
+            LibraryAtmosphere.screen
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var hideButton: some View {

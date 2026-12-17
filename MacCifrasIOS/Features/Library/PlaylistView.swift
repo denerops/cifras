@@ -72,31 +72,12 @@ struct PlaylistView: View {
                 }
             }
         }
-        .navigationTitle(resolved.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(LibraryAtmosphere.screen, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        renameText = resolved.name
-                        isRenamePresented = true
-                    } label: { Label("Renomear", systemImage: "pencil") }
-                    Button(role: .destructive) {
-                        isDeletePresented = true
-                    } label: { Label("Excluir playlist", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel("Opções da playlist")
-            }
-            if songs.count > 1 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    EditButton()
-                }
-            }
+        .background {
+            NavigationPopGestureEnabler()
+                .frame(width: 0, height: 0)
         }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .alert("Renomear playlist", isPresented: $isRenamePresented) {
             TextField("Nome", text: $renameText)
             Button("Salvar") { model.renamePlaylist(id: resolved.id, name: renameText) }
@@ -120,13 +101,32 @@ struct PlaylistView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(resolved.name)
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(.white)
-            Text(countText)
-                .font(.system(size: 13))
-                .foregroundStyle(Color.white.opacity(0.62))
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(resolved.name)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(countText)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.white.opacity(0.62))
+            }
+            Spacer(minLength: 8)
+            if songs.count > 1 {
+                EditButton()
+            }
+            Menu {
+                Button {
+                    renameText = resolved.name
+                    isRenamePresented = true
+                } label: { Label("Renomear", systemImage: "pencil") }
+                Button(role: .destructive) {
+                    isDeletePresented = true
+                } label: { Label("Excluir playlist", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+            }
+            .accessibilityLabel("Opções da playlist")
         }
     }
 
