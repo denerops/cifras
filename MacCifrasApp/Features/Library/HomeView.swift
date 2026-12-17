@@ -111,7 +111,8 @@ struct HomeView: View {
                 Array(items[start..<min(start + columnCount, items.count)])
             }
 
-            section(title: "Favoritos") {
+            VStack(alignment: .leading, spacing: 8) {
+                collectionSectionHeader("Favoritos", kind: .favorites)
                 VStack(alignment: .leading, spacing: spacing) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         HStack(alignment: .top, spacing: spacing) {
@@ -151,10 +152,7 @@ struct HomeView: View {
     private var recentSongsSection: some View {
         if !model.recentSongs.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Recentes")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: sectionHeaderHeight, maxHeight: sectionHeaderHeight, alignment: .leading)
+                collectionSectionHeader("Recentes", kind: .recents)
 
                 LibraryGlassList(items: Array(model.recentSongs.prefix(10))) { song in
                     SongRow(
@@ -368,6 +366,28 @@ struct HomeView: View {
                 .fill(Color.white.opacity(0.04))
         }
         .padding(.vertical, 12)
+    }
+
+    private func collectionSectionHeader(_ title: String, kind: SongCollectionKind) -> some View {
+        Button {
+            model.openCollection(kind)
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.white.opacity(0.45))
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.interactiveRow)
+        .frame(maxWidth: .infinity, minHeight: sectionHeaderHeight, maxHeight: sectionHeaderHeight, alignment: .leading)
+        .accessibilityLabel("Abrir \(title)")
     }
 
     @ViewBuilder

@@ -267,19 +267,26 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
-    public func recentSongs(limit: Int = 10) throws -> [StoredSongSummary] {
+    /// Pass `nil` to return every song that has been opened.
+    public func recentSongs(limit: Int? = 10) throws -> [StoredSongSummary] {
         try queue.sync {
-            let sql = """
+            var sql = """
             SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
             FROM songs s
             JOIN artists a ON a.id = s.artist_id
             WHERE s.accessed_at > 0
             ORDER BY s.accessed_at DESC
-            LIMIT ?;
             """
+            if limit != nil {
+                sql += "\nLIMIT ?;"
+            } else {
+                sql += ";"
+            }
             let statement = try prepare(sql)
             defer { sqlite3_finalize(statement) }
-            bind(statement, 1, Int64(limit))
+            if let limit {
+                bind(statement, 1, Int64(max(limit, 0)))
+            }
             return mapSongSummaries(statement)
         }
     }

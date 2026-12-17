@@ -334,6 +334,8 @@ struct ContentView: View {
             WindowTitleLabel(title: artist.name)
         } else if case .playlist(let playlist) = model.path.last {
             WindowTitleLabel(title: playlist.name)
+        } else if case .collection(let kind) = model.path.last {
+            WindowTitleLabel(title: kind.title)
         } else {
             WindowTitleLabel(title: "Cifras")
         }
@@ -341,12 +343,27 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detailRoot: some View {
-        if model.isReading {
-            ReaderView(model: model, playback: spotify)
-        } else if case .artist(let artist) = model.path.last {
+        ZStack {
+            libraryRoot
+                .opacity(model.isReading ? 0 : 1)
+                .animation(nil, value: model.isReading)
+                .allowsHitTesting(!model.isReading)
+                .accessibilityHidden(model.isReading)
+            if model.isReading {
+                ReaderView(model: model, playback: spotify)
+            }
+        }
+    }
+
+    /// Stays mounted under the reader so a list keeps its scroll and search.
+    @ViewBuilder
+    private var libraryRoot: some View {
+        if case .artist(let artist) = model.path.last {
             ArtistView(model: model, artist: artist)
         } else if case .playlist(let playlist) = model.path.last {
             PlaylistView(model: model, playlist: playlist)
+        } else if case .collection(let kind) = model.path.last {
+            SongCollectionView(model: model, kind: kind)
         } else {
             HomeView(model: model)
         }

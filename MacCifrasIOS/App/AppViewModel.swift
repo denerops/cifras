@@ -7,6 +7,7 @@ enum LibraryRoute: Hashable {
     case search
     case artist(StoredArtist)
     case playlist(StoredPlaylist)
+    case collection(SongCollectionKind)
     case reader
 }
 
@@ -180,6 +181,9 @@ final class AppViewModel {
         if case .playlist(let playlist) = activePath.last {
             return playlist.name
         }
+        if case .collection(let kind) = activePath.last {
+            return kind.title
+        }
         return "Cifras"
     }
 
@@ -237,7 +241,7 @@ final class AppViewModel {
     private func reloadLibraryNow() {
         guard let store else { return }
         do {
-            recentSongs = try store.recentSongs()
+            recentSongs = try store.recentSongs(limit: nil)
             artists = try store.artists()
             recentArtists = try store.recentArtists(limit: 10)
             playlists = try store.playlists()
@@ -318,6 +322,13 @@ final class AppViewModel {
         if !pushOnSearch(.playlist(playlist)) {
             replaceActivePath([.playlist(playlist)])
         }
+    }
+
+    func openCollection(_ kind: SongCollectionKind) {
+        leaveReader()
+        isSearchPresented = false
+        selectedTab = .home
+        homePath = [.collection(kind)]
     }
 
     /// Keeps Buscar under the result so swipe-back returns to the query.

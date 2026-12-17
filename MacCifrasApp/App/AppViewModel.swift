@@ -6,6 +6,7 @@ import Observation
 enum LibraryRoute: Hashable {
     case artist(StoredArtist)
     case playlist(StoredPlaylist)
+    case collection(SongCollectionKind)
 }
 
 @MainActor
@@ -165,6 +166,9 @@ final class AppViewModel {
         if case .playlist(let playlist) = path.last {
             return playlist.name
         }
+        if case .collection(let kind) = path.last {
+            return kind.title
+        }
         return "Cifras"
     }
 
@@ -223,7 +227,7 @@ final class AppViewModel {
     private func reloadLibraryNow() {
         guard let store else { return }
         do {
-            recentSongs = try store.recentSongs()
+            recentSongs = try store.recentSongs(limit: nil)
             artists = try store.artists()
             recentArtists = try store.recentArtists(limit: 10)
             playlists = try store.playlists()
@@ -270,6 +274,13 @@ final class AppViewModel {
         isSpotlightPresented = false
         isReaderTitleHidden = false
         path = [.playlist(playlist)]
+    }
+
+    func openCollection(_ kind: SongCollectionKind) {
+        leaveReader()
+        isSpotlightPresented = false
+        isReaderTitleHidden = false
+        path = [.collection(kind)]
     }
 
     func songs(for playlist: StoredPlaylist) -> [StoredSongSummary] {

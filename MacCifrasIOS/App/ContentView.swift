@@ -106,6 +106,8 @@ private struct LibraryNavigation<Root: View>: View {
                         ArtistView(model: model, artist: artist)
                     case .playlist(let playlist):
                         PlaylistView(model: model, playlist: playlist)
+                    case .collection(let kind):
+                        SongCollectionView(model: model, kind: kind)
                     case .reader:
                         ReaderScreen(model: model, spotify: spotify)
                     }
