@@ -1,15 +1,26 @@
 import MacCifrasCore
 import SwiftUI
 
-/// Single-column vertical cifra. Lyric/chord lines wrap to the phone width;
-/// tablature blocks shrink to fit and trim trailing empty fret space.
-struct ContinuousScrollCanvas: View {
+/// Single-column vertical cifra. Lyric lines are one wrapping `Text`.
+/// Lines that mix words and chords wrap on word boundaries.
+struct ContinuousScrollCanvas: View, Equatable {
     let chunks: [RenderedChunk]
     let fontSize: Double
     let transposeSemitones: Int
     let instrument: InstrumentKind
     let song: SongDocument
     let contentWidth: CGFloat
+    let simplifyChords: Bool
+
+    nonisolated static func == (lhs: ContinuousScrollCanvas, rhs: ContinuousScrollCanvas) -> Bool {
+        lhs.fontSize == rhs.fontSize
+            && lhs.transposeSemitones == rhs.transposeSemitones
+            && lhs.instrument == rhs.instrument
+            && lhs.simplifyChords == rhs.simplifyChords
+            && lhs.song.id == rhs.song.id
+            && lhs.chunks == rhs.chunks
+            && Int(lhs.contentWidth.rounded()) == Int(rhs.contentWidth.rounded())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PagePaginator.readerLineSpacing) {
@@ -42,11 +53,16 @@ struct ContinuousScrollCanvas: View {
             Text(" ")
                 .foregroundStyle(.clear)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let plain = Self.plainTextIfNoChords(lineTokens) {
+            Text(plain)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             TokenFlowLayout(lineSpacing: PagePaginator.readerLineSpacing) {
                 ForEach(Array(Self.flowPieces(from: lineTokens).enumerated()), id: \.offset) { _, piece in
                     switch piece {
-                    case .character(let text):
+                    case .text(let text):
                         Text(text)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
@@ -68,19 +84,17 @@ struct ContinuousScrollCanvas: View {
     }
 
     private enum FlowPiece {
-        case character(String)
+        case text(String)
         case chord(String)
     }
 
-    /// Split lyric text into characters so long lines can wrap mid-phrase on narrow screens.
+    /// Words and space-runs, so a chord line keeps its spacing without a view per letter.
     private static func flowPieces(from tokens: [CifraToken]) -> [FlowPiece] {
         var pieces: [FlowPiece] = []
         for token in tokens {
             switch token.kind {
             case .text(let text), .tablatureText(let text):
-                for character in text {
-                    pieces.append(.character(String(character)))
-                }
+                appendWrapPieces(text, to: &pieces)
             case .chord(let name), .tablatureChord(let name):
                 pieces.append(.chord(name))
             case .lineBreak:
@@ -88,6 +102,46 @@ struct ContinuousScrollCanvas: View {
             }
         }
         return pieces
+    }
+
+    private static func appendWrapPieces(_ text: String, to pieces: inout [FlowPiece]) {
+        var word = ""
+        func flushWord() {
+            guard !word.isEmpty else { return }
+            var start = word.startIndex
+            while start < word.endIndex {
+                let end = word.index(start, offsetBy: 24, limitedBy: word.endIndex) ?? word.endIndex
+                pieces.append(.text(String(word[start..<end])))
+                start = end
+            }
+            word = ""
+        }
+        for character in text {
+            if character.isWhitespace {
+                flushWord()
+                if case .text(let last) = pieces.last, last.allSatisfy(\.isWhitespace) {
+                    pieces[pieces.count - 1] = .text(last + String(character))
+                } else {
+                    pieces.append(.text(String(character)))
+                }
+            } else {
+                word.append(character)
+            }
+        }
+        flushWord()
+    }
+
+    private static func plainTextIfNoChords(_ line: [CifraToken]) -> String? {
+        var text = ""
+        for token in line {
+            switch token.kind {
+            case .text(let value), .tablatureText(let value):
+                text += value
+            case .chord, .tablatureChord, .lineBreak:
+                return nil
+            }
+        }
+        return text
     }
 }
 

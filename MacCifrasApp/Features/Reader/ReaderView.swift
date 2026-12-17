@@ -166,7 +166,8 @@ struct ReaderView: View {
                     fontSize: model.fontSize,
                     transposeSemitones: model.transposeSemitones,
                     instrument: model.selectedInstrument,
-                    song: song
+                    song: song,
+                    simplifyChords: model.simplifyChords
                 )
                 .equatable()
                 .padding(.horizontal, 24)
@@ -199,8 +200,10 @@ struct ReaderView: View {
                     fontSize: model.fontSize,
                     transposeSemitones: model.transposeSemitones,
                     instrument: model.selectedInstrument,
-                    song: song
+                    song: song,
+                    simplifyChords: model.simplifyChords
                 )
+                .equatable()
                 .padding(.horizontal, 24)
                 .padding(.top, PagePaginator.readerTopPadding)
                 .padding(.bottom, PagePaginator.readerBottomPadding)

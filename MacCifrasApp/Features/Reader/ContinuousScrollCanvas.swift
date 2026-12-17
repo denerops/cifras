@@ -2,12 +2,22 @@ import SwiftUI
 import MacCifrasCore
 
 /// Single-column vertical cifra used by continuous auto-scroll mode.
-struct ContinuousScrollCanvas: View {
+struct ContinuousScrollCanvas: View, Equatable {
     let chunks: [RenderedChunk]
     let fontSize: Double
     let transposeSemitones: Int
     let instrument: InstrumentKind
     let song: SongDocument
+    let simplifyChords: Bool
+
+    nonisolated static func == (lhs: ContinuousScrollCanvas, rhs: ContinuousScrollCanvas) -> Bool {
+        lhs.fontSize == rhs.fontSize
+            && lhs.transposeSemitones == rhs.transposeSemitones
+            && lhs.instrument == rhs.instrument
+            && lhs.simplifyChords == rhs.simplifyChords
+            && lhs.song.id == rhs.song.id
+            && lhs.chunks == rhs.chunks
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PagePaginator.readerLineSpacing) {

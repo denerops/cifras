@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var model: AppViewModel
     @AppStorage(KeepDisplayAwake.storageKey) private var keepDisplayAwake = false
+    @State private var backupText = ""
 
     var body: some View {
         ZStack {
@@ -59,10 +60,11 @@ struct SettingsView: View {
                             model.isOpenURLPresented = true
                         }
                         settingsDivider
-                        ShareLink(item: model.libraryBackupText()) {
+                        ShareLink(item: backupText) {
                             settingsRowLabel("Exportar backup", systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(.plain)
+                        .disabled(backupText.isEmpty)
                     }
 
                     settingsGroup("Ajuda") {
@@ -79,6 +81,18 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: backupIdentity) {
+            backupText = model.libraryBackupText()
+        }
+    }
+
+    /// Changes when the exported library actually changes, so toggles don't query SQLite.
+    private var backupIdentity: String {
+        let playlists = model.playlists
+            .map { "\($0.id):\($0.songCount):\($0.updatedAt.timeIntervalSince1970)" }
+            .joined(separator: ",")
+        let favorites = model.favoriteSongs.map { String($0.id) }.joined(separator: ",")
+        return playlists + "|" + favorites
     }
 
     private var settingsDivider: some View {

@@ -1,17 +1,22 @@
-import Foundation
+import MacCifrasCore
 import UIKit
 
 /// In-memory decode cache so artist thumbs don't flash monogram on every navigation.
 @MainActor
 enum ArtistImageCache {
-    private static let store = NSCache<NSString, UIImage>()
+    private static let store: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 150
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
 
     static func image(for url: URL) -> UIImage? {
         store.object(forKey: url.absoluteString as NSString)
     }
 
-    static func store(_ image: UIImage, for url: URL) {
-        store.setObject(image, forKey: url.absoluteString as NSString)
+    static func store(_ image: UIImage, for url: URL, cost: Int) {
+        store.setObject(image, forKey: url.absoluteString as NSString, cost: cost)
     }
 
     static func image(from url: URL) async -> UIImage? {
@@ -23,8 +28,12 @@ enum ArtistImageCache {
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 return nil
             }
-            guard let image = UIImage(data: data) else { return nil }
-            store(image, for: url)
+            let decoded = await Task.detached(priority: .userInitiated) {
+                ArtistImageDownsampler.cgImage(from: data)
+            }.value
+            guard let cgImage = decoded else { return nil }
+            let image = UIImage(cgImage: cgImage)
+            store(image, for: url, cost: cgImage.width * cgImage.height * 4)
             return image
         } catch {
             return nil

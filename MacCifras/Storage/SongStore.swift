@@ -269,44 +269,64 @@ public final class SongStore: @unchecked Sendable {
 
     /// Pass `nil` to return every song that has been opened.
     public func recentSongs(limit: Int? = 10) throws -> [StoredSongSummary] {
+        try queue.sync { try recentSongsUnlocked(limit: limit) }
+    }
+
+    /// Recents, artists, playlists, favorites and bookmarks in one queue hop.
+    public func librarySnapshot() throws -> LibrarySnapshot {
         try queue.sync {
-            var sql = """
-            SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
-            FROM songs s
-            JOIN artists a ON a.id = s.artist_id
-            WHERE s.accessed_at > 0
-            ORDER BY s.accessed_at DESC
-            """
-            if limit != nil {
-                sql += "\nLIMIT ?;"
-            } else {
-                sql += ";"
-            }
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            if let limit {
-                bind(statement, 1, Int64(max(limit, 0)))
-            }
-            return mapSongSummaries(statement)
+            let favorites = try favoriteSongsUnlocked()
+            return LibrarySnapshot(
+                recentSongs: try recentSongsUnlocked(limit: nil),
+                artists: try artistsUnlocked(limit: 200),
+                recentArtists: try recentArtistsUnlocked(limit: 10),
+                playlists: try playlistsUnlocked(),
+                favoriteSongs: favorites,
+                favoriteSongIDs: Set(favorites.map(\.id)),
+                bookmarkedSongIDs: try playlistSongIDsUnlocked()
+            )
         }
+    }
+
+    private func recentSongsUnlocked(limit: Int?) throws -> [StoredSongSummary] {
+        var sql = """
+        SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
+        FROM songs s
+        JOIN artists a ON a.id = s.artist_id
+        WHERE s.accessed_at > 0
+        ORDER BY s.accessed_at DESC
+        """
+        if limit != nil {
+            sql += "\nLIMIT ?;"
+        } else {
+            sql += ";"
+        }
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        if let limit {
+            bind(statement, 1, Int64(max(limit, 0)))
+        }
+        return mapSongSummaries(statement)
     }
 
     // MARK: - Playlists
 
     public func playlists() throws -> [StoredPlaylist] {
-        try queue.sync {
-            let sql = """
-            SELECT p.id, p.name, p.created_at, p.updated_at,
-                   COUNT(ps.song_id) AS song_count
-            FROM playlists p
-            LEFT JOIN playlist_songs ps ON ps.playlist_id = p.id
-            GROUP BY p.id
-            ORDER BY p.updated_at DESC, p.name COLLATE NOCASE ASC;
-            """
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            return mapPlaylists(statement)
-        }
+        try queue.sync { try playlistsUnlocked() }
+    }
+
+    private func playlistsUnlocked() throws -> [StoredPlaylist] {
+        let sql = """
+        SELECT p.id, p.name, p.created_at, p.updated_at,
+               COUNT(ps.song_id) AS song_count
+        FROM playlists p
+        LEFT JOIN playlist_songs ps ON ps.playlist_id = p.id
+        GROUP BY p.id
+        ORDER BY p.updated_at DESC, p.name COLLATE NOCASE ASC;
+        """
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        return mapPlaylists(statement)
     }
 
     public func createPlaylist(name: String) throws -> StoredPlaylist {
@@ -496,18 +516,20 @@ public final class SongStore: @unchecked Sendable {
     }
 
     public func favoriteSongs() throws -> [StoredSongSummary] {
-        try queue.sync {
-            let sql = """
-            SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
-            FROM song_favorites f
-            JOIN songs s ON s.id = f.song_id
-            JOIN artists a ON a.id = s.artist_id
-            ORDER BY f.added_at DESC;
-            """
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            return mapSongSummaries(statement)
-        }
+        try queue.sync { try favoriteSongsUnlocked() }
+    }
+
+    private func favoriteSongsUnlocked() throws -> [StoredSongSummary] {
+        let sql = """
+        SELECT s.id, s.external_id, s.title, s.artist_id, a.name, s.source_url, s.key_name, s.capo, s.accessed_at
+        FROM song_favorites f
+        JOIN songs s ON s.id = f.song_id
+        JOIN artists a ON a.id = s.artist_id
+        ORDER BY f.added_at DESC;
+        """
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        return mapSongSummaries(statement)
     }
 
     public func songNote(songID: Int64) throws -> String {
@@ -547,15 +569,17 @@ public final class SongStore: @unchecked Sendable {
     }
 
     public func songIDsInAnyPlaylist() throws -> Set<Int64> {
-        try queue.sync {
-            let statement = try prepare("SELECT DISTINCT song_id FROM playlist_songs;")
-            defer { sqlite3_finalize(statement) }
-            var ids = Set<Int64>()
-            while sqlite3_step(statement) == SQLITE_ROW {
-                ids.insert(sqlite3_column_int64(statement, 0))
-            }
-            return ids
+        try queue.sync { try playlistSongIDsUnlocked() }
+    }
+
+    private func playlistSongIDsUnlocked() throws -> Set<Int64> {
+        let statement = try prepare("SELECT DISTINCT song_id FROM playlist_songs;")
+        defer { sqlite3_finalize(statement) }
+        var ids = Set<Int64>()
+        while sqlite3_step(statement) == SQLITE_ROW {
+            ids.insert(sqlite3_column_int64(statement, 0))
         }
+        return ids
     }
 
     public func playlistIDsContaining(songID: Int64) throws -> Set<Int64> {
@@ -573,50 +597,54 @@ public final class SongStore: @unchecked Sendable {
     }
 
     public func artists(limit: Int = 200) throws -> [StoredArtist] {
-        try queue.sync {
-            let sql = """
-            SELECT a.id, a.name,
-                   COUNT(DISTINCT s.id) AS song_count,
-                   COALESCE(cat.cnt, 0) AS catalog_count,
-                   a.image_url, a.slug, a.catalog_synced_at
-            FROM artists a
-            JOIN songs s ON s.artist_id = a.id
-            LEFT JOIN (
-              SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
-            ) cat ON cat.artist_id = a.id
-            GROUP BY a.id
-            ORDER BY a.name COLLATE NOCASE ASC
-            LIMIT ?;
-            """
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            bind(statement, 1, Int64(limit))
-            return mapArtists(statement)
-        }
+        try queue.sync { try artistsUnlocked(limit: limit) }
+    }
+
+    private func artistsUnlocked(limit: Int) throws -> [StoredArtist] {
+        let sql = """
+        SELECT a.id, a.name,
+               COUNT(DISTINCT s.id) AS song_count,
+               COALESCE(cat.cnt, 0) AS catalog_count,
+               a.image_url, a.slug, a.catalog_synced_at
+        FROM artists a
+        JOIN songs s ON s.artist_id = a.id
+        LEFT JOIN (
+          SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
+        ) cat ON cat.artist_id = a.id
+        GROUP BY a.id
+        ORDER BY a.name COLLATE NOCASE ASC
+        LIMIT ?;
+        """
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        bind(statement, 1, Int64(limit))
+        return mapArtists(statement)
     }
 
     /// Artists ordered by most recently opened song (`accessed_at`), capped for the home “Recentes” filter.
     public func recentArtists(limit: Int = 10) throws -> [StoredArtist] {
-        try queue.sync {
-            let sql = """
-            SELECT a.id, a.name,
-                   COUNT(DISTINCT s.id) AS song_count,
-                   COALESCE(cat.cnt, 0) AS catalog_count,
-                   a.image_url, a.slug, a.catalog_synced_at
-            FROM artists a
-            JOIN songs s ON s.artist_id = a.id
-            LEFT JOIN (
-              SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
-            ) cat ON cat.artist_id = a.id
-            GROUP BY a.id
-            ORDER BY MAX(s.accessed_at) DESC, a.name COLLATE NOCASE ASC
-            LIMIT ?;
-            """
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            bind(statement, 1, Int64(limit))
-            return mapArtists(statement)
-        }
+        try queue.sync { try recentArtistsUnlocked(limit: limit) }
+    }
+
+    private func recentArtistsUnlocked(limit: Int) throws -> [StoredArtist] {
+        let sql = """
+        SELECT a.id, a.name,
+               COUNT(DISTINCT s.id) AS song_count,
+               COALESCE(cat.cnt, 0) AS catalog_count,
+               a.image_url, a.slug, a.catalog_synced_at
+        FROM artists a
+        JOIN songs s ON s.artist_id = a.id
+        LEFT JOIN (
+          SELECT artist_id, COUNT(*) AS cnt FROM artist_catalog GROUP BY artist_id
+        ) cat ON cat.artist_id = a.id
+        GROUP BY a.id
+        ORDER BY MAX(s.accessed_at) DESC, a.name COLLATE NOCASE ASC
+        LIMIT ?;
+        """
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        bind(statement, 1, Int64(limit))
+        return mapArtists(statement)
     }
 
     public func artist(named name: String) throws -> StoredArtist? {

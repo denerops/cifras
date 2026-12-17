@@ -135,6 +135,35 @@ public struct LibrarySearchSong: Identifiable, Hashable, Sendable {
     public var isDownloaded: Bool { storedSongID != nil }
 }
 
+/// One consistent read of the lists the library screens show.
+public struct LibrarySnapshot: Sendable, Equatable {
+    public var recentSongs: [StoredSongSummary]
+    public var artists: [StoredArtist]
+    public var recentArtists: [StoredArtist]
+    public var playlists: [StoredPlaylist]
+    public var favoriteSongs: [StoredSongSummary]
+    public var favoriteSongIDs: Set<Int64>
+    public var bookmarkedSongIDs: Set<Int64>
+
+    public init(
+        recentSongs: [StoredSongSummary],
+        artists: [StoredArtist],
+        recentArtists: [StoredArtist],
+        playlists: [StoredPlaylist],
+        favoriteSongs: [StoredSongSummary],
+        favoriteSongIDs: Set<Int64>,
+        bookmarkedSongIDs: Set<Int64>
+    ) {
+        self.recentSongs = recentSongs
+        self.artists = artists
+        self.recentArtists = recentArtists
+        self.playlists = playlists
+        self.favoriteSongs = favoriteSongs
+        self.favoriteSongIDs = favoriteSongIDs
+        self.bookmarkedSongIDs = bookmarkedSongIDs
+    }
+}
+
 public struct LibrarySearchResults: Sendable {
     public let artists: [StoredArtist]
     public let songs: [LibrarySearchSong]

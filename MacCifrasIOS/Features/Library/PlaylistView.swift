@@ -44,7 +44,7 @@ struct PlaylistView: View {
                     ForEach(songs) { song in
                         SongRow(
                             song: song,
-                            imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL,
+                            imageURL: model.artistImageURL(for: song.artistID),
                             showsCover: true,
                             showsKey: false
                         ) {

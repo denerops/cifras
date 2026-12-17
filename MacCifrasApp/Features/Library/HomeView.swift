@@ -392,11 +392,11 @@ struct HomeView: View {
     // MARK: - Artwork helpers
 
     private func artistImageURL(for song: StoredSongSummary) -> URL? {
-        model.artists.first(where: { $0.id == song.artistID })?.imageURL
+        model.artistImageURL(for: song.artistID)
     }
 
     private func ensureArtwork(for song: StoredSongSummary) async {
-        guard let artist = model.artists.first(where: { $0.id == song.artistID }) else { return }
+        guard let artist = model.artist(id: song.artistID) else { return }
         await model.ensureArtistArtwork(artist)
     }
 }
@@ -525,7 +525,7 @@ struct ArtistRow: View {
     let action: () -> Void
 
     private var resolved: StoredArtist {
-        model.artists.first(where: { $0.id == artist.id }) ?? artist
+        model.artist(id: artist.id) ?? artist
     }
 
     var body: some View {

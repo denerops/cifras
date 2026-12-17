@@ -121,8 +121,10 @@ struct ReaderView: View {
                         transposeSemitones: model.transposeSemitones,
                         instrument: model.selectedInstrument,
                         song: song,
-                        contentWidth: contentWidth
+                        contentWidth: contentWidth,
+                        simplifyChords: model.simplifyChords
                     )
+                    .equatable()
                     .frame(width: contentWidth, alignment: .topLeading)
                 }
                 .padding(.horizontal, horizontalPadding)
@@ -148,31 +150,13 @@ struct ReaderView: View {
                         .padding(.vertical, 6)
                         .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                if model.metronome.isRunning {
-                    metronomeDots
-                }
+                ReaderMetronomeDots(metronome: model.metronome)
             }
             .padding(16)
         }
         .overlay(alignment: .bottom) {
             performanceBar
         }
-    }
-
-    @ViewBuilder
-    private var metronomeDots: some View {
-        HStack(spacing: 6) {
-            ForEach(1...model.metronomeBeatsPerMeasure, id: \.self) { beat in
-                let isCurrent = model.metronome.currentBeat == beat
-                Circle()
-                    .fill(isCurrent ? AppTheme.accent : Color.white.opacity(0.25))
-                    .frame(width: beat == 1 ? 10 : 8, height: beat == 1 ? 10 : 8)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: .capsule)
-        .accessibilityLabel("Metrônomo, batida \(model.metronome.currentBeat) de \(model.metronomeBeatsPerMeasure)")
     }
 
     @ViewBuilder
@@ -272,5 +256,27 @@ struct ReaderView: View {
     private func stopAutoScrollTask() {
         autoScrollTask?.cancel()
         autoScrollTask = nil
+    }
+}
+
+/// Observes the clock on its own, so each beat does not rebuild the cifra.
+private struct ReaderMetronomeDots: View {
+    var metronome: MetronomeEngine
+
+    var body: some View {
+        if metronome.isRunning {
+            HStack(spacing: 6) {
+                ForEach(1...metronome.beatsPerMeasure, id: \.self) { beat in
+                    let isCurrent = metronome.currentBeat == beat
+                    Circle()
+                        .fill(isCurrent ? AppTheme.accent : Color.white.opacity(0.25))
+                        .frame(width: beat == 1 ? 10 : 8, height: beat == 1 ? 10 : 8)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityLabel("Metrônomo, batida \(metronome.currentBeat) de \(metronome.beatsPerMeasure)")
+        }
     }
 }

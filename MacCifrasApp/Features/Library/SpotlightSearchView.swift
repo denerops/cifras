@@ -264,7 +264,7 @@ struct SpotlightSearchView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if let artist {
-                    let resolved = model.artists.first(where: { $0.id == artist.id }) ?? artist
+                    let resolved = model.artist(id: artist.id) ?? artist
                     ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 32)
                 } else if let systemIcon {
                     Image(systemName: systemIcon)

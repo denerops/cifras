@@ -8,11 +8,13 @@ struct ReaderPageCanvas: View, Equatable {
     let transposeSemitones: Int
     let instrument: InstrumentKind
     let song: SongDocument
+    let simplifyChords: Bool
 
     nonisolated static func == (lhs: ReaderPageCanvas, rhs: ReaderPageCanvas) -> Bool {
         lhs.fontSize == rhs.fontSize
             && lhs.transposeSemitones == rhs.transposeSemitones
             && lhs.instrument == rhs.instrument
+            && lhs.simplifyChords == rhs.simplifyChords
             && lhs.song.id == rhs.song.id
             && lhs.page == rhs.page
     }

@@ -48,7 +48,7 @@ struct ArtistView: View {
     }
 
     private var resolvedArtist: StoredArtist {
-        model.artists.first(where: { $0.id == artist.id }) ?? artist
+        model.artist(id: artist.id) ?? artist
     }
 
     private var coverURL: URL? {

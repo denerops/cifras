@@ -225,14 +225,14 @@ struct SongCollectionView: View {
     private func songRow(_ song: StoredSongSummary) -> some View {
         SongRow(
             song: song,
-            imageURL: model.artists.first { $0.id == song.artistID }?.imageURL,
+            imageURL: model.artistImageURL(for: song.artistID),
             showsCover: true,
             showsKey: false
         ) {
             model.openStoredSong(song)
         }
         .task(id: song.artistID) {
-            guard let artist = model.artists.first(where: { $0.id == song.artistID }) else { return }
+            guard let artist = model.artist(id: song.artistID) else { return }
             await model.ensureArtistArtwork(artist)
         }
     }

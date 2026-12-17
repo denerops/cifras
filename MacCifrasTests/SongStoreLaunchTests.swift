@@ -20,6 +20,22 @@ final class SongStoreLaunchTests: XCTestCase {
         XCTAssertEqual(try reopened.recentSongs(limit: 5).map(\.title), ["Wonderwall"])
     }
 
+    func testLibrarySnapshotMatchesIndividualQueries() throws {
+        let store = try SongStore(inMemory: true)
+        _ = try store.upsert(song: sampleSong(title: "Wonderwall", slug: "wonderwall"))
+        _ = try store.upsert(song: sampleSong(title: "Live Forever", slug: "live-forever"))
+        let songID = try XCTUnwrap(store.recentSongs(limit: 1).first).id
+        try store.setFavorite(songID: songID, isFavorite: true)
+
+        let snapshot = try store.librarySnapshot()
+        XCTAssertEqual(snapshot.recentSongs.map(\.title), try store.recentSongs(limit: nil).map(\.title))
+        XCTAssertEqual(snapshot.artists.map(\.id), try store.artists().map(\.id))
+        XCTAssertEqual(snapshot.recentArtists.map(\.id), try store.recentArtists(limit: 10).map(\.id))
+        XCTAssertEqual(snapshot.favoriteSongIDs, Set(try store.favoriteSongs().map(\.id)))
+        XCTAssertEqual(snapshot.bookmarkedSongIDs, try store.songIDsInAnyPlaylist())
+        XCTAssertEqual(snapshot.playlists.map(\.id), try store.playlists().map(\.id))
+    }
+
     func testInMemoryStoreRoundTrip() throws {
         let store = try SongStore(inMemory: true)
         _ = try store.upsert(song: sampleSong(title: "Live Forever", slug: "live-forever"))

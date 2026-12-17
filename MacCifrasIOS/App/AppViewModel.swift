@@ -47,6 +47,8 @@ final class AppViewModel {
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
+    /// Artist id → record, rebuilt with each library snapshot.
+    private(set) var artistsByID: [Int64: StoredArtist] = [:]
     /// Up to 10 artists by most recently opened song (home “Recentes” filter).
     var recentArtists: [StoredArtist] = []
     var playlists: [StoredPlaylist] = []
@@ -88,6 +90,7 @@ final class AppViewModel {
     var isLibraryLoading = false
     private var libraryReadyWaiters: [CheckedContinuation<Void, Never>] = []
     private var libraryRefreshTask: Task<Void, Never>?
+    private var libraryReloadGeneration = 0
     private var artworkFetchIDs: Set<Int64> = []
     private var catalogSyncIDs: Set<Int64> = []
     private var storedSongID: Int64?
@@ -101,7 +104,9 @@ final class AppViewModel {
         if let store {
             self.store = store
             self.library = SongLibrary(store: store)
-            refreshLibrary()
+            if let snapshot = try? store.librarySnapshot() {
+                applyLibrarySnapshot(snapshot)
+            }
             fillMissingArtistArtwork()
             return
         }
@@ -144,20 +149,18 @@ final class AppViewModel {
         case .success(let persistent):
             store = persistent
             library = SongLibrary(store: persistent)
+            libraryReloadGeneration += 1
+            await loadLibrarySnapshot(generation: libraryReloadGeneration)
         case .failure(let error):
-            let temp = FileManager.default.temporaryDirectory
-                .appendingPathComponent("mac-cifras-ios-fallback.sqlite")
-            let fallback = try! SongStore(databaseURL: temp)
-            store = fallback
-            library = SongLibrary(store: fallback)
             errorMessage = error.localizedDescription
         }
         isLibraryLoading = false
         let waiters = libraryReadyWaiters
         libraryReadyWaiters.removeAll()
         waiters.forEach { $0.resume() }
-        refreshLibrary()
-        fillMissingArtistArtwork()
+        if store != nil {
+            fillMissingArtistArtwork()
+        }
     }
 
     private func waitUntilLibraryReady() async {
@@ -225,32 +228,66 @@ final class AppViewModel {
     }
 
     func refreshLibrary() {
-        libraryRefreshTask?.cancel()
-        reloadLibraryNow()
+        beginLibraryReload(after: .zero)
     }
 
+    /// Coalesce rapid catalog/download updates so SwiftUI is not rebuilt per song.
     func scheduleLibraryRefresh() {
+        beginLibraryReload(after: .milliseconds(400))
+    }
+
+    func artist(id: Int64) -> StoredArtist? {
+        artistsByID[id]
+    }
+
+    func artistImageURL(for artistID: Int64) -> URL? {
+        artistsByID[artistID]?.imageURL
+    }
+
+    private func beginLibraryReload(after delay: Duration) {
         libraryRefreshTask?.cancel()
+        libraryReloadGeneration += 1
+        let generation = libraryReloadGeneration
         libraryRefreshTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            self.reloadLibraryNow()
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard !Task.isCancelled, generation == self.libraryReloadGeneration else { return }
+            await self.loadLibrarySnapshot(generation: generation)
         }
     }
 
-    private func reloadLibraryNow() {
+    private func loadLibrarySnapshot(generation: Int) async {
         guard let store else { return }
-        do {
-            recentSongs = try store.recentSongs(limit: nil)
-            artists = try store.artists()
-            recentArtists = try store.recentArtists(limit: 10)
-            playlists = try store.playlists()
-            favoriteSongs = try store.favoriteSongs()
-            favoriteSongIDs = Set(favoriteSongs.map(\.id))
-            bookmarkedSongIDs = try store.songIDsInAnyPlaylist()
-        } catch {
+        let result: Result<LibrarySnapshot, Error> = await Task.detached(priority: .userInitiated) {
+            Result { try store.librarySnapshot() }
+        }.value
+        guard !Task.isCancelled, generation == libraryReloadGeneration else { return }
+        switch result {
+        case .success(let snapshot):
+            applyLibrarySnapshot(snapshot)
+        case .failure(let error):
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func applyLibrarySnapshot(_ snapshot: LibrarySnapshot) {
+        recentSongs = snapshot.recentSongs
+        artists = snapshot.artists
+        recentArtists = snapshot.recentArtists
+        playlists = snapshot.playlists
+        favoriteSongs = snapshot.favoriteSongs
+        favoriteSongIDs = snapshot.favoriteSongIDs
+        bookmarkedSongIDs = snapshot.bookmarkedSongIDs
+        var byID: [Int64: StoredArtist] = [:]
+        byID.reserveCapacity(snapshot.artists.count + snapshot.recentArtists.count)
+        for artist in snapshot.artists {
+            byID[artist.id] = artist
+        }
+        for artist in snapshot.recentArtists where byID[artist.id] == nil {
+            byID[artist.id] = artist
+        }
+        artistsByID = byID
     }
 
     func goHome() {
@@ -843,7 +880,7 @@ final class AppViewModel {
     func ensureArtistArtwork(_ artist: StoredArtist) async {
         await waitUntilLibraryReady()
         guard let store, let library else { return }
-        let current = artists.first(where: { $0.id == artist.id }) ?? artist
+        let current = artistsByID[artist.id] ?? artist
         guard current.imageURL == nil else { return }
         guard !artworkFetchIDs.contains(artist.id) else { return }
         artworkFetchIDs.insert(artist.id)
@@ -871,6 +908,9 @@ final class AppViewModel {
         }
         artists = artists.map(patched)
         recentArtists = recentArtists.map(patched)
+        if let current = artistsByID[artistID] {
+            artistsByID[artistID] = current.withImageURL(imageURL)
+        }
         if !searchResults.artists.isEmpty {
             searchResults = LibrarySearchResults(
                 artists: searchResults.artists.map(patched),
