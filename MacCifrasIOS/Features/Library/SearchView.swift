@@ -99,18 +99,22 @@ struct SearchView: View {
                                     case .header(let title):
                                         sectionLabel(title)
                                     case .artist(let artist):
+                                        let resolved = model.artist(id: artist.id) ?? artist
                                         Button {
-                                            model.openArtist(artist)
+                                            model.openArtist(resolved)
                                         } label: {
                                             LibraryMediaRow(
-                                                title: artist.name,
+                                                title: resolved.name,
                                                 subtitle: "Artista",
-                                                imageURL: artist.imageURL,
-                                                imageName: artist.name
+                                                imageURL: resolved.imageURL,
+                                                imageName: resolved.name
                                             )
                                         }
                                         .buttonStyle(.interactiveRow)
-                                        .accessibilityLabel("\(artist.name), artista")
+                                        .accessibilityLabel("\(resolved.name), artista")
+                                        .task(id: resolved.id) {
+                                            await model.ensureArtistArtwork(resolved)
+                                        }
 
                                     case .song(let song):
                                         Button {
@@ -119,11 +123,18 @@ struct SearchView: View {
                                             LibraryMediaRow(
                                                 title: song.title,
                                                 subtitle: song.artistName,
+                                                imageURL: model.artistImageURL(for: song.artistID),
                                                 imageName: song.artistName
                                             )
                                         }
                                         .buttonStyle(.interactiveRow)
                                         .accessibilityLabel("\(song.title), \(song.artistName)")
+                                        .task(id: song.artistID) {
+                                            guard let artist = model.artist(id: song.artistID) else {
+                                                return
+                                            }
+                                            await model.ensureArtistArtwork(artist)
+                                        }
 
                                     case .remote(let hit):
                                         Button {
@@ -132,13 +143,20 @@ struct SearchView: View {
                                             LibraryMediaRow(
                                                 title: hit.title,
                                                 subtitle: hit.kind == .artist ? "Artista · baixar" : hit.artistName,
-                                                imageURL: hit.imageURL,
+                                                imageURL: model.searchImageURL(for: hit),
                                                 imageName: hit.artistName,
                                                 trailingSymbol: "arrow.down.circle"
                                             )
                                         }
                                         .buttonStyle(.interactiveRow)
                                         .accessibilityLabel("\(hit.title), \(hit.artistName), baixar do Cifra Club")
+                                        .task(id: hit.id) {
+                                            guard model.searchImageURL(for: hit) == nil,
+                                                  let slug = CifraClubParser.artistSlug(from: hit.sourceURL)
+                                            else { return }
+                                            let name = hit.kind == .artist ? hit.title : hit.artistName
+                                            await model.ensureSearchArtwork(slug: slug, name: name)
+                                        }
                                     }
                                 }
 

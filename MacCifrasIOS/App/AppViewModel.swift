@@ -65,11 +65,15 @@ final class AppViewModel {
     var searchQuery: String = ""
     var searchResults: LibrarySearchResults = LibrarySearchResults(artists: [], songs: [])
     var remoteSearchHits: [CifraClubSearchHit] = []
+    /// Profile photos for Cifra Club hits whose search payload had no image.
+    var searchArtworkBySlug: [String: URL] = [:]
     var isRemoteSearching = false
     var isSearchPresented = false
     private var searchUpdateTask: Task<Void, Never>?
     private var remoteSearchTask: Task<Void, Never>?
     private var remoteSearchGeneration = 0
+    private var searchArtworkInFlight: Set<String> = []
+    private var searchArtworkMisses: Set<String> = []
     private let remoteSearchClient = CifraClubSearchClient()
     var homePath: [LibraryRoute] = []
     var artistsPath: [LibraryRoute] = []
@@ -875,6 +879,54 @@ final class AppViewModel {
 
         _ = await library.syncArtistCatalogIfNeeded(artist: artist)
         refreshLibrary()
+    }
+
+    /// Photo for a Cifra Club hit. Solr leaves `i` empty for some artists; the
+    /// artist page still finds the picture on the profile.
+    func searchImageURL(for hit: CifraClubSearchHit) -> URL? {
+        if let imageURL = hit.imageURL { return imageURL }
+        guard let slug = CifraClubParser.artistSlug(from: hit.sourceURL) else { return nil }
+        let key = slug.lowercased()
+        if let cached = searchArtworkBySlug[key] { return cached }
+        let name = hit.kind == .artist ? hit.title : hit.artistName
+        return matchingArtist(slug: key, name: name)?.imageURL
+    }
+
+    func ensureSearchArtwork(slug: String, name: String) async {
+        let key = slug.lowercased()
+        guard searchArtworkBySlug[key] == nil,
+              !searchArtworkMisses.contains(key),
+              !searchArtworkInFlight.contains(key)
+        else { return }
+        searchArtworkInFlight.insert(key)
+        defer { searchArtworkInFlight.remove(key) }
+
+        if let local = matchingArtist(slug: key, name: name) {
+            await ensureArtistArtwork(local)
+            if let imageURL = artistsByID[local.id]?.imageURL {
+                searchArtworkBySlug[key] = imageURL
+                return
+            }
+        }
+
+        guard let library else {
+            searchArtworkMisses.insert(key)
+            return
+        }
+        if let imageURL = try? await library.fetchArtistProfileImage(slug: key) {
+            searchArtworkBySlug[key] = imageURL
+        } else {
+            searchArtworkMisses.insert(key)
+        }
+    }
+
+    private func matchingArtist(slug: String, name: String) -> StoredArtist? {
+        if let bySlug = artists.first(where: { $0.slug?.caseInsensitiveCompare(slug) == .orderedSame }) {
+            return bySlug
+        }
+        let folded = SearchText.fold(name)
+        guard !folded.isEmpty else { return nil }
+        return artists.first { SearchText.fold($0.name) == folded }
     }
 
     func ensureArtistArtwork(_ artist: StoredArtist) async {
