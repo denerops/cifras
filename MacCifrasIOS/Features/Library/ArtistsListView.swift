@@ -62,6 +62,7 @@ struct ArtistsListView: View {
                                     model.openArtist(artist)
                                 }
                             }
+                            .padding(.horizontal, 12)
                         }
                     }
                 }

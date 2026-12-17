@@ -156,7 +156,7 @@ private struct ReaderScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .background {
             ZStack {
-                ReaderPopGestureEnabler()
+                NavigationPopGestureEnabler()
                 TabBarSlideEnabler(isHidden: isTabBarHidden)
             }
             .frame(width: 0, height: 0)
@@ -296,7 +296,7 @@ private struct OpenURLSheet: View {
 }
 
 /// Keeps the left-edge swipe-back working after the navigation bar is hidden.
-private struct ReaderPopGestureEnabler: UIViewControllerRepresentable {
+struct NavigationPopGestureEnabler: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> Controller {

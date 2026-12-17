@@ -119,6 +119,7 @@ struct ArtistView: View {
             .animation(.smooth(duration: 0.18), value: isSearchPresented)
         }
         .scrollContentBackground(.hidden)
+        .contentMargins(.top, 0, for: .scrollContent)
         .background {
             ZStack {
                 LibraryAtmosphere()
@@ -126,16 +127,12 @@ struct ArtistView: View {
             }
             .ignoresSafeArea()
         }
-        .navigationTitle(resolvedArtist.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            if !model.activeArtistDownloads.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
-                }
-            }
+        .background {
+            NavigationPopGestureEnabler()
+                .frame(width: 0, height: 0)
         }
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .task(id: artist.id) {
             listFilter = .featured
             listQuery = ""
@@ -319,6 +316,10 @@ struct ArtistView: View {
             }
 
             Spacer(minLength: 0)
+
+            if !model.activeArtistDownloads.isEmpty {
+                ArtistDownloadToolbarItem(downloads: model.activeArtistDownloads)
+            }
         }
         .opacity(headerAppeared ? 1 : 0)
         .offset(y: headerAppeared ? 0 : 8)
@@ -346,13 +347,15 @@ private struct ArtistSongRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 4) {
             Button(action: action) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                     HStack(spacing: 6) {
                         if let playingCaption {
@@ -363,17 +366,20 @@ private struct ArtistSongRow: View {
                         }
                         CifraVersionIcon(kind: version)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.interactiveRow)
             .accessibilityLabel(accessibilityText)
 
             songActions
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 
     @ViewBuilder
@@ -425,6 +431,7 @@ private struct ArtistSongRow: View {
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.interactiveIcon)
                 .accessibilityLabel("Salvar na playlist")
                 .alert("Nova playlist", isPresented: $isNewPlaylistPresented) {
                     TextField("Nome", text: $newPlaylistName)

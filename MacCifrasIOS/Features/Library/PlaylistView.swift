@@ -41,7 +41,8 @@ struct PlaylistView: View {
                         ForEach(songs) { song in
                             SongRow(
                                 song: song,
-                                imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL
+                                imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL,
+                                showsCover: true
                             ) {
                                 model.startPerformance(
                                     playlistName: resolved.name,
@@ -51,7 +52,7 @@ struct PlaylistView: View {
                             }
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets())
+                            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     model.removeSong(song, fromPlaylist: resolved.id)
@@ -131,21 +132,5 @@ struct PlaylistView: View {
 
     private func reloadSongs() {
         songs = model.songs(for: resolved)
-    }
-}
-
-struct PlaylistRow: View {
-    let playlist: StoredPlaylist
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            LibraryMediaRow(
-                title: playlist.name,
-                subtitle: playlist.songCount == 1 ? "1 música" : "\(playlist.songCount) músicas",
-                symbol: "music.note.list"
-            )
-        }
-        .buttonStyle(.interactiveRow)
     }
 }
