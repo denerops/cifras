@@ -99,7 +99,7 @@ struct HomeView: View {
 
     private var homeHeader: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text("Home")
+            Text("Biblioteca")
                 .font(.largeTitle.weight(.bold))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -364,27 +364,19 @@ struct HomeView: View {
     }
 
     private var emptyLibrary: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Nenhuma cifra salva ainda")
-                .font(.title3.weight(.medium))
+        ContentUnavailableView {
+            Label("Nenhuma cifra salva ainda", systemImage: "music.note.list")
+        } description: {
             Text("No Safari, compartilhe uma página do Cifra Club com o Cifras — ou busque pelo ícone de lupa.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        } actions: {
             Button("Abrir Buscar") {
                 model.openSearch()
             }
             .buttonStyle(.borderedProminent)
+            .tint(AppTheme.accent)
         }
-        .padding(24)
         .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-        }
+        .padding(.vertical, 12)
     }
 
     private func collectionSectionHeader(_ title: String, kind: SongCollectionKind) -> some View {

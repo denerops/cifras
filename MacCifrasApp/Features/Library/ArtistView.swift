@@ -86,7 +86,6 @@ struct ArtistView: View {
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
-                    .libraryGlassCard(cornerRadius: 18)
                 } else {
                     filterBar
 
@@ -103,7 +102,6 @@ struct ArtistView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                        .libraryGlassCard(cornerRadius: 18)
                     } else {
                         LibraryGlassList(items: visibleSongs) { song in
                             ArtistSongRow(model: model, song: song) {

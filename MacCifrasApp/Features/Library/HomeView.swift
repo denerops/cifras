@@ -345,26 +345,15 @@ struct HomeView: View {
     }
 
     private var emptyLibrary: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Nenhuma cifra salva ainda")
-                .font(.title3.weight(.medium))
-            Text(
+        ContentUnavailableView(
+            "Nenhuma cifra salva ainda",
+            systemImage: "music.note.list",
+            description: Text(
                 "No Safari, abra uma cifra do Cifra Club e pressione ⌥⌘C "
                     + "para trazer para o Cifras. Tudo fica salvo localmente."
             )
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-        }
-        .padding(28)
+        )
         .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-        }
         .padding(.vertical, 12)
     }
 

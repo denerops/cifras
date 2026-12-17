@@ -43,11 +43,12 @@ struct MetronomeView: View {
                     } label: {
                         Label("Tap tempo", systemImage: "hand.tap")
                             .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(AppTheme.accent)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 14))
                     .accessibilityLabel("Definir BPM tocando no ritmo")
                 }
 

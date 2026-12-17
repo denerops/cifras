@@ -24,10 +24,11 @@ struct PlaylistView: View {
         ZStack {
             LibraryAtmosphere()
 
-            VStack(alignment: .leading, spacing: 12) {
+            List {
                 header
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
 
                 if songs.isEmpty {
                     ContentUnavailableView(
@@ -35,42 +36,44 @@ struct PlaylistView: View {
                         systemImage: "music.note.list",
                         description: Text("Abra uma cifra e use o ícone de bookmark para adicionar músicas aqui.")
                     )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 } else {
-                    List {
-                        ForEach(songs) { song in
-                            SongRow(
-                                song: song,
-                                imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL,
-                                showsCover: true
-                            ) {
-                                model.startPerformance(
-                                    playlistName: resolved.name,
-                                    songs: songs,
-                                    startingAt: song
-                                )
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    model.removeSong(song, fromPlaylist: resolved.id)
-                                    songs.removeAll { $0.id == song.id }
-                                } label: {
-                                    Label("Remover", systemImage: "trash")
-                                }
-                            }
+                    ForEach(songs) { song in
+                        SongRow(
+                            song: song,
+                            imageURL: model.artists.first(where: { $0.id == song.artistID })?.imageURL,
+                            showsCover: true,
+                            showsKey: false
+                        ) {
+                            model.startPerformance(
+                                playlistName: resolved.name,
+                                songs: songs,
+                                startingAt: song
+                            )
                         }
-                        .onMove { source, destination in
-                            songs.move(fromOffsets: source, toOffset: destination)
-                            model.reorderPlaylist(playlistID: resolved.id, songs: songs)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                model.removeSong(song, fromPlaylist: resolved.id)
+                                songs.removeAll { $0.id == song.id }
+                            } label: {
+                                Label("Remover", systemImage: "trash")
+                            }
                         }
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
+                    .onMove { source, destination in
+                        songs.move(fromOffsets: source, toOffset: destination)
+                        model.reorderPlaylist(playlistID: resolved.id, songs: songs)
+                    }
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
         .background {
             NavigationPopGestureEnabler()
@@ -102,12 +105,12 @@ struct PlaylistView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(resolved.name)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(.white)
                 Text(countText)
-                    .font(.system(size: 13))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.62))
             }
             Spacer(minLength: 8)

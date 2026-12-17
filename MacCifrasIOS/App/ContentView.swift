@@ -9,7 +9,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $model.selectedTab) {
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+            Tab("Biblioteca", systemImage: "house.fill", value: AppTab.home) {
                 LibraryNavigation(model: model, spotify: spotify, path: $model.homePath) {
                     HomeView(model: model)
                 }

@@ -20,32 +20,11 @@ struct PlaylistView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(resolved.name)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.white)
-                    Text(countText)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.white.opacity(0.62))
-                }
-                Spacer()
-                Menu {
-                    Button {
-                        renameText = resolved.name
-                        isRenamePresented = true
-                    } label: { Label("Renomear", systemImage: "pencil") }
-                    Button(role: .destructive) {
-                        isDeletePresented = true
-                    } label: { Label("Excluir playlist", systemImage: "trash") }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel("Opções da playlist")
-            }
+        List {
+            playlistHeader
+                .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
 
             if songs.isEmpty {
                 ContentUnavailableView(
@@ -54,36 +33,41 @@ struct PlaylistView: View {
                     description: Text("Abra uma cifra e use o ícone de bookmark para adicionar músicas aqui.")
                 )
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
+                .padding(.vertical, 24)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             } else {
-                List {
-                    ForEach(songs) { song in
-                        SongRow(song: song) {
-                            model.startPerformance(
-                                playlistName: resolved.name,
-                                songs: songs,
-                                startingAt: song
-                            )
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                model.removeSong(song, fromPlaylist: resolved.id)
-                                songs.removeAll { $0.id == song.id }
-                            } label: { Label("Remover da playlist", systemImage: "trash") }
-                        }
+                ForEach(songs) { song in
+                    SongRow(
+                        song: song,
+                        imageURL: model.artists.first { $0.id == song.artistID }?.imageURL,
+                        showsCover: true,
+                        showsKey: false
+                    ) {
+                        model.startPerformance(
+                            playlistName: resolved.name,
+                            songs: songs,
+                            startingAt: song
+                        )
                     }
-                    .onMove { source, destination in
-                        songs.move(fromOffsets: source, toOffset: destination)
-                        model.reorderPlaylist(playlistID: resolved.id, songs: songs)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            model.removeSong(song, fromPlaylist: resolved.id)
+                            songs.removeAll { $0.id == song.id }
+                        } label: { Label("Remover da playlist", systemImage: "trash") }
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+                .onMove { source, destination in
+                    songs.move(fromOffsets: source, toOffset: destination)
+                    model.reorderPlaylist(playlistID: resolved.id, songs: songs)
+                }
             }
         }
-        .padding(24)
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .padding(.horizontal, 24)
         .frame(maxWidth: 820, alignment: .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LibraryAtmosphere())
@@ -106,6 +90,34 @@ struct PlaylistView: View {
         }
         .onChange(of: model.playlists) { _, _ in
             reloadSongs()
+        }
+    }
+
+    private var playlistHeader: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(resolved.name)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(countText)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.62))
+            }
+            Spacer()
+            Menu {
+                Button {
+                    renameText = resolved.name
+                    isRenamePresented = true
+                } label: { Label("Renomear", systemImage: "pencil") }
+                Button(role: .destructive) {
+                    isDeletePresented = true
+                } label: { Label("Excluir playlist", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Opções da playlist")
         }
     }
 

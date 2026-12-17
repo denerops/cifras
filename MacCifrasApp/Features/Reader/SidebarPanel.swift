@@ -272,8 +272,10 @@ struct ReaderControlsInspector: View {
             } label: {
                 Label("Tap tempo", systemImage: "hand.tap")
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 10))
             .help("Toque no ritmo para definir o BPM")
         }
     }

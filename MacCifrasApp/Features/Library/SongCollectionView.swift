@@ -80,7 +80,7 @@ struct SongCollectionView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(kind.title)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(.white)
                 Text(SongCollectionList.countText(for: sourceSongs.count))
                     .font(.system(size: 13, weight: .medium))
@@ -139,9 +139,9 @@ struct SongCollectionView: View {
     private func filterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, title.count > 1 ? 9 : 8)
-                .padding(.vertical, 5)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
                 .foregroundStyle(isSelected ? Color.black.opacity(0.9) : .primary)
                 .background {
                     if isSelected {
