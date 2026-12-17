@@ -274,6 +274,16 @@ public struct SongLibrary {
         return .ready(document)
     }
 
+    /// Saves one remote cifra without opening the reader or touching Recentes.
+    @discardableResult
+    public func storeRemote(urlString: String) async throws -> Int64 {
+        let document = try await fetchAndStore(urlString: urlString, touchAccess: false)
+        guard let id = try store.songID(forSourceURL: document.sourceURL) else {
+            throw SongStoreError.notFound
+        }
+        return id
+    }
+
     public static func looksLikeCifraClubURL(_ value: String) -> Bool {
         (try? CifraClubClient.normalizeURL(from: value)) != nil
     }

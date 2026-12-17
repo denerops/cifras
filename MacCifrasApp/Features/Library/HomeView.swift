@@ -25,16 +25,14 @@ struct HomeView: View {
         }
     }
 
-    private var favorites: [StoredSongSummary] {
-        model.favoriteSongs()
-    }
+    private let sectionHeaderHeight: CGFloat = 30
 
     private var continueSong: StoredSongSummary? {
         model.recentSongs.first
     }
 
     private var isLibraryEmpty: Bool {
-        model.recentSongs.isEmpty && model.artists.isEmpty && favorites.isEmpty
+        model.recentSongs.isEmpty && model.artists.isEmpty && model.favoriteSongs.isEmpty
     }
 
     var body: some View {
@@ -47,7 +45,6 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         header
-                        searchEntry
 
                         if model.isLibraryLoading {
                             ProgressView()
@@ -62,19 +59,25 @@ struct HomeView: View {
                                 continueBanner(song)
                             }
 
-                            playlistsSection
+                            // Inner width is the centered column minus horizontal padding.
+                            // Capping at contentMaxWidth (the padded frame) made the grid 56pt too wide.
+                            favoritesSection(
+                                availableWidth: max(0, min(geo.size.width, contentMaxWidth) - 56)
+                            )
 
                             if isWide {
                                 HStack(alignment: .top, spacing: 36) {
-                                    leftColumn
+                                    recentSongsSection
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                    rightColumn
+                                    artistsSection
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             } else {
-                                leftColumn
-                                rightColumn
+                                recentSongsSection
+                                artistsSection
                             }
+
+                            playlistsSection
                         }
                     }
                     .padding(.horizontal, 28)
@@ -93,40 +96,42 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Columns
+    // MARK: - Sections
 
     @ViewBuilder
-    private var leftColumn: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if !favorites.isEmpty {
-                section(title: "Favoritos") {
-                    LibraryGlassList(items: favorites) { song in
-                        SongRow(
-                            song: song,
-                            imageURL: artistImageURL(for: song),
-                            showsCover: true
-                        ) {
-                            model.openStoredSong(song)
-                        }
-                        .task(id: song.artistID) {
-                            await ensureArtwork(for: song)
-                        }
-                    }
-                }
+    private func favoritesSection(availableWidth: CGFloat) -> some View {
+        let favorites = model.favoriteSongs
+        if !favorites.isEmpty {
+            // Horizontal cards need more width — keep 2–3 columns, ~2 rows.
+            let columnCount = favoriteColumnCount(for: availableWidth)
+            let spacing: CGFloat = 12
+            let cardWidth = (availableWidth - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount)
+            let items = Array(favorites.prefix(columnCount * 2))
+            let rows = stride(from: 0, to: items.count, by: columnCount).map { start in
+                Array(items[start..<min(start + columnCount, items.count)])
             }
 
-            if !model.recentSongs.isEmpty {
-                section(title: "Recentes") {
-                    LibraryGlassList(items: model.recentSongs) { song in
-                        SongRow(
-                            song: song,
-                            imageURL: artistImageURL(for: song),
-                            showsCover: true
-                        ) {
-                            model.openStoredSong(song)
-                        }
-                        .task(id: song.artistID) {
-                            await ensureArtwork(for: song)
+            section(title: "Favoritos") {
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        HStack(alignment: .top, spacing: spacing) {
+                            ForEach(row) { song in
+                                FavoriteSongCard(
+                                    song: song,
+                                    imageURL: artistImageURL(for: song)
+                                ) {
+                                    model.openStoredSong(song)
+                                }
+                                .frame(width: cardWidth, alignment: .leading)
+                                .task(id: song.artistID) {
+                                    await ensureArtwork(for: song)
+                                }
+                            }
+                            if row.count < columnCount {
+                                ForEach(0..<(columnCount - row.count), id: \.self) { _ in
+                                    Color.clear.frame(width: cardWidth)
+                                }
+                            }
                         }
                     }
                 }
@@ -134,33 +139,74 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder
-    private var rightColumn: some View {
-        if !model.artists.isEmpty {
-            section(title: "Artistas") {
-                VStack(alignment: .leading, spacing: 10) {
-                    artistLetterFilterBar
+    private func favoriteColumnCount(for width: CGFloat) -> Int {
+        switch width {
+        case ..<640: return 1
+        case ..<980: return 2
+        default: return 3
+        }
+    }
 
-                    let visibleArtists = filteredArtists
-                    if visibleArtists.isEmpty {
-                        Text(
-                            selectedArtistInitial == nil
-                                ? "Abra uma cifra para ver artistas recentes aqui."
-                                : "Nenhum artista começa com essa letra."
-                        )
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 4)
-                    } else {
-                        LibraryGlassList(items: visibleArtists) { artist in
-                            ArtistRow(model: model, artist: artist) {
-                                model.openArtist(artist)
-                            }
+    @ViewBuilder
+    private var recentSongsSection: some View {
+        if !model.recentSongs.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Recentes")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: sectionHeaderHeight, maxHeight: sectionHeaderHeight, alignment: .leading)
+
+                LibraryGlassList(items: Array(model.recentSongs.prefix(10))) { song in
+                    SongRow(
+                        song: song,
+                        imageURL: artistImageURL(for: song),
+                        showsCover: true,
+                        showsKey: false
+                    ) {
+                        model.openStoredSong(song)
+                    }
+                    .task(id: song.artistID) {
+                        await ensureArtwork(for: song)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var artistsSection: some View {
+        if !model.artists.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text("Artistas")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .fixedSize()
+
+                    artistLetterFilterBar
+                        .frame(maxHeight: sectionHeaderHeight)
+                }
+                .frame(maxWidth: .infinity, minHeight: sectionHeaderHeight, maxHeight: sectionHeaderHeight, alignment: .leading)
+
+                let visibleArtists = Array(filteredArtists.prefix(10))
+                if visibleArtists.isEmpty {
+                    Text(
+                        selectedArtistInitial == nil
+                            ? "Abra uma cifra para ver artistas recentes aqui."
+                            : "Nenhum artista começa com essa letra."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 4)
+                } else {
+                    LibraryGlassList(items: visibleArtists) { artist in
+                        ArtistRow(model: model, artist: artist) {
+                            model.openArtist(artist)
                         }
-                        .transaction { transaction in
-                            transaction.animation = nil
-                        }
+                    }
+                    .transaction { transaction in
+                        transaction.animation = nil
                     }
                 }
             }
@@ -256,7 +302,7 @@ struct HomeView: View {
 
     private var artistLetterFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 artistFilterTag(title: "Recentes", isSelected: selectedArtistInitial == nil) {
                     selectedArtistInitial = nil
                 }
@@ -266,16 +312,15 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.vertical, 2)
         }
     }
 
     private func artistFilterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, title.count > 1 ? 9 : 8)
+                .padding(.vertical, 5)
                 .foregroundStyle(isSelected ? Color.black.opacity(0.9) : .primary)
                 .background {
                     if isSelected {
@@ -299,37 +344,6 @@ struct HomeView: View {
         Text("Biblioteca")
             .font(.largeTitle.weight(.bold))
             .foregroundStyle(.white)
-    }
-
-    private var searchEntry: some View {
-        Button {
-            model.openSearch()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                Text("Buscar músicas, artistas ou link")
-                    .font(.body)
-                    .foregroundStyle(Color.white.opacity(0.45))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help("Buscar (⌥Space)")
-        .accessibilityLabel("Buscar músicas, artistas ou link")
     }
 
     private var emptyLibrary: some View {
@@ -378,19 +392,88 @@ struct HomeView: View {
     }
 }
 
+// MARK: - Favorite cards
+
+/// Compact horizontal card — same language as Continuar, smaller.
+private struct FavoriteSongCard: View {
+    let song: StoredSongSummary
+    var imageURL: URL? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ArtistAvatar(
+                    name: song.artistName,
+                    imageURL: imageURL,
+                    size: 44
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(song.artistName)
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.62))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "heart.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.accent.opacity(0.85))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white.opacity(0.06))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            song.key.isEmpty
+                ? "\(song.title), \(song.artistName)"
+                : "\(song.title), \(song.artistName), tom \(song.key)"
+        )
+    }
+}
+
 // MARK: - Rows
+
+/// Shared metrics so Recentes / Artistas rows line up in the two-column home.
+private enum LibraryHomeRowMetrics {
+    static let avatarSize: CGFloat = 44
+    static let horizontalPadding: CGFloat = 4
+    static let verticalPadding: CGFloat = 8
+    static var rowMinHeight: CGFloat { avatarSize + verticalPadding * 2 }
+}
 
 struct SongRow: View {
     let song: StoredSongSummary
     var imageURL: URL? = nil
     var showsCover: Bool = false
+    var showsKey: Bool = true
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 if showsCover {
-                    ArtistAvatar(name: song.artistName, imageURL: imageURL, size: 44)
+                    ArtistAvatar(
+                        name: song.artistName,
+                        imageURL: imageURL,
+                        size: LibraryHomeRowMetrics.avatarSize
+                    )
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -404,14 +487,18 @@ struct SongRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 12)
-                if !song.key.isEmpty {
+                if showsKey, !song.key.isEmpty {
                     Text(song.key)
                         .font(.subheadline.weight(.medium).monospaced())
                         .foregroundStyle(Color.white.opacity(0.5))
                 }
             }
-            .padding(.horizontal, showsCover ? 4 : 16)
-            .padding(.vertical, 8)
+            .padding(
+                .horizontal,
+                showsCover ? LibraryHomeRowMetrics.horizontalPadding : 16
+            )
+            .padding(.vertical, LibraryHomeRowMetrics.verticalPadding)
+            .frame(minHeight: LibraryHomeRowMetrics.rowMinHeight, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -435,7 +522,11 @@ struct ArtistRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                ArtistAvatar(name: resolved.name, imageURL: resolved.imageURL, size: 48)
+                ArtistAvatar(
+                    name: resolved.name,
+                    imageURL: resolved.imageURL,
+                    size: LibraryHomeRowMetrics.avatarSize
+                )
                 VStack(alignment: .leading, spacing: 3) {
                     Text(resolved.name)
                         .font(.body.weight(.semibold))
@@ -452,8 +543,9 @@ struct ArtistRow: View {
                 }
                 Spacer(minLength: 12)
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 8)
+            .padding(.horizontal, LibraryHomeRowMetrics.horizontalPadding)
+            .padding(.vertical, LibraryHomeRowMetrics.verticalPadding)
+            .frame(minHeight: LibraryHomeRowMetrics.rowMinHeight, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -17,10 +17,10 @@ struct HomeView: View {
                             .controlSize(.large)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
-                    } else if model.recentSongs.isEmpty && model.artists.isEmpty && model.favoriteSongs().isEmpty {
+                    } else if model.recentSongs.isEmpty && model.artists.isEmpty && model.favoriteSongs.isEmpty {
                         emptyLibrary
                     } else {
-                        let favorites = model.favoriteSongs()
+                        let favorites = model.favoriteSongs
                         if !favorites.isEmpty {
                             section(title: "Favoritos") {
                                 LibraryGlassList(items: Array(favorites.prefix(8))) { song in
@@ -33,7 +33,7 @@ struct HomeView: View {
 
                         if !model.recentSongs.isEmpty {
                             section(title: "Recentes") {
-                                LibraryGlassList(items: model.recentSongs) { song in
+                                LibraryGlassList(items: Array(model.recentSongs.prefix(10))) { song in
                                     SongRow(song: song, showsCover: false) {
                                         model.openStoredSong(song)
                                     }
@@ -43,7 +43,7 @@ struct HomeView: View {
 
                         if !model.recentArtists.isEmpty {
                             section(title: "Artistas") {
-                                LibraryGlassList(items: model.recentArtists) { artist in
+                                LibraryGlassList(items: Array(model.recentArtists.prefix(10))) { artist in
                                     ArtistRow(model: model, artist: artist) {
                                         model.openArtist(artist)
                                     }
@@ -53,7 +53,7 @@ struct HomeView: View {
                     }
 
                     if !model.isLibraryLoading {
-                    section(title: "Playlists") {
+                        section(title: "Playlists") {
                             VStack(alignment: .leading, spacing: 10) {
                                 if model.playlists.isEmpty {
                                     ContentUnavailableView(
@@ -77,7 +77,7 @@ struct HomeView: View {
                                 }
                                 .padding(.horizontal, 16)
                             }
-                    }
+                        }
                     }
                 }
                 .padding(.bottom, 12)

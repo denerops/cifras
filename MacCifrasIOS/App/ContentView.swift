@@ -41,16 +41,12 @@ struct ContentView: View {
         .environment(model.chordShapeSelection)
         .overlay {
             if model.isLoading {
-                ZStack {
-                    Color.black.opacity(0.35).ignoresSafeArea()
-                    ProgressView("Abrindo cifra…")
-                        .padding(20)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                }
-                .zIndex(3)
+                SongLoadingOverlay(message: "Abrindo cifra…")
+                    .transition(.opacity)
+                    .zIndex(3)
             }
         }
-        .animation(.smooth(duration: 0.15), value: model.isLoading)
+        .animation(.smooth(duration: 0.2), value: model.isLoading)
         .onChange(of: model.selectedTab) { _, tab in
             switch tab {
             case .home:

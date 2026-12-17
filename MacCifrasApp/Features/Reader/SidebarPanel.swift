@@ -247,15 +247,14 @@ struct ReaderControlsInspector: View {
                 .buttonStyle(InspectorIconButtonStyle())
                 .disabled(model.metronomeBPM <= 40)
 
-                Slider(
+                InspectorTrackSlider(
                     value: Binding(
                         get: { Double(model.metronomeBPM) },
                         set: { model.setMetronomeBPM(Int($0.rounded())) }
                     ),
-                    in: 40...240,
-                    step: 1
+                    range: 40...240
                 )
-                .controlSize(.small)
+                .accessibilityLabel("BPM")
 
                 Button {
                     model.setMetronomeBPM(model.metronomeBPM + 1)
@@ -583,6 +582,60 @@ struct ReaderControlsInspector: View {
 
 // Backward-compatible name used by older call sites / previews.
 typealias SidebarPanel = ReaderControlsInspector
+
+/// Single-track slider. The system `Slider` draws the accent fill and the
+/// native groove as two stacked lines inside this inspector.
+private struct InspectorTrackSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+
+    var body: some View {
+        GeometryReader { geo in
+            let knob: CGFloat = 14
+            let travel = max(geo.size.width - knob, 1)
+            let span = range.upperBound - range.lowerBound
+            let fraction = span > 0 ? (value - range.lowerBound) / span : 0
+            let x = travel * CGFloat(min(max(fraction, 0), 1))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(height: 4)
+
+                Capsule()
+                    .fill(AppTheme.accent)
+                    .frame(width: x + knob / 2, height: 4)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: knob, height: knob)
+                    .offset(x: x)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        let location = min(max(gesture.location.x - knob / 2, 0), travel)
+                        value = range.lowerBound + Double(location / travel) * span
+                    }
+            )
+        }
+        .frame(height: 22)
+        .accessibilityElement()
+        .accessibilityValue("\(Int(value.rounded()))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                value = min(range.upperBound, value.rounded() + 1)
+            case .decrement:
+                value = max(range.lowerBound, value.rounded() - 1)
+            default:
+                break
+            }
+        }
+    }
+}
 
 // MARK: - Styles
 

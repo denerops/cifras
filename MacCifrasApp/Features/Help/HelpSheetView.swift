@@ -37,7 +37,7 @@ struct HelpSheetView: View {
                         ])
 
                         shortcutSection("Como usar", rows: [
-                            ("1.", "Cole um link (⌘V) ou busque na Biblioteca (campo de busca ou ⌥Space)."),
+                            ("1.", "Cole um link (⌘V) ou busque na Biblioteca (lupa da toolbar ou ⌥Space)."),
                             ("2.", "Com a cifra aberta, Controles (M) abre o inspector à direita: Ensaio (tom), Tempo (metrônomo) e Leitura."),
                             ("3.", "Só o tom é lembrado por cifra. Instrumento, colunas, fonte, metrônomo e modos de exibição valem para todas."),
                             ("4.", "Os diagramas ficam à esquerda, na ordem da música. Presets Estudo / Palco ajustam diagramas e modo de uma vez."),

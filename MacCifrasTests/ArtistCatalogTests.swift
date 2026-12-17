@@ -206,6 +206,23 @@ final class ArtistCatalogTests: XCTestCase {
         XCTAssertEqual(recent.map(\.title), ["Wonderwall"])
     }
 
+    func testCifraVersionKindIgnoresSongSlug() {
+        let cases: [(String, CifraVersionKind)] = [
+            ("https://www.cifraclub.com.br/oasis/wonderwall/", .cifra),
+            ("https://www.cifraclub.com.br/caetano-veloso/debaixo-dos-caracois-dos-seus-cabelos/", .cifra),
+            ("https://www.cifraclub.com.br/legiao-urbana/plantas-embaixo-do-aquario/", .cifra),
+            ("https://www.cifraclub.com.br/oasis/wonderwall/simplificada.html", .simplified),
+            ("https://www.cifraclub.com.br/oasis/wonderwall/tabs-baixo/", .bass),
+            ("https://www.cifraclub.com.br/oasis/wonderwall/baixo/", .bass),
+            ("https://www.cifraclub.com.br/oasis/wonderwall/tabs-bateria/", .drums),
+            ("https://www.cifraclub.com.br/oasis/wonderwall/guitarpro/", .other),
+        ]
+        for (raw, expected) in cases {
+            let url = URL(string: raw)!
+            XCTAssertEqual(CifraVersionKind(sourceURL: url), expected, raw)
+        }
+    }
+
     private func loadFixture(_ name: String) throws -> String {
         #if SWIFT_PACKAGE
         let url = Bundle.module.url(forResource: name, withExtension: "html", subdirectory: nil)

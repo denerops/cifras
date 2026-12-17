@@ -38,6 +38,11 @@ final class AppViewModel {
     /// Playlist ids that contain the cifra currently open in the reader.
     var playlistMembership: Set<Int64> = []
     var favoriteSongIDs: Set<Int64> = []
+    var favoriteSongs: [StoredSongSummary] = []
+    /// Songs that belong to at least one playlist.
+    var bookmarkedSongIDs: Set<Int64> = []
+    /// Source URL currently being saved so it can be favorited or added to a playlist.
+    var libraryActionURL: String?
     var performancePlaylistName: String?
     var performanceSongs: [StoredSongSummary] = []
     var currentSongNote: String = ""
@@ -222,7 +227,9 @@ final class AppViewModel {
             artists = try store.artists()
             recentArtists = try store.recentArtists(limit: 10)
             playlists = try store.playlists()
-            favoriteSongIDs = try store.favoriteSongIDs()
+            favoriteSongs = try store.favoriteSongs()
+            favoriteSongIDs = Set(favoriteSongs.map(\.id))
+            bookmarkedSongIDs = try store.songIDsInAnyPlaylist()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -371,9 +378,71 @@ final class AppViewModel {
         } catch { errorMessage = error.localizedDescription }
     }
 
-    func favoriteSongs() -> [StoredSongSummary] {
-        guard let store else { return [] }
-        return (try? store.favoriteSongs()) ?? []
+    func isFavorite(_ item: ArtistSongListItem) -> Bool {
+        if let id = item.storedSongID { return favoriteSongIDs.contains(id) }
+        return favoriteSongs.contains { $0.sourceURL == item.sourceURL }
+    }
+
+    func isInPlaylist(_ item: ArtistSongListItem) -> Bool {
+        guard let id = item.storedSongID else { return false }
+        return bookmarkedSongIDs.contains(id)
+    }
+
+    func playlistIDs(containing item: ArtistSongListItem) -> Set<Int64> {
+        let id = item.storedSongID ?? (try? store?.songID(forSourceURL: item.sourceURL))
+        guard let id else { return [] }
+        return (try? store?.playlistIDsContaining(songID: id)) ?? []
+    }
+
+    func toggleFavorite(artistSong item: ArtistSongListItem) {
+        Task { await updateArtistSong(item) { id, store in
+            try store.setFavorite(songID: id, isFavorite: !self.favoriteSongIDs.contains(id))
+        }}
+    }
+
+    func toggleArtistSong(_ item: ArtistSongListItem, inPlaylist playlistID: Int64) {
+        Task { await updateArtistSong(item) { id, store in
+            if try store.playlistIDsContaining(songID: id).contains(playlistID) {
+                try store.removeSongFromPlaylist(playlistID: playlistID, songID: id)
+            } else {
+                try store.addSongToPlaylist(playlistID: playlistID, songID: id)
+            }
+        }}
+    }
+
+    func createPlaylist(named name: String, adding item: ArtistSongListItem) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        Task { await updateArtistSong(item) { id, store in
+            let playlist = try store.createPlaylist(name: trimmed)
+            try store.addSongToPlaylist(playlistID: playlist.id, songID: id)
+        }}
+    }
+
+    private func updateArtistSong(
+        _ item: ArtistSongListItem,
+        _ change: (Int64, SongStore) throws -> Void
+    ) async {
+        guard let store else { return }
+        do {
+            let id = try await ensureStoredSongID(item)
+            try change(id, store)
+            refreshLibrary()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func ensureStoredSongID(_ item: ArtistSongListItem) async throws -> Int64 {
+        if let id = item.storedSongID { return id }
+        if let existing = try store?.songID(forSourceURL: item.sourceURL) { return existing }
+        guard let library else { throw SongStoreError.notFound }
+        let key = item.sourceURL.absoluteString
+        libraryActionURL = key
+        defer { if libraryActionURL == key { libraryActionURL = nil } }
+        let id = try await library.storeRemote(urlString: key)
+        refreshLibrary()
+        return id
     }
 
     func setCurrentSongNote(_ text: String) {
@@ -654,7 +723,7 @@ final class AppViewModel {
     /// Text backup of playlists, favorites and local song URLs for sharing.
     func libraryBackupText() -> String {
         var lines: [String] = ["# Cifras backup", ""]
-        let favorites = favoriteSongs()
+        let favorites = favoriteSongs
         if !favorites.isEmpty {
             lines.append("## Favoritos")
             for song in favorites {

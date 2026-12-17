@@ -42,6 +42,7 @@ struct ContentView: View {
             .animation(.smooth(duration: 0.18), value: isTunerPresented)
             .animation(.smooth(duration: 0.2), value: showsMiniMetronome)
             .animation(.smooth(duration: 0.22), value: isControlsPresented)
+            .animation(.smooth(duration: 0.2), value: model.isLoading)
             .animation(.smooth(duration: 0.2), value: model.activeArtistDownloads.map(\.completed))
             .frame(minWidth: 720, minHeight: 480)
             .sheet(isPresented: $isHelpPresented) {
@@ -222,9 +223,9 @@ struct ContentView: View {
     @ViewBuilder
     private var loadingOverlay: some View {
         if model.isLoading {
-            ProgressView("Carregando cifra…")
-                .padding(20)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+            SongLoadingOverlay(message: "Abrindo cifra…")
+                .transition(.opacity)
+                .zIndex(9)
         }
     }
 

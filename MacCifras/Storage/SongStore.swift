@@ -539,6 +539,18 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    public func songIDsInAnyPlaylist() throws -> Set<Int64> {
+        try queue.sync {
+            let statement = try prepare("SELECT DISTINCT song_id FROM playlist_songs;")
+            defer { sqlite3_finalize(statement) }
+            var ids = Set<Int64>()
+            while sqlite3_step(statement) == SQLITE_ROW {
+                ids.insert(sqlite3_column_int64(statement, 0))
+            }
+            return ids
+        }
+    }
+
     public func playlistIDsContaining(songID: Int64) throws -> Set<Int64> {
         try queue.sync {
             let sql = "SELECT playlist_id FROM playlist_songs WHERE song_id = ?;"
