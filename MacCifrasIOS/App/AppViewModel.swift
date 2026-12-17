@@ -64,7 +64,9 @@ final class AppViewModel {
     var remoteSearchHits: [CifraClubSearchHit] = []
     var isRemoteSearching = false
     var isSearchPresented = false
+    private var searchUpdateTask: Task<Void, Never>?
     private var remoteSearchTask: Task<Void, Never>?
+    private var remoteSearchGeneration = 0
     private let remoteSearchClient = CifraClubSearchClient()
     var homePath: [LibraryRoute] = []
     var artistsPath: [LibraryRoute] = []
@@ -709,12 +711,25 @@ final class AppViewModel {
         await load(from: trimmed)
     }
 
+    /// Runs after the text field finishes updating. Publishing results inside
+    /// that update rebuilds the list under the keyboard and eventually crashes.
+    func noteSearchQueryChanged() {
+        searchUpdateTask?.cancel()
+        let query = searchQuery
+        searchUpdateTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled, searchQuery == query else { return }
+            updateSearch()
+        }
+    }
+
     func updateSearch() {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             searchResults = LibrarySearchResults(artists: [], songs: [])
             remoteSearchHits = []
             remoteSearchTask?.cancel()
+            remoteSearchGeneration += 1
             isRemoteSearching = false
             return
         }
@@ -730,6 +745,8 @@ final class AppViewModel {
 
     private func scheduleRemoteSearch(query: String) {
         remoteSearchTask?.cancel()
+        remoteSearchGeneration += 1
+        let generation = remoteSearchGeneration
         guard query.count >= 2, !SongLibrary.looksLikeCifraClubURL(query) else {
             remoteSearchHits = []
             isRemoteSearching = false
@@ -738,15 +755,15 @@ final class AppViewModel {
         isRemoteSearching = true
         remoteSearchTask = Task { [remoteSearchClient] in
             try? await Task.sleep(for: .milliseconds(320))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == remoteSearchGeneration else { return }
             do {
                 let hits = try await remoteSearchClient.search(query: query, limit: 10)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == remoteSearchGeneration else { return }
                 let localURLs = Set(searchResults.songs.map(\.sourceURL.absoluteString))
                 remoteSearchHits = hits.filter { !localURLs.contains($0.sourceURL.absoluteString) }
                 isRemoteSearching = false
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == remoteSearchGeneration else { return }
                 remoteSearchHits = []
                 isRemoteSearching = false
             }

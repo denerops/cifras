@@ -1,10 +1,16 @@
 import MacCifrasCore
 import SwiftUI
 
-private enum SearchItem: Hashable {
-    case song(LibrarySearchSong)
-    case artist(StoredArtist)
-    case remote(CifraClubSearchHit)
+private struct SearchRow: Identifiable {
+    enum Content {
+        case header(String)
+        case artist(StoredArtist)
+        case song(LibrarySearchSong)
+        case remote(CifraClubSearchHit)
+    }
+
+    let id: String
+    let content: Content
 }
 
 struct SearchView: View {
@@ -15,10 +21,37 @@ struct SearchView: View {
         model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var items: [SearchItem] {
-        model.searchResults.artists.map(SearchItem.artist)
-            + model.searchResults.songs.map(SearchItem.song)
-            + model.remoteSearchHits.map(SearchItem.remote)
+    /// Headers are part of the row list so a shrinking result set never indexes
+    /// a stale position. Offset identities were crashing after repeated edits.
+    private var rows: [SearchRow] {
+        var rows: [SearchRow] = []
+        var seen: Set<String> = []
+
+        func append(_ id: String, _ content: SearchRow.Content) {
+            guard seen.insert(id).inserted else { return }
+            rows.append(SearchRow(id: id, content: content))
+        }
+
+        let artists = model.searchResults.artists
+        let songs = model.searchResults.songs
+        if !artists.isEmpty || !songs.isEmpty {
+            append("header-library", .header("Biblioteca"))
+        }
+        for artist in artists {
+            append("artist-\(artist.id)", .artist(artist))
+        }
+        for song in songs {
+            append("song-\(song.id)", .song(song))
+        }
+
+        let remote = model.remoteSearchHits
+        if !remote.isEmpty {
+            append("header-remote", .header("Cifra Club"))
+        }
+        for hit in remote {
+            append("remote-\(hit.id)", .remote(hit))
+        }
+        return rows
     }
 
     var body: some View {
@@ -52,7 +85,7 @@ struct SearchView: View {
                     }
 
                     if !query.isEmpty {
-                        if items.isEmpty && !model.isRemoteSearching && !SongLibrary.looksLikeCifraClubURL(query) {
+                        if rows.isEmpty && !model.isRemoteSearching && !SongLibrary.looksLikeCifraClubURL(query) {
                             Text("Nenhum resultado")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
@@ -60,13 +93,12 @@ struct SearchView: View {
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 24)
                         } else {
-                            LazyVStack(spacing: 0) {
-                                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                                    switch item {
+                            VStack(spacing: 0) {
+                                ForEach(rows) { row in
+                                    switch row.content {
+                                    case .header(let title):
+                                        sectionLabel(title)
                                     case .artist(let artist):
-                                        if index == 0 || !isArtist(items[index - 1]) {
-                                            sectionLabel("Biblioteca")
-                                        }
                                         Button {
                                             model.openArtist(artist)
                                         } label: {
@@ -81,9 +113,6 @@ struct SearchView: View {
                                         .accessibilityLabel("\(artist.name), artista")
 
                                     case .song(let song):
-                                        if index == 0 || (!isSong(items[index - 1]) && !isArtist(items[index - 1])) {
-                                            sectionLabel("Biblioteca")
-                                        }
                                         Button {
                                             model.openSearchSong(song)
                                         } label: {
@@ -97,9 +126,6 @@ struct SearchView: View {
                                         .accessibilityLabel("\(song.title), \(song.artistName)")
 
                                     case .remote(let hit):
-                                        if index == 0 || !isRemote(items[index - 1]) {
-                                            sectionLabel("Cifra Club")
-                                        }
                                         Button {
                                             model.openRemoteSearchHit(hit)
                                         } label: {
@@ -151,27 +177,32 @@ struct SearchView: View {
                 .autocorrectionDisabled()
                 .focused($isFocused)
                 .onChange(of: model.searchQuery) { _, _ in
-                    model.updateSearch()
+                    model.noteSearchQueryChanged()
                 }
                 .submitLabel(.search)
-
-            if !query.isEmpty {
-                Button {
-                    model.searchQuery = ""
-                    model.updateSearch()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.interactiveIcon)
-                .accessibilityLabel("Limpar busca")
-            }
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 40)
         .padding(.vertical, 10)
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.white.opacity(0.08))
+        }
+        .overlay(alignment: .trailing) {
+            // Stay mounted while the field is focused. Inserting and removing
+            // this button recreates the text field and crashes the keyboard.
+            Button {
+                model.searchQuery = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.interactiveIcon)
+            .opacity(query.isEmpty ? 0 : 1)
+            .allowsHitTesting(!query.isEmpty)
+            .accessibilityHidden(query.isEmpty)
+            .accessibilityLabel("Limpar busca")
+            .padding(.trailing, 6)
         }
     }
 
@@ -185,18 +216,4 @@ struct SearchView: View {
             .padding(.bottom, 4)
     }
 
-    private func isArtist(_ item: SearchItem) -> Bool {
-        if case .artist = item { return true }
-        return false
-    }
-
-    private func isSong(_ item: SearchItem) -> Bool {
-        if case .song = item { return true }
-        return false
-    }
-
-    private func isRemote(_ item: SearchItem) -> Bool {
-        if case .remote = item { return true }
-        return false
-    }
 }
