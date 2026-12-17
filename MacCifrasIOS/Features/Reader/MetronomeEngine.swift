@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import MacCifrasCore
 
-/// BPM clicker with accented downbeats. Running state is session-only; BPM lives on AppViewModel prefs.
+/// BPM clicker with accented downbeats. Clicks are scheduled on the audio clock.
 @MainActor
 @Observable
 final class MetronomeEngine {
@@ -12,27 +12,26 @@ final class MetronomeEngine {
     private(set) var currentBeat = 0
     private(set) var beatsPerMeasure = MetronomeMeter.defaultBeats
 
-    private var timer: Timer?
     private var bpm: Int = 90
-    private var accentPool: [AVAudioPlayer] = []
-    private var clickPool: [AVAudioPlayer] = []
-    private var accentIndex = 0
-    private var clickIndex = 0
+    private var pulseGeneration = 0
+    private let clock = MetronomeClock()
 
     init() {
-        accentPool = Self.makePool(accent: true)
-        clickPool = Self.makePool(accent: false)
+        clock.onBeat = { [weak self] beat in
+            Task { @MainActor in
+                self?.showBeat(beat)
+            }
+        }
     }
 
     func setBPM(_ value: Int) {
         bpm = max(40, min(240, value))
-        if isRunning {
-            restartTimer(fireImmediately: false)
-        }
+        clock.setBPM(bpm)
     }
 
     func setBeatsPerMeasure(_ value: Int) {
         beatsPerMeasure = MetronomeMeter.clamped(value)
+        clock.setBeatsPerMeasure(beatsPerMeasure)
         if currentBeat > beatsPerMeasure {
             currentBeat = 1
         }
@@ -40,22 +39,18 @@ final class MetronomeEngine {
 
     func start() {
         guard !isRunning else { return }
-        do {
-            try Self.configureAudioSession()
-        } catch {
-            // Still try to run — session may already be active from another feature.
-        }
-        isRunning = true
+        try? Self.configureAudioSession()
         currentBeat = 0
-        restartTimer(fireImmediately: true)
+        guard clock.start(bpm: bpm, beatsPerMeasure: beatsPerMeasure) else { return }
+        isRunning = true
     }
 
     func stop() {
         isRunning = false
-        timer?.invalidate()
-        timer = nil
+        clock.stop()
         beatPulse = false
         currentBeat = 0
+        pulseGeneration += 1
     }
 
     func toggle() {
@@ -66,53 +61,16 @@ final class MetronomeEngine {
         }
     }
 
-    private func restartTimer(fireImmediately: Bool) {
-        timer?.invalidate()
-        let interval = 60.0 / Double(bpm)
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            MainActor.assumeIsolated {
-                self.tick()
-            }
-        }
-        timer.tolerance = min(0.012, interval * 0.03)
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
-        if fireImmediately {
-            tick()
-        }
-    }
-
-    private func tick() {
-        currentBeat = MetronomeMeter.nextBeat(after: currentBeat, beatsPerMeasure: beatsPerMeasure)
-        playClick(accent: MetronomeMeter.isDownbeat(currentBeat))
+    private func showBeat(_ beat: Int) {
+        guard isRunning else { return }
+        currentBeat = beat
         beatPulse = true
+        pulseGeneration += 1
+        let generation = pulseGeneration
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
+            try? await Task.sleep(for: .milliseconds(70))
+            guard generation == pulseGeneration else { return }
             beatPulse = false
-        }
-    }
-
-    private func playClick(accent: Bool) {
-        let pool = accent ? accentPool : clickPool
-        var index = accent ? accentIndex : clickIndex
-        defer {
-            if accent {
-                accentIndex = index
-            } else {
-                clickIndex = index
-            }
-        }
-
-        guard !pool.isEmpty else { return }
-
-        for _ in 0..<pool.count {
-            let player = pool[index % pool.count]
-            index += 1
-            player.currentTime = 0
-            if player.play() {
-                return
-            }
         }
     }
 
@@ -120,18 +78,5 @@ final class MetronomeEngine {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try session.setActive(true)
-    }
-
-    private static func makePool(accent: Bool, count: Int = 6) -> [AVAudioPlayer] {
-        guard let data = MetronomeClickSound.wav(accent: accent) else { return [] }
-        var pool: [AVAudioPlayer] = []
-        pool.reserveCapacity(count)
-        for _ in 0..<count {
-            guard let player = try? AVAudioPlayer(data: data) else { continue }
-            player.volume = accent ? 1.0 : 0.75
-            player.prepareToPlay()
-            pool.append(player)
-        }
-        return pool
     }
 }

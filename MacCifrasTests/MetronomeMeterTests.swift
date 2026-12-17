@@ -19,6 +19,31 @@ final class MetronomeMeterTests: XCTestCase {
         XCTAssertFalse(MetronomeMeter.isDownbeat(2))
     }
 
+    func testSampleGridStaysOnTempo() {
+        let rate = 44_100.0
+        XCTAssertEqual(
+            MetronomeMeter.sampleTime(origin: 1_000, beatIndex: 0, sampleRate: rate, bpm: 120),
+            1_000
+        )
+        XCTAssertEqual(
+            MetronomeMeter.sampleTime(origin: 0, beatIndex: 1, sampleRate: rate, bpm: 120),
+            22_050
+        )
+        XCTAssertEqual(
+            MetronomeMeter.sampleTime(origin: 0, beatIndex: 4_000, sampleRate: rate, bpm: 120)
+                - MetronomeMeter.sampleTime(origin: 0, beatIndex: 3_999, sampleRate: rate, bpm: 120),
+            22_050
+        )
+
+        let bpm = 73
+        let index = 500
+        let expected = Int64((Double(index) * rate * 60.0 / Double(bpm)).rounded())
+        XCTAssertEqual(
+            MetronomeMeter.sampleTime(origin: 0, beatIndex: index, sampleRate: rate, bpm: bpm),
+            expected
+        )
+    }
+
     func testClickWAVIsRIFFAndAccentDiffersFromRegular() {
         guard let accent = MetronomeClickSound.wav(accent: true),
               let click = MetronomeClickSound.wav(accent: false)

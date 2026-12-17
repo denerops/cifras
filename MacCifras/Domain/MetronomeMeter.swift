@@ -20,4 +20,17 @@ public enum MetronomeMeter: Sendable {
     public static func isDownbeat(_ beat: Int) -> Bool {
         beat == 1
     }
+
+    /// Sample position of `beatIndex` on a fixed grid.
+    /// Rounding is applied to the whole index, so a long run stays on tempo.
+    public static func sampleTime(
+        origin: Int64,
+        beatIndex: Int,
+        sampleRate: Double,
+        bpm: Int
+    ) -> Int64 {
+        guard beatIndex > 0, bpm > 0, sampleRate > 0 else { return origin }
+        let frames = Double(beatIndex) * sampleRate * 60.0 / Double(bpm)
+        return origin + Int64(frames.rounded())
+    }
 }

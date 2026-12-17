@@ -44,6 +44,7 @@
 		394C3193E08EC7925B159E9E /* SpotifyClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EB89FBA602F27ECA0FD3AEE /* SpotifyClient.swift */; };
 		3C3D0AD63740A7A1CA1CC48E /* MetronomeBeatDotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61730D56E7EC0C3903D2F97 /* MetronomeBeatDotsView.swift */; };
 		3C3D3748F5662A359A19745C /* SafariBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A53170E3414FBA840E5B7F /* SafariBridge.swift */; };
+		3CAE608BEE3630E14652C6A8 /* MetronomeClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9123B395803BA898C3C548 /* MetronomeClock.swift */; };
 		3E6F6322784C4DCB953ECF1B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E13522A254A8B46CB7BED32 /* ContentView.swift */; };
 		3EE7FF8910B34F871FBC41DA /* AddToPlaylistMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D239C433DEAC05614A8410C /* AddToPlaylistMenu.swift */; };
 		3FFA5C3E59B20DD5CA2DFDB5 /* SpotifyTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D820159385384418C46EBCB2 /* SpotifyTokenStore.swift */; };
@@ -174,6 +175,7 @@
 		D75C1FE2253C392B74A4D216 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 108F6A0CE124201498651A5F /* HomeView.swift */; };
 		D77A01E676022DF5EEF67305 /* TunerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74DBF4D72044228FFE827C91 /* TunerEngine.swift */; };
 		D7ACE583A7E6DAF1D8B4C78A /* ChordSamples in Resources */ = {isa = PBXBuildFile; fileRef = B935C24F41CF83D4A4BDF648 /* ChordSamples */; };
+		D89379384EF2F088C5E1E75D /* MetronomeClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9123B395803BA898C3C548 /* MetronomeClock.swift */; };
 		D96FA3766A111E7E1ED4411A /* ChordSampleBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CFC36910BD53881670224A /* ChordSampleBundle.swift */; };
 		DC6D8E06FA4C7831080D28DD /* ChordHoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A12F933682F7CA10831CD485 /* ChordHoverView.swift */; };
 		DDF41863C5800EFD915E8E28 /* SpotlightSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AB487DD5103ADF7D1C1031 /* SpotlightSearchView.swift */; };
@@ -368,6 +370,7 @@
 		920A2C8FD9A83EF84A49F113 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		954A4D917522339364F5663F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		96D5CAA5F201E6385A451246 /* AddToPlaylistMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddToPlaylistMenu.swift; sourceTree = "<group>"; };
+		9A9123B395803BA898C3C548 /* MetronomeClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetronomeClock.swift; sourceTree = "<group>"; };
 		9BC2BFFA4D0C5E8ADF73F1F0 /* SpotifyConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyConfig.swift; sourceTree = "<group>"; };
 		9D08AEF2940C099EC1F3B885 /* SpotifyPendingOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyPendingOAuth.swift; sourceTree = "<group>"; };
 		9D1F209EAE1CD99DDBBBB4CA /* SpotifyAuthController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyAuthController.swift; sourceTree = "<group>"; };
@@ -777,6 +780,7 @@
 			children = (
 				74CFC36910BD53881670224A /* ChordSampleBundle.swift */,
 				C78FE3214C2209B6D6D393D1 /* ChordSoundPlayer.swift */,
+				9A9123B395803BA898C3C548 /* MetronomeClock.swift */,
 				D75FE504F02BBF055B755821 /* PitchEstimator.swift */,
 			);
 			path = Audio;
@@ -1200,6 +1204,7 @@
 				A5294AB7707C78AD0FC302C7 /* KeychainStore.swift in Sources */,
 				9FD9E2C68BA1EE8509D8BC35 /* LibraryModels.swift in Sources */,
 				C012A7508261B5186A0E2ECE /* MetronomeClickSound.swift in Sources */,
+				3CAE608BEE3630E14652C6A8 /* MetronomeClock.swift in Sources */,
 				34E02B7EC1D86435E403A593 /* MetronomeMeter.swift in Sources */,
 				D704D65F8B2AAEBA92AA64EA /* PagePaginator.swift in Sources */,
 				FCE1E9B4DF6FB3694FEA8DD6 /* PitchEstimator.swift in Sources */,
@@ -1245,6 +1250,7 @@
 				044807D81ECBB8136B09924F /* KeychainStore.swift in Sources */,
 				E66E6020FB530B6D3188BFBC /* LibraryModels.swift in Sources */,
 				FBD155A30323AF4E76ABF78B /* MetronomeClickSound.swift in Sources */,
+				D89379384EF2F088C5E1E75D /* MetronomeClock.swift in Sources */,
 				8501CF7F6C7BADC203E168DA /* MetronomeMeter.swift in Sources */,
 				537B7BF6458A0E6A17333504 /* PagePaginator.swift in Sources */,
 				EF2E2FC2872830B77E40476C /* PitchEstimator.swift in Sources */,
