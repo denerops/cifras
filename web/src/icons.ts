@@ -12,6 +12,10 @@ export type IconName =
   | "up"
   | "down"
   | "plus"
+  | "minus"
+  | "stop"
+  | "check"
+  | "copy"
   | "more"
   | "close"
   | "bookmark"
@@ -45,6 +49,10 @@ const SYMBOL: Record<IconName, string> = {
   up: "chevron.up",
   down: "chevron.down",
   plus: "plus",
+  minus: "minus",
+  stop: "stop.fill",
+  check: "checkmark",
+  copy: "doc.on.doc",
   more: "ellipsis.circle",
   close: "xmark",
   bookmark: "bookmark",

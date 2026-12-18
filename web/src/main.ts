@@ -18,6 +18,7 @@ import { loadUser, saveUser, songPrefs, type UserState } from "./prefs";
 import { appIcon, setGlyphFilled, svgIcon, type IconName } from "./icons";
 import { dismissChordPopover, instrumentsIn, renderSong, songText } from "./reader";
 import { capoPlayHint, fold, initialLetter, transposeChord } from "./transpose";
+import { WebMetronome, clampBPM, clampBeats } from "./metronome";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const base = import.meta.env.BASE_URL;
@@ -37,6 +38,8 @@ let repaintReader: (() => void) | null = null;
 let autoScroll = false;
 let autoTimer = 0;
 let dragSongId = "";
+const metronome = new WebMetronome();
+metronome.onChange = syncMetronomeView;
 
 void boot();
 
@@ -48,6 +51,8 @@ async function boot() {
     const index = await response.json();
     data = catalog(index);
     user = loadUser(index);
+    metronome.setBPM(user.metronomeBPM);
+    metronome.setBeats(user.metronomeBeats);
     savedCounts = new Map();
     for (const song of index.songs as SongRef[]) {
       savedCounts.set(song.artistId, (savedCounts.get(song.artistId) ?? 0) + 1);
@@ -149,6 +154,7 @@ function draw() {
   if (!route.startsWith("song/")) {
     repaintReader = null;
     setAutoScroll(false);
+    metronome.stop();
   }
   const artist = route.startsWith("artist/");
   const reading = route.startsWith("song/");
@@ -847,14 +853,17 @@ function inspector(song: SongDocument, prefs: ReturnType<typeof songPrefs>, pain
   });
   const panel = el("aside", "inspector");
   panel.addEventListener("click", (event) => event.stopPropagation());
-  panel.append(
-    inspectorHead(song, paint),
+  const scroller = el("div", "inspector-scroll");
+  scroller.append(
     ensaio(song, prefs, paint),
+    zoneRule(),
+    tempo(paint),
     zoneRule(),
     leitura(song, prefs, paint),
     zoneRule(),
     readerFooter(song, paint),
   );
+  panel.append(inspectorHead(song, paint), scroller);
   scrim.append(panel);
   return scrim;
 }
@@ -883,18 +892,19 @@ function inspectorHead(song: SongDocument, paint: () => void): HTMLElement {
   const more = iconButton("more", "Mais ações", (event) => {
     event.stopPropagation();
     const items: MenuItem[] = user.playlists.map((playlist) => [
-      `${playlist.songIds.includes(song.id) ? "✓ " : ""}${playlist.name}`,
+      playlist.name,
       () => {
         toggleMembership(playlist, song.id);
         paint();
       },
+      playlist.songIds.includes(song.id) ? "check" : undefined,
     ]);
-    if (!items.length) items.push(["Nenhuma playlist ainda", () => {}]);
+    if (!items.length) items.push(["Nenhuma playlist ainda", null]);
     items.push(["Copiar cifra", () => {
       const prefs = songPrefs(user, song.id);
       void navigator.clipboard?.writeText(songText(song, prefs.transpose, user.simplifyChords));
-    }]);
-    openMenu(event.currentTarget as HTMLElement, items);
+    }, "copy"]);
+    openMenu(event.currentTarget as HTMLElement, items, true, "Playlist");
   });
   const close = iconButton("close", "Fechar controles", () => {
     controlsOpen = false;
@@ -908,7 +918,8 @@ function inspectorHead(song: SongDocument, paint: () => void): HTMLElement {
 function ensaio(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: () => void): HTMLElement {
   const zone = el("div", "zone");
   zone.append(zoneLabel("Ensaio"));
-  const shownKey = song.key ? transposeChord(song.key, prefs.transpose) : "—";
+  const knownKey = song.key === "?" ? "" : song.key;
+  const shownKey = knownKey ? transposeChord(knownKey, prefs.transpose) : "—";
   const row = el("div", "transpose-row");
   const key = document.createElement("strong");
   key.textContent = shownKey;
@@ -919,16 +930,8 @@ function ensaio(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: 
   const caption = el("div", "muted");
   caption.textContent = prefs.transpose === 0 ? "Original" : prefs.transpose > 0 ? `Tom +${prefs.transpose}` : `Tom ${prefs.transpose}`;
   keyStack.append(key, caption);
-  const down = document.createElement("button");
-  down.type = "button";
-  down.className = "key-step";
-  down.textContent = "−";
-  down.addEventListener("click", () => shift(song, -1, paint));
-  const up = document.createElement("button");
-  up.type = "button";
-  up.className = "key-step";
-  up.textContent = "+";
-  up.addEventListener("click", () => shift(song, 1, paint));
+  const down = stepButton("minus", "Diminuir meio tom", () => shift(song, -1, paint));
+  const up = stepButton("plus", "Aumentar meio tom", () => shift(song, 1, paint));
   row.append(down, keyStack, up);
   zone.append(row);
   const reset = document.createElement("button");
@@ -944,7 +947,7 @@ function ensaio(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: 
     paint();
   });
   zone.append(reset);
-  const hint = capoPlayHint(song.key, song.capo, prefs.transpose);
+  const hint = capoPlayHint(knownKey, song.capo, prefs.transpose);
   if (hint) {
     const line = el("p", "capo-hint");
     line.textContent = hint;
@@ -971,6 +974,161 @@ function ensaio(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: 
     zone.append(pick);
   }
   return zone;
+}
+
+function stepButton(icon: IconName, label: string, action: () => void, size = ""): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = size ? `key-step ${size}` : "key-step";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(appIcon(icon));
+  button.addEventListener("click", action);
+  return button;
+}
+
+function tempo(paint: () => void): HTMLElement {
+  const zone = el("div", "zone tempo");
+  zone.append(zoneLabel("Tempo"));
+  metronome.setBPM(user.metronomeBPM);
+  metronome.setBeats(user.metronomeBeats);
+
+  const top = el("div", "tempo-top");
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "tempo-play";
+  play.addEventListener("click", () => {
+    metronome.toggle();
+    syncMetronomeView();
+  });
+  const meter = el("div", "meter");
+  const fewer = stepButton("minus", "Menos batidas", () => setBeats(user.metronomeBeats - 1, paint), "xs");
+  const more = stepButton("plus", "Mais batidas", () => setBeats(user.metronomeBeats + 1, paint), "xs");
+  const signature = document.createElement("b");
+  signature.textContent = `${user.metronomeBeats}/4`;
+  fewer.disabled = user.metronomeBeats <= 1;
+  more.disabled = user.metronomeBeats >= 8;
+  meter.append(fewer, signature, more);
+  const readout = el("div", "bpm-readout");
+  const bpm = document.createElement("b");
+  bpm.className = "bpm-value";
+  bpm.textContent = String(user.metronomeBPM);
+  const unit = document.createElement("span");
+  unit.textContent = "BPM";
+  readout.append(bpm, unit);
+  top.append(play, meter, readout);
+
+  const dots = el("div", "beat-dots");
+  renderBeatDots(dots);
+
+  const sliderRow = el("div", "tempo-slider");
+  const down = stepButton("minus", "Diminuir BPM", () => setBPM(user.metronomeBPM - 1), "sm");
+  const up = stepButton("plus", "Aumentar BPM", () => setBPM(user.metronomeBPM + 1), "sm");
+  const slider = trackInput("40", "240", "1", String(user.metronomeBPM));
+  slider.classList.add("bpm-slider");
+  slider.setAttribute("aria-label", "BPM");
+  down.disabled = user.metronomeBPM <= 40;
+  up.disabled = user.metronomeBPM >= 240;
+  slider.addEventListener("input", () => setBPM(Number(slider.value)));
+  sliderRow.append(down, slider, up);
+
+  const tap = document.createElement("button");
+  tap.type = "button";
+  tap.className = "tap-tempo";
+  tap.title = "Toque no ritmo para definir o BPM";
+  tap.append(tapGlyph(), document.createTextNode("Tap tempo"));
+  tap.addEventListener("click", () => {
+    const next = metronome.tap();
+    if (next != null) setBPM(next);
+  });
+
+  zone.append(top, dots, sliderRow, tap);
+  syncTempoPlay(play);
+  return zone;
+}
+
+function setBPM(value: number) {
+  user.metronomeBPM = clampBPM(value);
+  metronome.setBPM(user.metronomeBPM);
+  saveUser(user);
+  const readout = document.querySelector(".bpm-value");
+  if (readout) readout.textContent = String(user.metronomeBPM);
+  const slider = document.querySelector<HTMLInputElement>(".bpm-slider");
+  if (slider && document.activeElement !== slider) slider.value = String(user.metronomeBPM);
+  if (slider) paintTrack(slider);
+  const steps = document.querySelectorAll<HTMLButtonElement>(".tempo-slider .key-step");
+  if (steps[0]) steps[0].disabled = user.metronomeBPM <= 40;
+  if (steps[1]) steps[1].disabled = user.metronomeBPM >= 240;
+}
+
+function setBeats(value: number, paint: () => void) {
+  user.metronomeBeats = clampBeats(value);
+  metronome.setBeats(user.metronomeBeats);
+  saveUser(user);
+  paint();
+}
+
+function syncMetronomeView() {
+  document.querySelectorAll<HTMLElement>(".beat-dots").forEach(renderBeatDots);
+  document.querySelectorAll<HTMLButtonElement>(".tempo-play").forEach(syncTempoPlay);
+}
+
+function syncTempoPlay(button: HTMLButtonElement) {
+  const name = metronome.running ? "stop" : "play";
+  const label = metronome.running ? "Parar metrônomo" : "Iniciar metrônomo";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  if (button.dataset.state === name) return;
+  button.dataset.state = name;
+  button.replaceChildren(appIcon(name));
+}
+
+function renderBeatDots(host: HTMLElement) {
+  host.replaceChildren();
+  for (let beat = 1; beat <= metronome.beats; beat += 1) {
+    const dot = el("span", "beat-dot");
+    if (beat === 1) dot.classList.add("downbeat");
+    if (metronome.running && metronome.beat === beat) dot.classList.add("current");
+    host.append(dot);
+  }
+  host.setAttribute("aria-label", metronome.running ? `Batida ${metronome.beat} de ${metronome.beats}` : "Metrônomo parado");
+}
+
+function tapGlyph(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "tap-glyph");
+  svg.setAttribute("aria-hidden", "true");
+  const hand = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  hand.setAttribute("fill", "currentColor");
+  hand.setAttribute("d", "M8.1 9.5V4.7a1 1 0 0 1 2 0v4.1h.1V6.2a1 1 0 1 1 2 .1V9h.2V7.3a1 1 0 1 1 2 .15v2.3c0 .35-.06.8-.25 1.25-.55 1.7-2.05 2.9-3.85 2.9H9.3c-1.95 0-3.5-1.45-3.7-3.3l-.45-2.15a1 1 0 0 1 1.95-.45l1 1.75z");
+  const arc = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  arc.setAttribute("fill", "none");
+  arc.setAttribute("stroke", "currentColor");
+  arc.setAttribute("stroke-width", "1.3");
+  arc.setAttribute("stroke-linecap", "round");
+  arc.setAttribute("d", "M14.3 3.4c.95.75 1.5 1.75 1.5 2.85");
+  svg.append(hand, arc);
+  return svg;
+}
+
+function trackInput(min: string, max: string, step: string, value: string): HTMLInputElement {
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = min;
+  slider.max = max;
+  slider.step = step;
+  slider.value = value;
+  slider.className = "track";
+  paintTrack(slider);
+  return slider;
+}
+
+function paintTrack(input: HTMLInputElement) {
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const span = max - min || 1;
+  input.style.setProperty("--p", `${((Number(input.value) - min) / span) * 100}%`);
 }
 
 function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: () => void): HTMLElement {
@@ -1020,18 +1178,14 @@ function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint:
     )));
   } else {
     const speed = el("div", "slider-row");
-    const slider = document.createElement("input");
-    slider.type = "range";
-    slider.min = "0.4";
-    slider.max = "3";
-    slider.step = "0.1";
-    slider.value = String(user.scrollSpeed);
+    const slider = trackInput("0.4", "3", "0.1", String(user.scrollSpeed));
     const value = document.createElement("b");
     value.className = "speed";
     value.textContent = `${user.scrollSpeed.toFixed(1)}×`;
     slider.addEventListener("input", () => {
       user.scrollSpeed = Number(slider.value);
       value.textContent = `${user.scrollSpeed.toFixed(1)}×`;
+      paintTrack(slider);
       saveUser(user);
     });
     speed.append(slider, value);
@@ -1051,18 +1205,14 @@ function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint:
   small.textContent = "A";
   const big = el("span", "a-large");
   big.textContent = "A";
-  const slider = document.createElement("input");
-  slider.type = "range";
-  slider.min = "11";
-  slider.max = "28";
-  slider.step = "1";
-  slider.value = String(user.fontSize);
+  const slider = trackInput("11", "28", "1", String(user.fontSize));
   const value = document.createElement("b");
   value.className = "size";
   value.textContent = String(user.fontSize);
   slider.addEventListener("input", () => {
     user.fontSize = Number(slider.value);
     value.textContent = slider.value;
+    paintTrack(slider);
     const sheet = document.querySelector<HTMLElement>(".sheet");
     if (sheet) sheet.style.fontSize = `${user.fontSize}px`;
   });
@@ -1408,10 +1558,10 @@ function openPlaylistMenu(anchor: HTMLElement, songId: string, refresh: () => vo
   if (!user.playlists.length) pop.append(menuButton("Nenhuma playlist ainda", () => {}));
   for (const playlist of user.playlists) {
     const checked = playlist.songIds.includes(songId);
-    pop.append(menuButton(`${checked ? "✓ " : ""}${playlist.name}`, () => {
+    pop.append(menuButton(playlist.name, () => {
       toggleMembership(playlist, songId);
       refresh();
-    }));
+    }, checked ? "check" : undefined));
   }
   pop.append(document.createElement("hr"));
   pop.append(menuButton("Nova playlist", () => {
@@ -1556,11 +1706,16 @@ function versionGlyph(version: CifraVersion): string {
   return "♪";
 }
 
-type MenuItem = [string, () => void, IconName?];
+type MenuItem = [string, (() => void) | null, IconName?];
 
-function openMenu(anchor: HTMLElement, items: MenuItem[], separateLast = true) {
+function openMenu(anchor: HTMLElement, items: MenuItem[], separateLast = true, section?: string) {
   closePop();
   const pop = el("div", "pop");
+  if (section) {
+    const label = el("p", "pop-label");
+    label.textContent = section;
+    pop.append(label);
+  }
   items.forEach(([label, action, icon], index) => {
     if (separateLast && index === items.length - 1 && items.length > 1) pop.append(document.createElement("hr"));
     const node = menuButton(label, action, icon);
@@ -1570,11 +1725,16 @@ function openMenu(anchor: HTMLElement, items: MenuItem[], separateLast = true) {
   placePop(pop, anchor);
 }
 
-function menuButton(label: string, action: () => void, icon?: IconName): HTMLButtonElement {
+function menuButton(label: string, action: (() => void) | null, icon?: IconName): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
-  if (icon) node.append(svgIcon(icon));
-  node.append(document.createTextNode(label));
+  const slot = el("span", "menu-icon");
+  if (icon) slot.append(svgIcon(icon));
+  node.append(slot, document.createTextNode(label));
+  if (!action) {
+    node.disabled = true;
+    return node;
+  }
   node.addEventListener("click", (event) => {
     event.stopPropagation();
     closePop();

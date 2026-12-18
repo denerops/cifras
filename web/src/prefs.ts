@@ -20,6 +20,8 @@ export interface UserState {
   scrollSpeed: number;
   hideTablature: boolean;
   keepAwake: boolean;
+  metronomeBPM: number;
+  metronomeBeats: number;
 }
 
 export function loadUser(index: LibraryIndex): UserState {
@@ -53,6 +55,8 @@ function seed(index: LibraryIndex): UserState {
     scrollSpeed: 1,
     hideTablature: false,
     keepAwake: false,
+    metronomeBPM: 90,
+    metronomeBeats: 4,
   };
   saveUser(state);
   return state;
@@ -63,6 +67,8 @@ function normalize(state: UserState): UserState {
   if (state.scrollSpeed == null) state.scrollSpeed = 1;
   if (state.hideTablature == null) state.hideTablature = false;
   if (state.keepAwake == null) state.keepAwake = false;
+  if (state.metronomeBPM == null) state.metronomeBPM = 90;
+  if (state.metronomeBeats == null) state.metronomeBeats = 4;
   return state;
 }
 
