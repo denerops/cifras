@@ -181,12 +181,19 @@ struct ReaderControlsInspector: View {
                     .frame(maxWidth: .infinity, alignment: .center)
             }
 
-            if model.instrumentsForPicker.count > 1 {
+            if model.instrumentsForPicker.count > 1 || model.partituraSession.hasVersions {
                 HStack(spacing: 6) {
                     ForEach(model.instrumentsForPicker) { instrument in
-                        let selected = model.selectedInstrument == instrument
+                        let selected = !model.partituraSession.isShowing && model.selectedInstrument == instrument
                         Button {
+                            let leavingScore = model.partituraSession.isShowing
+                            if leavingScore {
+                                model.partituraSession.toggle()
+                            }
                             model.setSelectedInstrument(instrument)
+                            if leavingScore {
+                                onClose()
+                            }
                         } label: {
                             InstrumentPickerIcon(kind: instrument)
                                 .frame(maxWidth: .infinity)
@@ -195,6 +202,24 @@ struct ReaderControlsInspector: View {
                         .buttonStyle(InspectorChipButtonStyle(isSelected: selected))
                         .help(instrument.displayName)
                         .accessibilityLabel(instrument.displayName)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    }
+                    if model.partituraSession.hasVersions {
+                        let selected = model.partituraSession.isShowing
+                        Button {
+                            model.partituraSession.toggle()
+                            onClose()
+                        } label: {
+                            Image(systemName: "music.quarternote.3")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 26, height: 26)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 34)
+                        }
+                        .buttonStyle(InspectorChipButtonStyle(isSelected: selected))
+                        .help("Partitura")
+                        .accessibilityLabel("Partitura")
                         .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
                 }

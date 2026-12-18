@@ -30,6 +30,7 @@ final class AppViewModel {
     var metronomeBPM: Int = GlobalReaderSettings.metronomeBPM
     var metronomeBeatsPerMeasure: Int = GlobalReaderSettings.metronomeBeatsPerMeasure
     let metronome = MetronomeEngine()
+    let partituraSession = PartituraSession()
 
     var recentSongs: [StoredSongSummary] = []
     var artists: [StoredArtist] = []
@@ -1026,6 +1027,7 @@ final class AppViewModel {
         savePrefsNow()
         metronome.stop()
         isAutoScrolling = false
+        partituraSession.clear()
         song = nil
         storedSongID = nil
         playlistMembership = []
@@ -1050,6 +1052,7 @@ final class AppViewModel {
 
         song = document
         self.storedSongID = storedSongID
+        partituraSession.prepare(songURL: document.sourceURL)
         isReaderTitleHidden = false
         refreshPlaylistMembership()
         currentSongNote = storedSongID.flatMap { try? store?.songNote(songID: $0) } ?? ""

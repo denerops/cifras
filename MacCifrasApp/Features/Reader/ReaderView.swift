@@ -36,6 +36,24 @@ struct ReaderView: View {
     }
 
     private func readerSurface(song: SongDocument) -> some View {
+        Group {
+            if model.partituraSession.isShowing {
+                PartituraReaderView(
+                    session: model.partituraSession,
+                    transposeSemitones: model.transposeSemitones,
+                    metronomeBPM: model.metronomeBPM,
+                    onUseTempo: { tempo in
+                        model.metronomeBPM = tempo
+                        model.metronome.setBPM(tempo)
+                    }
+                )
+            } else {
+                cifraSurface(song: song)
+            }
+        }
+    }
+
+    private func cifraSurface(song: SongDocument) -> some View {
         GeometryReader { geo in
             HStack(alignment: .top, spacing: 0) {
                 if showsChordDiagrams(for: song) {

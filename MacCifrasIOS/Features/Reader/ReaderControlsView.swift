@@ -51,12 +51,19 @@ struct ReaderControlsView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if model.instrumentsForPicker.count > 1 {
+                    if model.instrumentsForPicker.count > 1 || model.partituraSession.hasVersions {
                         HStack(spacing: 8) {
                             ForEach(model.instrumentsForPicker, id: \.self) { instrument in
-                                let selected = model.selectedInstrument == instrument
+                                let selected = !model.partituraSession.isShowing && model.selectedInstrument == instrument
                                 Button {
+                                    let leavingScore = model.partituraSession.isShowing
+                                    if leavingScore {
+                                        model.partituraSession.toggle()
+                                    }
                                     model.setSelectedInstrument(instrument)
+                                    if leavingScore {
+                                        dismiss()
+                                    }
                                 } label: {
                                     InstrumentPickerIcon(kind: instrument)
                                         .frame(maxWidth: .infinity)
@@ -69,6 +76,28 @@ struct ReaderControlsView: View {
                                         .fill(selected ? AppTheme.accent.opacity(0.18) : Color.secondary.opacity(0.12))
                                 }
                                 .accessibilityLabel(instrument.displayName)
+                                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                            }
+                            if model.partituraSession.hasVersions {
+                                let selected = model.partituraSession.isShowing
+                                Button {
+                                    model.partituraSession.toggle()
+                                    dismiss()
+                                } label: {
+                                    Image(systemName: "music.quarternote.3")
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 26, height: 26)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 40)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(selected ? AppTheme.accent : Color.primary)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(selected ? AppTheme.accent.opacity(0.18) : Color.secondary.opacity(0.12))
+                                }
+                                .accessibilityLabel("Partitura")
                                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                             }
                         }

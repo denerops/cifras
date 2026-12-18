@@ -59,3 +59,7 @@ _Avoid_: Click track (como arquivo), timer
 **Afinador**:
 Estimativa de nota pelo microfone. No Mac abre pelo atalho T; no iPhone é uma aba, com alvos das cordas do violão.
 _Avoid_: Tuner sheet (como nome de produto)
+
+**Partitura**:
+A música escrita em pautas, com alturas e durações, desenhada pelo app. Convive com a cifra da mesma música; o transpose em semitons vale para as duas.
+_Avoid_: PDF, imagem de partitura, score (esse nome não é o documento da cifra)
