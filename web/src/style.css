@@ -355,26 +355,13 @@ body:has(.shell.reader) { background: var(--reader); }
 .spotlight::before {
   content: "";
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 22px;
   border-radius: inherit;
   corner-shape: inherit;
-  padding: 0.5px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.62) 0%,
-    rgba(255, 255, 255, 0.16) 10%,
-    rgba(255, 255, 255, 0.04) 42%,
-    rgba(255, 255, 255, 0.02) 72%,
-    rgba(255, 255, 255, 0.14) 100%
-  );
-  -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent);
   pointer-events: none;
 }
 .spotlight-field { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
@@ -399,11 +386,12 @@ body:has(.shell.reader) { background: var(--reader); }
 }
 .spotlight-field .icon-btn:hover { background: transparent; color: white; }
 .spotlight-field .icon-btn svg, .spotlight-field .icon-btn .sf-glyph { width: 16px; height: 16px; }
+.spotlight-hits[hidden] { display: none; }
 .spotlight-hits {
   display: grid;
   align-content: start;
   gap: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 0.5px solid rgba(255, 255, 255, 0.05);
   max-height: 360px;
   overflow: auto;
   padding: 8px;
@@ -877,6 +865,7 @@ body:has(.shell.reader) { background: var(--reader); }
 .dialog-actions button { border: 0; background: transparent; padding: 6px 8px; }
 .dialog-actions .primary { color: var(--accent); font-weight: 650; }
 .dialog-actions .danger { color: #ff8d8d; font-weight: 650; }
+.icon-btn[hidden] { display: none; }
 .icon-btn:disabled { opacity: 0.35; }
 .icon-btn.on { color: var(--accent); }
 .spot-icon .sf-glyph { width: 16px; height: 16px; }
