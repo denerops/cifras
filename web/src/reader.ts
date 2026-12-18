@@ -31,7 +31,7 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
   const scroll = document.createElement("div");
   scroll.className = "sheet-scroll";
   const sheet = document.createElement("div");
-  sheet.className = "sheet";
+  sheet.className = options.user.scrollMode === "pages" ? "sheet centered" : "sheet";
   sheet.style.fontSize = `${options.user.fontSize}px`;
   const perColumn = options.user.scrollMode === "pages" ? linesPerColumn : Math.max(visible.length, 1);
   for (let index = 0; index < columns; index += 1) {
