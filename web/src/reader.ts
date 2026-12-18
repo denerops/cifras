@@ -3,6 +3,7 @@ import { simplified, transposeChord } from "./transpose";
 import { diagram } from "./fretboard";
 import { songPrefs, type UserState } from "./prefs";
 import { midiNotes, playChord, stopChord } from "./chord-sound";
+import { appIcon, setGlyphFilled } from "./icons";
 
 export interface ReaderOptions {
   user: UserState;
@@ -307,9 +308,11 @@ function diagramStack(
       event.stopPropagation();
       const current = shapes[shapeSlot(options.shapeIndex[name] ?? 0, shapes.length)];
       speaker.classList.add("playing");
+      setGlyphFilled(speaker, "speaker", true);
       speaker.disabled = true;
       void playChord(current, options.user.instrument, transpose, song.capo).finally(() => {
         speaker.classList.remove("playing");
+        setGlyphFilled(speaker, "speaker", false);
         speaker.disabled = false;
       });
     });
@@ -387,31 +390,12 @@ function cycleButton(direction: "left" | "right", label: string, action: () => v
   return button;
 }
 
-function chevronIcon(direction: "left" | "right"): SVGSVGElement {
-  const svg = iconSvg();
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", direction === "right" ? "M9 6 L15 12 L9 18" : "M15 6 L9 12 L15 18");
-  svg.append(path);
-  return svg;
+function chevronIcon(direction: "left" | "right"): HTMLSpanElement {
+  return appIcon(direction === "right" ? "chevron-right" : "chevron-left");
 }
 
-function speakerIcon(): SVGSVGElement {
-  const svg = iconSvg();
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M4.5 9.2h2.6L11 6.2v11.6L7.1 14.8H4.5z M14 9.2a3.2 3.2 0 0 1 0 5.6 M16.6 7a6 6 0 0 1 0 10");
-  svg.append(path);
-  return svg;
-}
-
-function iconSvg(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  return svg;
+function speakerIcon(): HTMLSpanElement {
+  return appIcon("speaker");
 }
 
 function scheduleHide(): void {

@@ -15,6 +15,7 @@ import {
   type Catalog,
 } from "./catalog";
 import { loadUser, saveUser, songPrefs, type UserState } from "./prefs";
+import { appIcon, setGlyphFilled, svgIcon, type IconName } from "./icons";
 import { dismissChordPopover, instrumentsIn, renderSong, songText } from "./reader";
 import { capoPlayHint, fold, initialLetter, transposeChord } from "./transpose";
 
@@ -513,7 +514,7 @@ function favoriteCard(song: SongRef): HTMLButtonElement {
   const node = songButton(song);
   node.className = "card";
   const mark = el("span", "heart-mark");
-  mark.append(svgIcon("heart"));
+  mark.append(appIcon("heart", true));
   node.append(mark);
   return node;
 }
@@ -864,12 +865,19 @@ function inspectorHead(song: SongDocument, paint: () => void): HTMLElement {
   const artist = el("span", "muted");
   artist.textContent = song.artist;
   text.append(title, artist);
-  const favorite = iconButton("heart", user.favorites.includes(song.id) ? "Remover dos favoritos" : "Favoritar", () => {
-    toggleFavorite(song.id, false);
-    paint();
-  });
+  const isFavorite = user.favorites.includes(song.id);
+  const favorite = iconButton(
+    "heart",
+    isFavorite ? "Remover dos favoritos" : "Favoritar",
+    () => {
+      toggleFavorite(song.id, false);
+      paint();
+    },
+    false,
+    isFavorite,
+  );
   favorite.classList.add("heart");
-  if (user.favorites.includes(song.id)) favorite.classList.add("on");
+  if (isFavorite) favorite.classList.add("on");
   const more = iconButton("more", "Mais ações", (event) => {
     event.stopPropagation();
     const items: MenuItem[] = user.playlists.map((playlist) => [
@@ -1367,18 +1375,27 @@ function rowActions(row: HTMLElement, songId: string): HTMLElement {
     event.stopPropagation();
     toggleFavorite(songId, false);
     heart.classList.toggle("on", user.favorites.includes(songId));
+    setGlyphFilled(heart, "heart", user.favorites.includes(songId));
   });
   heart.classList.add("heart");
-  if (user.favorites.includes(songId)) heart.classList.add("on");
+  if (user.favorites.includes(songId)) {
+    heart.classList.add("on");
+    setGlyphFilled(heart, "heart", true);
+  }
   const bookmark = iconButton("bookmark", "Salvar na playlist", (event) => {
     event.stopPropagation();
     openPlaylistMenu(bookmark, songId, () => {
-      bookmark.classList.toggle("on", user.playlists.some((playlist) => playlist.songIds.includes(songId)));
+      const saved = user.playlists.some((playlist) => playlist.songIds.includes(songId));
+      bookmark.classList.toggle("on", saved);
+      setGlyphFilled(bookmark, "bookmark", saved);
       row.classList.add("menu-open");
     });
     row.classList.add("menu-open");
   });
-  if (user.playlists.some((playlist) => playlist.songIds.includes(songId))) bookmark.classList.add("on");
+  if (user.playlists.some((playlist) => playlist.songIds.includes(songId))) {
+    bookmark.classList.add("on");
+    setGlyphFilled(bookmark, "bookmark", true);
+  }
   actions.append(heart, bookmark);
   return actions;
 }
@@ -1522,26 +1539,12 @@ function versionName(version: CifraVersion): string {
 function versionMark(version: CifraVersion): HTMLElement {
   const mark = el("span", "version-mark");
   mark.title = versionName(version);
-  if (version === "cifra") mark.append(guitarPairMark());
+  if (version === "cifra") mark.append(appIcon("guitars"));
   else {
     if (version === "simplified") mark.classList.add("simplified");
     mark.textContent = versionGlyph(version);
   }
   return mark;
-}
-
-function guitarPairMark(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 12 12");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", [
-    "M0.3.2h2.6v1.3H0.3z M1.05 1.3h1.15v3.7H1.05z M1.6 7.2a2.35 2.35 0 1 0 .1 0z",
-    "M6.4.2h2.6v1.3H6.4z M7.15 1.3h1.15v3.7H7.15z M7.7 7.2a2.35 2.35 0 1 0 .1 0z",
-  ].join(" "));
-  svg.append(path);
-  return svg;
 }
 
 function versionGlyph(version: CifraVersion): string {
@@ -1741,12 +1744,8 @@ function bold(text: string): HTMLElement {
 
 function unavailable(icon: IconName, title: string, message: string, size: "tall" | "mid"): HTMLElement {
   const empty = el("div", `empty-state ${size}`);
-  const mark = svgIcon(icon);
+  const mark = appIcon(icon);
   mark.classList.add("empty-mark");
-  if (icon === "heart") {
-    mark.setAttribute("fill", "none");
-    mark.setAttribute("stroke", "currentColor");
-  }
   const heading = document.createElement("strong");
   heading.textContent = title;
   empty.append(mark, heading, p(message));
@@ -1780,18 +1779,17 @@ function iconButton(
   label: string,
   onClick: (event: MouseEvent) => void,
   pressed = false,
+  filled = false,
 ): HTMLButtonElement {
   const node = document.createElement("button");
   node.type = "button";
   node.className = "icon-btn";
   node.setAttribute("aria-label", label);
   if (pressed) node.setAttribute("aria-pressed", "true");
-  node.append(svgIcon(name));
+  node.append(appIcon(name, filled));
   node.addEventListener("click", onClick);
   return node;
 }
-
-type IconName = "back" | "house" | "search" | "sliders" | "chevron" | "heart" | "list" | "up" | "down" | "plus" | "more" | "close" | "bookmark" | "trash" | "backward" | "forward" | "note" | "help" | "clear" | "book" | "mic" | "sun" | "play" | "pause" | "pencil" | "clock";
 
 const UKULELE_BODY = "M19.668 1.7C19.8443 1.4739 20.1091 1.3343 20.3953 1.3167C20.6814 1.2991 20.9614 1.4052 21.164 1.608L22.391 2.834C22.5937 3.0368 22.6996 3.3168 22.6818 3.603C22.664 3.8891 22.5242 4.1539 22.298 4.33L20.707 5.568C20.3933 5.8125 19.9645 5.8478 19.615 5.658L17.81 7.463Q18.288 8.019 18.696 8.631L18.813 8.807C19.6581 10.0743 19.7101 11.7116 18.947 13.03L18.667 13.513C17.0985 16.2222 15.1834 18.7152 12.97 20.929C11.8037 22.0944 10.0063 22.3457 8.565 21.545C5.9981 20.1179 3.8817 18.0011 2.455 15.434C1.655 13.994 1.905 12.194 3.07 11.03C5.2837 8.8163 7.7768 6.9008 10.486 5.332L10.969 5.052C12.2874 4.2889 13.9247 4.3409 15.192 5.186L15.368 5.303Q15.981 5.712 16.537 6.19L18.343 4.384C18.1522 4.0346 18.1867 3.6053 18.431 3.291Z M15.258 7.468C14.9739 7.2297 14.6768 7.0073 14.368 6.802L14.193 6.685C13.4959 6.2199 12.5952 6.1913 11.87 6.611L11.387 6.891C8.8134 8.381 6.445 10.2004 4.342 12.303C3.7438 12.9005 3.6151 13.8226 4.027 14.561C5.2906 16.8341 7.1649 18.7084 9.438 19.972C10.178 20.382 11.1 20.253 11.696 19.657C13.7986 17.554 15.618 15.1856 17.108 12.612L17.388 12.129C17.808 11.404 17.7797 10.5032 17.315 9.806L17.197 9.631C16.992 9.3222 16.77 9.0251 16.532 8.741L15.062 10.211C15.3193 11.1007 14.9321 12.0507 14.1262 12.507C13.3202 12.9633 12.3064 12.8067 11.6759 12.1283C11.0453 11.4499 10.963 10.4274 11.4769 9.6569C11.9908 8.8864 12.9664 8.5695 13.835 8.891Z";
 const UKULELE_BAR = "M7.99 12.475C7.7948 12.2798 7.4782 12.2798 7.283 12.475L6.93 12.828C6.7348 13.0232 6.7348 13.3398 6.93 13.535L10.465 17.071C10.6602 17.2662 10.9768 17.2662 11.172 17.071L11.526 16.717C11.7212 16.5218 11.7212 16.2052 11.526 16.01Z";
@@ -1842,46 +1840,3 @@ function instrumentIcon(id: number): SVGSVGElement {
   return svg;
 }
 
-function svgIcon(name: IconName): SVGSVGElement {
-  const paths: Record<IconName, string> = {
-    back: "M14 4 L6 12 L14 20",
-    house: "M4 11 L12 4 L20 11 V20 H15 V14 H9 V20 H4 Z",
-    search: "M11 6 a5 5 0 1 0 0.01 0 M15 15 L20 20",
-    sliders: "M3.5 7 H20.5 M3.5 12 H20.5 M3.5 17 H20.5 M6.2 5.2 V8.8 M12 10.2 V13.8 M17.8 15.2 V18.8",
-    chevron: "M8 5 L15 12 L8 19",
-    heart: "M12 20.2c-4.4-3.2-7.2-6-7.2-9.1A3.7 3.7 0 0 1 8.6 7.4c1.3 0 2.3.7 3 1.8.7-1.1 1.7-1.8 3-1.8a3.7 3.7 0 0 1 3.8 3.7c0 3.1-2.8 5.9-7.2 9.1z",
-    list: "M6.2 16.6a1.7 1.7 0 1 0 .2 0V8.1l5-1.15v4.4a1.7 1.7 0 1 0 .2 0V5.5L6.2 6.9zM14.5 8.6h5.6v1.55h-5.6zM14.5 11.7h5.6v1.55h-5.6zM14.5 14.8h5.6v1.55h-5.6z",
-    up: "M6 14 L12 8 L18 14",
-    down: "M6 10 L12 16 L18 10",
-    plus: "M12 5 V19 M5 12 H19",
-    more: "M12 3.2a8.8 8.8 0 1 0 .1 0zM12 5.4a6.6 6.6 0 1 1 -.1 0zM7.3 12a2.05 2.05 0 1 0 .05 0zM12 12a2.05 2.05 0 1 0 .05 0zM16.7 12a2.05 2.05 0 1 0 .05 0z",
-    close: "M7 7 L17 17 M17 7 L7 17",
-    bookmark: "M7 3.5 H17 V20 L12 16.2 L7 20 Z",
-    trash: "M8 3.8h8v1.7h3.2V7H4.8V5.5H8V3.8zM6.3 8.6h11.4l-.9 11.2H7.2L6.3 8.6zM9.1 11h1.4v5.6H9.1V11zm2.2 0h1.4v5.6h-1.4V11zm2.2 0h1.4v5.6h-1.4V11z",
-    backward: "M12 7 L6 12 L12 17 Z M18 7 L12 12 L18 17 Z",
-    forward: "M6 7 L12 12 L6 17 Z M12 7 L18 12 L12 17 Z",
-    note: "M9 17 a2.2 2.2 0 1 0 .2 0 V7 l8-2 v8 a2.2 2.2 0 1 0 .2 0 V3.5 L9 6 Z",
-    help: "M12 4.2a7.8 7.8 0 1 0 .1 0z M9.7 9.4a2.4 2.4 0 1 1 2.9 2.3c-.8.4-1.2.9-1.2 1.8V14.4 M12 17.2h.2",
-    clear: "M12 2.2a9.8 9.8 0 1 0 .1 0z M8.2 7.3h2L12 9.1l1.8-1.8h2L12.9 10.2 15.8 13.1h-2L12 11.3l-1.8 1.8h-2l2.9-2.9z",
-    sun: "M12 7.2a4.8 4.8 0 1 0 .1 0z M12 2.2v2.1 M12 19.7v2.1 M4.4 4.4l1.5 1.5 M18.1 18.1l1.5 1.5 M2.2 12h2.1 M19.7 12h2.1 M4.4 19.6l1.5-1.5 M18.1 5.9l1.5-1.5",
-    book: "M6 4.2h5.4c1.5 0 2.6.8 2.6 2.2V19c0-1-.9-1.6-2.2-1.6H6V4.2z M14.2 6.4h3.2c.4 0 .6.3.6.7V19c0-1-.8-1.6-1.8-1.6h-2 M6 4.2v13.2",
-    mic: "M12 3.2a2.8 2.8 0 0 0-2.8 2.8v4.2a2.8 2.8 0 0 0 5.6 0V6a2.8 2.8 0 0 0-2.8-2.8z M7.4 10.4a4.6 4.6 0 0 0 9.2 0 M12 15v3.2 M9.4 18.4h5.2",
-    play: "M8.2 5.4v13.2l10.4-6.6z",
-    pause: "M7 5.2h3.4v13.6H7zM13.6 5.2H17v13.6h-3.4z",
-    pencil: "M14.8 4.4l4.8 4.8L8.2 20.6H3.4v-4.8L14.8 4.4z",
-    clock: "M12 4.2a7.8 7.8 0 1 0 .1 0z M12 8 V12.2 L14.8 14",
-  };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  const filled = name === "heart" || name === "note" || name === "list" || name === "more" || name === "trash" || name === "backward" || name === "forward" || name === "clear" || name === "play" || name === "pause";
-  svg.setAttribute("fill", filled ? "currentColor" : "none");
-  svg.setAttribute("stroke", filled ? "none" : "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", paths[name]);
-  if (name === "trash" || name === "more" || name === "clear") path.setAttribute("fill-rule", "evenodd");
-  svg.append(path);
-  return svg;
-}
