@@ -149,8 +149,10 @@ function draw() {
     repaintReader = null;
     setAutoScroll(false);
   }
+  const artist = route.startsWith("artist/");
   outlet.classList.toggle("reader-main", route.startsWith("song/"));
-  outlet.classList.toggle("artist-page", route.startsWith("artist/"));
+  outlet.classList.toggle("artist-page", artist);
+  document.querySelector(".shell")?.classList.toggle("artist", artist);
   updateToolbar(route);
   window.scrollTo(0, 0);
   outlet.replaceChildren();

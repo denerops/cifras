@@ -34,6 +34,7 @@ a { color: inherit; text-decoration: none; }
   background: rgba(18, 18, 18, 0.72);
   backdrop-filter: blur(18px);
 }
+.shell.artist .top { background: transparent; backdrop-filter: none; }
 .toolbar-side { display: flex; align-items: center; gap: 4px; }
 .toolbar-side.end { justify-content: flex-end; }
 .icon-btn {
@@ -628,16 +629,18 @@ a { color: inherit; text-decoration: none; }
 .version-mark { color: var(--chord); opacity: 0.9; font-size: 12px; display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; }
 .version-mark svg { width: 12px; height: 12px; }
 .version-mark.simplified { font-size: 11px; font-weight: 700; }
+.main.artist-page { width: 100%; margin: 0; padding: 0; }
+.artist-page .narrow { padding: 24px; }
+.artist-page .stack > * { min-width: 0; }
 .artist-page { position: relative; }
 .artist-backdrop {
-  position: absolute;
-  left: -12vw;
-  right: -12vw;
-  top: -48px;
-  height: 340px;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
   background-size: cover;
   background-position: center;
   filter: blur(32px);
+  transform: scale(1.35);
   opacity: 0.42;
   pointer-events: none;
 }
