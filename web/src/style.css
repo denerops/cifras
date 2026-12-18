@@ -506,7 +506,7 @@ body:has(.shell.reader) { background: var(--reader); }
 .instrument-row button:hover { background: rgba(255, 255, 255, 0.12); }
 .instrument-row button[aria-pressed="true"] { background: rgba(74, 222, 128, 0.18); color: var(--accent); }
 .instrument-row button[aria-pressed="true"]:hover { background: rgba(74, 222, 128, 0.24); }
-.instrument-row svg { width: 28px; height: 28px; }
+.instrument-row svg, .instrument-row .sf-glyph { width: 28px; height: 28px; }
 .segmented { display: flex; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }
 .segmented button {
   flex: 1;
