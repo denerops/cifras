@@ -335,7 +335,7 @@ body:has(.shell.reader) { background: var(--reader); }
   inset: 0;
   z-index: 20;
 }
-.spotlight-scrim { background: rgba(0, 0, 0, 0.5); }
+.spotlight-scrim { background: rgba(0, 0, 0, 0.55); }
 .inspector-scrim { background: rgba(0, 0, 0, 0.28); z-index: 15; }
 .spotlight {
   position: relative;
@@ -344,25 +344,11 @@ body:has(.shell.reader) { background: var(--reader); }
   border-radius: 22px;
   corner-shape: squircle;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0.02)),
-    rgba(48, 48, 50, 0.34);
+  background: rgba(255, 255, 255, 0.07);
   border: 0;
-  backdrop-filter: blur(40px) saturate(1.8);
-  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.25);
-}
-.spotlight::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 22px;
-  border-radius: inherit;
-  corner-shape: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent);
-  pointer-events: none;
 }
 .spotlight-field { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
 .spotlight-field > svg, .spotlight-field > .sf-glyph { width: 18px; height: 18px; color: rgba(255, 255, 255, 0.55); flex: none; }
