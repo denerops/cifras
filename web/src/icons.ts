@@ -73,8 +73,10 @@ const FILL_VARIANT: Partial<Record<IconName, string>> = {
   speaker: "speaker.2.fill",
 };
 
+/** Absolute URL so mask images resolve from the page, not from `assets/*.css`. */
 export function glyphUrl(symbol: string): string {
-  return `${base}glyphs/${symbol}.png`;
+  const relative = `${base}glyphs/${symbol}.png`;
+  return new URL(relative, document.baseURI).href;
 }
 
 export function appIcon(name: IconName, filled = false): HTMLSpanElement {
