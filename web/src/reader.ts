@@ -1,0 +1,513 @@
+import type { Chord, ChordShape, SongDocument, Token } from "./types";
+import { simplified, transposeChord } from "./transpose";
+import { diagram } from "./fretboard";
+import { songPrefs, type UserState } from "./prefs";
+import { midiNotes, playChord, stopChord } from "./chord-sound";
+
+export interface ReaderOptions {
+  user: UserState;
+  shapeIndex: Record<string, number>;
+  page: number;
+  onShape: (name: string, delta: number) => void;
+}
+
+export function renderSong(root: HTMLElement, song: SongDocument, options: ReaderOptions): number {
+  dismissChordPopover();
+  const prefs = songPrefs(options.user, song.id);
+  const transpose = prefs.transpose;
+  const hideTab = prefs.hideTablature || options.user.hideTablature;
+  const mode = readingMode(options.user);
+  const lines = linesOf(song.tokens, hideTab, mode);
+  const columns = options.user.scrollMode === "pages" ? options.user.columnCount : 1;
+  const viewport = document.getElementById("outlet")?.clientHeight || window.innerHeight - 52;
+  const available = Math.max(viewport - 12 - 86 - 8, 48);
+  const linesPerColumn = Math.max(1, Math.floor((available + 6) / (options.user.fontSize * 1.25 + 6)));
+  const pageSize = linesPerColumn * columns;
+  const pageCount = options.user.scrollMode === "pages" ? Math.max(1, Math.ceil(lines.length / pageSize)) : 1;
+  const page = Math.min(options.page, pageCount - 1);
+  const visible = options.user.scrollMode === "pages" ? lines.slice(page * pageSize, (page + 1) * pageSize) : lines;
+
+  root.replaceChildren();
+  const scroll = document.createElement("div");
+  scroll.className = "sheet-scroll";
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  sheet.style.fontSize = `${options.user.fontSize}px`;
+  const perColumn = options.user.scrollMode === "pages" ? linesPerColumn : Math.max(visible.length, 1);
+  for (let index = 0; index < columns; index += 1) {
+    const slice = visible.slice(index * perColumn, (index + 1) * perColumn);
+    if (!slice.length) continue;
+    const column = document.createElement("div");
+    column.className = "sheet-col";
+    for (const line of slice) column.append(lineRow(song, line, transpose, options));
+    sheet.append(column);
+  }
+  scroll.append(sheet);
+  root.append(scroll);
+
+  if (!options.user.hideDiagrams && mode !== "lyrics") {
+    const rail = document.createElement("aside");
+    rail.className = "rail";
+    const seen = new Set<string>();
+    for (const token of song.tokens) {
+      if (token.type !== "chord" || !token.value || seen.has(token.value)) continue;
+      seen.add(token.value);
+      const chord = findChord(song, token.value);
+      const shapes = shapesFor(chord, options.user.instrument);
+      if (!shapes.length) continue;
+      const card = document.createElement("div");
+      card.className = "diagram";
+      card.dataset.chord = token.value;
+      card.append(diagramStack(song, token.value, transpose, options));
+      rail.append(card);
+    }
+    if (rail.childElementCount) {
+      const size = measureRailCards(rail);
+      const columns = railColumnCount(rail.childElementCount, size.width, size.height);
+      rail.style.gridTemplateColumns = `repeat(${columns}, ${size.width}px)`;
+      rail.style.gridAutoRows = `${size.height}px`;
+      for (const card of rail.querySelectorAll<HTMLElement>(".diagram")) {
+        card.style.width = "100%";
+        card.style.height = "100%";
+      }
+      root.prepend(rail);
+    }
+  }
+  return pageCount;
+}
+
+export function dismissChordPopover(): void {
+  popover?.remove();
+  popover = null;
+  window.clearTimeout(hideTimer);
+  stopChord();
+}
+
+export function songText(song: SongDocument, transpose: number, simplifyChords: boolean): string {
+  return linesOf(song.tokens, false, "full")
+    .map((line) =>
+      line
+        .map((token) => {
+          if (token.type === "chord" || token.type === "tablatureChord") {
+            return shownName(token.value ?? "", transpose, simplifyChords);
+          }
+          return token.value ?? "";
+        })
+        .join(""),
+    )
+    .join("\n");
+}
+
+function lineRow(song: SongDocument, line: Token[], transpose: number, options: ReaderOptions): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "line";
+  if (isTabDecoration(line)) {
+    row.classList.add("tab-decoration");
+    row.textContent = lineText(line);
+    return row;
+  }
+  if (isStringStaff(line)) {
+    row.classList.add("tab-staff");
+    const parsed = parseStaff(lineText(line));
+    if (parsed.label) {
+      const label = document.createElement("span");
+      label.className = "tab-label";
+      label.textContent = parsed.label;
+      const bar = document.createElement("span");
+      bar.className = "tab-bar";
+      bar.textContent = "|";
+      row.append(label, bar);
+    }
+    for (const cell of parsed.cells) {
+      const span = document.createElement("span");
+      if (cell.kind === "gap") {
+        span.className = "tab-gap";
+        span.textContent = "-";
+      } else if (cell.kind === "bar") {
+        span.className = "tab-bar";
+        span.textContent = "|";
+      } else {
+        span.className = cell.kind === "fret" ? "tab-fret" : "tab-tech";
+        span.textContent = cell.text;
+      }
+      row.append(span);
+    }
+    return row;
+  }
+  if (line.length === 0) row.append(document.createTextNode(" "));
+  for (const token of line) {
+    if (token.type === "text" || token.type === "tablatureText") {
+      row.append(document.createTextNode(token.value ?? ""));
+    } else if (token.type === "chord" || token.type === "tablatureChord") {
+      row.append(chordBadge(song, token.value ?? "", transpose, options));
+    }
+  }
+  return row;
+}
+
+function lineText(line: Token[]): string {
+  return line.map((token) => (token.type === "text" || token.type === "tablatureText" ? token.value ?? "" : "")).join("");
+}
+
+function isTabDecoration(line: Token[]): boolean {
+  const text = lineText(line).trim();
+  return text.length > 0 && [...text].every((char) => char === "↓" || char === "↑" || /\s/.test(char));
+}
+
+function isStringStaff(line: Token[]): boolean {
+  const text = lineText(line).trim();
+  if (/^[EADGBCe]\|/.test(text)) return true;
+  const tablature = line.some((token) => token.type === "tablatureText" || token.type === "tablatureChord");
+  return tablature && text.includes("|") && (text.includes("-") || /\d/.test(text));
+}
+
+function parseStaff(raw: string): { label: string; cells: { kind: "gap" | "bar" | "fret" | "technique"; text: string }[] } {
+  const trimmed = raw.trim();
+  let label = "";
+  let body = trimmed;
+  const pipe = trimmed.indexOf("|");
+  if (pipe >= 0) {
+    const prefix = trimmed.slice(0, pipe).trim();
+    if (prefix.length === 1 && "EADGBCe".includes(prefix)) {
+      label = prefix;
+      body = trimmed.slice(pipe);
+    }
+  }
+  const cells: { kind: "gap" | "bar" | "fret" | "technique"; text: string }[] = [];
+  let index = 0;
+  while (index < body.length) {
+    const character = body[index];
+    if (character === "|") {
+      cells.push({ kind: "bar", text: "|" });
+      index += 1;
+      continue;
+    }
+    if (character === "-" || /\s/.test(character)) {
+      cells.push({ kind: "gap", text: "-" });
+      index += 1;
+      continue;
+    }
+    let mark = character;
+    index += 1;
+    while (index < body.length) {
+      const next = body[index];
+      if (next === "-" || next === "|" || /\s/.test(next)) break;
+      mark += next;
+      index += 1;
+    }
+    cells.push({ kind: /\d/.test(mark) ? "fret" : "technique", text: mark });
+  }
+  return { label, cells };
+}
+
+function chordBadge(song: SongDocument, name: string, transpose: number, options: ReaderOptions): HTMLElement {
+  const badge = document.createElement("span");
+  badge.className = "chord";
+  badge.textContent = shownName(name, transpose, options.user.simplifyChords);
+  badge.addEventListener("mouseenter", () => showPopover(badge, song, name, transpose, options));
+  badge.addEventListener("mouseleave", () => scheduleHide());
+  return badge;
+}
+
+let popover: HTMLElement | null = null;
+let hideTimer = 0;
+
+function showPopover(
+  badge: HTMLElement,
+  song: SongDocument,
+  name: string,
+  transpose: number,
+  options: ReaderOptions,
+): void {
+  window.clearTimeout(hideTimer);
+  const chord = findChord(song, name);
+  const shapes = shapesFor(chord, options.user.instrument);
+  const label = shownName(name, transpose, options.user.simplifyChords);
+  if (!popover) {
+    popover = document.createElement("div");
+    popover.className = "chord-popover";
+    popover.addEventListener("mouseenter", () => window.clearTimeout(hideTimer));
+    popover.addEventListener("mouseleave", () => scheduleHide());
+    document.body.append(popover);
+  }
+  popover.replaceChildren();
+  if (!shapes.length) {
+    const title = document.createElement("strong");
+    title.textContent = label;
+    const note = document.createElement("p");
+    note.textContent = "Sem diagrama para este instrumento.";
+    popover.append(title, note);
+  } else {
+    popover.append(diagramStack(song, name, transpose, options, () => {
+      showPopover(badge, song, name, transpose, options);
+    }));
+  }
+  popover.style.visibility = "hidden";
+  const rect = badge.getBoundingClientRect();
+  const width = popover.offsetWidth || 160;
+  const height = popover.offsetHeight || 140;
+  const left = Math.min(Math.max(8, rect.left + rect.width / 2 - width / 2), window.innerWidth - width - 8);
+  const above = rect.top - height - 4;
+  const top = above >= 58 ? above : rect.bottom + 4;
+  popover.style.left = `${left}px`;
+  popover.style.top = `${Math.min(top, window.innerHeight - height - 8)}px`;
+  popover.style.visibility = "visible";
+}
+
+function applyShape(song: SongDocument, name: string, delta: number, transpose: number, options: ReaderOptions): void {
+  options.onShape(name, delta);
+  const shapes = shapesFor(findChord(song, name), options.user.instrument);
+  const shape = shapes[shapeSlot(options.shapeIndex[name] ?? 0, shapes.length)];
+  const card = document.querySelector<HTMLElement>(`.rail [data-chord="${CSS.escape(name)}"]`);
+  if (!card || !shape) return;
+  const index = shapeSlot(options.shapeIndex[name] ?? 0, shapes.length);
+  const label = shownName(name, transpose, options.user.simplifyChords);
+  card.querySelector(".chord-figure svg")?.replaceWith(diagram(shape, label));
+  const count = card.querySelector(".shape-count");
+  if (count) {
+    count.textContent = `${index + 1} / ${shapes.length}`;
+    count.setAttribute("aria-label", `Posição ${index + 1} de ${shapes.length}`);
+  }
+}
+
+function diagramStack(
+  song: SongDocument,
+  name: string,
+  transpose: number,
+  options: ReaderOptions,
+  refresh?: () => void,
+): HTMLElement {
+  const shapes = shapesFor(findChord(song, name), options.user.instrument);
+  const index = shapeSlot(options.shapeIndex[name] ?? 0, shapes.length);
+  const shape = shapes[index];
+  const label = shownName(name, transpose, options.user.simplifyChords);
+  const stack = document.createElement("div");
+  stack.className = "diagram-stack";
+  const row = document.createElement("div");
+  row.className = "diagram-row";
+  const cycle = (delta: number) => {
+    applyShape(song, name, delta, transpose, options);
+    refresh?.();
+  };
+  if (shapes.length > 1) {
+    row.append(cycleButton("left", "Posição anterior", () => cycle(-1)));
+  }
+  row.append(chordFigure(shape, label, options.user.instrument));
+  if (shapes.length > 1) {
+    row.append(cycleButton("right", "Próxima posição", () => cycle(1)));
+  }
+  stack.append(row);
+  if (midiNotes(shape, options.user.instrument, transpose, song.capo).length) {
+    const speaker = document.createElement("button");
+    speaker.type = "button";
+    speaker.className = "speaker";
+    speaker.setAttribute("aria-label", "Tocar acorde");
+    speaker.append(speakerIcon());
+    speaker.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const current = shapes[shapeSlot(options.shapeIndex[name] ?? 0, shapes.length)];
+      speaker.classList.add("playing");
+      speaker.disabled = true;
+      void playChord(current, options.user.instrument, transpose, song.capo).finally(() => {
+        speaker.classList.remove("playing");
+        speaker.disabled = false;
+      });
+    });
+    stack.append(speaker);
+  }
+  if (shapes.length > 1) {
+    const count = document.createElement("p");
+    count.className = "shape-count";
+    count.textContent = `${index + 1} / ${shapes.length}`;
+    count.setAttribute("aria-label", `Posição ${index + 1} de ${shapes.length}`);
+    stack.append(count);
+  }
+  return stack;
+}
+
+function chordFigure(shape: ChordShape, label: string, instrument: number): HTMLElement {
+  const figure = document.createElement("span");
+  figure.className = "chord-figure";
+  const title = document.createElement("span");
+  title.className = "diagram-title";
+  title.textContent = label;
+  const caption = document.createElement("span");
+  caption.className = "diagram-caption";
+  caption.textContent = instrumentCaption(instrument);
+  figure.append(title, diagram(shape, label), caption);
+  return figure;
+}
+
+function instrumentCaption(id: number): string {
+  if (id === 12) return "Cavaco";
+  if (id === 10) return "Ukulele";
+  if (id === 9) return "Teclado";
+  return "Violão / Guitarra";
+}
+
+function measureRailCards(rail: HTMLElement): { width: number; height: number } {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;";
+  probe.append(rail);
+  document.body.append(probe);
+  let width = 0;
+  let height = 0;
+  for (const card of rail.querySelectorAll<HTMLElement>(".diagram")) {
+    width = Math.max(width, card.offsetWidth);
+    height = Math.max(height, card.offsetHeight);
+  }
+  probe.remove();
+  return { width: Math.max(width, 1), height: Math.max(height, 1) };
+}
+
+function railColumnCount(itemCount: number, cardWidth: number, cardHeight: number): number {
+  const spacing = 8;
+  const viewportWidth = window.innerWidth;
+  const lyricsFloor = viewportWidth < 700 ? 160 : 340;
+  const maxRail = Math.max(0, Math.min(viewportWidth * 0.5, viewportWidth - lyricsFloor));
+  const inner = Math.max(0, maxRail - 12);
+  const viewportHeight = document.getElementById("outlet")?.clientHeight || window.innerHeight - 52;
+  const usable = Math.max(cardHeight, viewportHeight - 8 - 12);
+  const rows = Math.max(1, Math.floor((usable + spacing) / (cardHeight + spacing)));
+  const needed = Math.max(1, Math.ceil(itemCount / rows));
+  const fitted = inner > 0 ? Math.max(1, Math.floor((inner + spacing) / (cardWidth + spacing))) : 1;
+  return Math.min(needed, fitted);
+}
+
+function cycleButton(direction: "left" | "right", label: string, action: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "popover-step";
+  button.append(chevronIcon(direction));
+  button.setAttribute("aria-label", label);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    action();
+  });
+  return button;
+}
+
+function chevronIcon(direction: "left" | "right"): SVGSVGElement {
+  const svg = iconSvg();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", direction === "right" ? "M9 6 L15 12 L9 18" : "M15 6 L9 12 L15 18");
+  svg.append(path);
+  return svg;
+}
+
+function speakerIcon(): SVGSVGElement {
+  const svg = iconSvg();
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M4.5 9.2h2.6L11 6.2v11.6L7.1 14.8H4.5z M14 9.2a3.2 3.2 0 0 1 0 5.6 M16.6 7a6 6 0 0 1 0 10");
+  svg.append(path);
+  return svg;
+}
+
+function iconSvg(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  return svg;
+}
+
+function scheduleHide(): void {
+  window.clearTimeout(hideTimer);
+  hideTimer = window.setTimeout(() => {
+    popover?.remove();
+    popover = null;
+  }, 400);
+}
+
+function shownName(name: string, transpose: number, simplifyChords: boolean): string {
+  const transposed = transposeChord(name, transpose);
+  return simplifyChords ? simplified(transposed) : transposed;
+}
+
+function findChord(song: SongDocument, name: string): Chord | undefined {
+  return song.chords.find((item) => item.displayName === name || item.shapeName === name);
+}
+
+function shapesFor(chord: Chord | undefined, instrument: number): ChordShape[] {
+  if (!chord) return [];
+  const list = chord.shapes.filter((shape) => shape.instrumentType === instrument && shape.frets.length > 0);
+  return list.length ? list : chord.shapes.filter((shape) => shape.frets.length > 0);
+}
+
+function shapeSlot(index: number, count: number): number {
+  if (!count) return 0;
+  return ((index % count) + count) % count;
+}
+
+function readingMode(user: UserState): "full" | "lyrics" | "chords" {
+  if (user.hideChords) return "lyrics";
+  return user.contentMode === "chords" ? "chords" : "full";
+}
+
+function linesOf(tokens: Token[], hideTab: boolean, mode: "full" | "lyrics" | "chords"): Token[][] {
+  const hideTabs = hideTab || mode === "chords";
+  let lines: Token[][] = [[]];
+  for (const token of tokens) {
+    if (token.type === "lineBreak") {
+      lines.push([]);
+      continue;
+    }
+    lines[lines.length - 1].push(token);
+  }
+  if (hideTabs) lines = lines.filter((line) => !isTabLine(line));
+  if (mode === "lyrics") {
+    lines = lines.flatMap((line) => {
+      if (isChordOnly(line)) return [];
+      const filtered = line.filter((token) => token.type !== "chord" && token.type !== "tablatureChord");
+      return filtered.length ? [filtered] : [];
+    });
+  } else if (mode === "chords") {
+    lines = lines.flatMap((line) => {
+      if (isBlank(line)) return [];
+      const hasChord = line.some((token) => token.type === "chord" || token.type === "tablatureChord");
+      if (!hasChord) return [];
+      const filtered = line.map((token) => {
+        if (token.type === "chord" || token.type === "tablatureChord") return token;
+        const value = token.value ?? "";
+        if (!value.trim()) return token;
+        return { type: "text" as const, value: " ".repeat(Math.max(value.length, 1)) };
+      });
+      return [filtered];
+    });
+  }
+  return collapseBlank(lines);
+}
+
+function isTabLine(line: Token[]): boolean {
+  return line.length > 0 && line.every((token) => token.type === "tablatureText" || token.type === "tablatureChord");
+}
+
+function isChordOnly(line: Token[]): boolean {
+  if (!line.some((token) => token.type === "chord" || token.type === "tablatureChord")) return false;
+  return line.every((token) => token.type === "chord" || token.type === "tablatureChord" || !(token.value ?? "").trim());
+}
+
+function isBlank(line: Token[]): boolean {
+  return line.every((token) => !(token.value ?? "").trim());
+}
+
+function collapseBlank(lines: Token[][]): Token[][] {
+  const result: Token[][] = [];
+  let previousBlank = false;
+  for (const line of lines) {
+    const blank = isBlank(line);
+    if (blank && (previousBlank || result.length === 0)) continue;
+    result.push(line);
+    previousBlank = blank;
+  }
+  while (result.length && isBlank(result[result.length - 1])) result.pop();
+  return result.length ? result : [[]];
+}
+
+export function instrumentsIn(song: SongDocument): number[] {
+  const present = new Set(song.chords.flatMap((chord) => chord.shapes.map((shape) => shape.instrumentType)));
+  return [1, 12, 10, 9].filter((id) => present.has(id));
+}

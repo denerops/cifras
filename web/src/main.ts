@@ -1,0 +1,1885 @@
+import "./style.css";
+import type { Artist, CatalogEntry, CifraVersion, Playlist, SongDocument, SongRef } from "./types";
+import { instruments } from "./types";
+import {
+  artistCatalog,
+  catalog,
+  countText,
+  letters,
+  matchingTitles,
+  recentArtists,
+  recentSections,
+  recentSongs,
+  searchSongs,
+  songList,
+  type Catalog,
+} from "./catalog";
+import { loadUser, saveUser, songPrefs, type UserState } from "./prefs";
+import { dismissChordPopover, instrumentsIn, renderSong, songText } from "./reader";
+import { capoPlayHint, fold, initialLetter, transposeChord } from "./transpose";
+
+const app = document.querySelector<HTMLElement>("#app")!;
+const base = import.meta.env.BASE_URL;
+
+let data: Catalog;
+let user: UserState;
+let savedCounts = new Map<number, number>();
+const songCache = new Map<string, SongDocument>();
+const shapeIndex: Record<string, number> = {};
+let page = 0;
+let pageCount = 1;
+let queue: { name: string; ids: string[] } | null = null;
+let searchOpen = false;
+let controlsOpen = false;
+let helpOpen = false;
+let repaintReader: (() => void) | null = null;
+let autoScroll = false;
+let autoTimer = 0;
+let dragSongId = "";
+
+void boot();
+
+async function boot() {
+  app.textContent = "Carregando a biblioteca…";
+  try {
+    const response = await fetch(`${base}data/index.json`);
+    if (!response.ok) throw new Error(String(response.status));
+    const index = await response.json();
+    data = catalog(index);
+    user = loadUser(index);
+    savedCounts = new Map();
+    for (const song of index.songs as SongRef[]) {
+      savedCounts.set(song.artistId, (savedCounts.get(song.artistId) ?? 0) + 1);
+    }
+  } catch {
+    app.textContent = "Biblioteca ainda não exportada. Rode python3 web/scripts/export_library.py";
+    return;
+  }
+  renderShell();
+  window.addEventListener("hashchange", draw);
+  draw();
+}
+
+function renderShell() {
+  app.replaceChildren();
+  const shell = el("div", "shell");
+  const top = el("header", "top");
+  top.id = "toolbar";
+  const main = el("main", "main");
+  main.id = "outlet";
+  shell.append(top, main);
+  app.append(shell);
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("visibilitychange", () => {
+    void syncWakeLock();
+  });
+  void syncWakeLock();
+  document.addEventListener("click", () => closePop());
+  window.addEventListener("wheel", () => {
+    if (autoScroll) setAutoScroll(false);
+  }, { passive: true });
+}
+
+function onKey(event: KeyboardEvent) {
+  if (searchOpen && (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter")) {
+    const rows = [...document.querySelectorAll<HTMLButtonElement>(".spot-row")];
+    if (!rows.length) return;
+    event.preventDefault();
+    const current = rows.findIndex((row) => row.getAttribute("aria-selected") === "true");
+    if (event.key === "Enter") {
+      rows[current >= 0 ? current : 0]?.click();
+      return;
+    }
+    const next = event.key === "ArrowDown"
+      ? Math.min(rows.length - 1, current < 0 ? 0 : current + 1)
+      : Math.max(0, current < 0 ? 0 : current - 1);
+    selectSpotRow(rows, next, true);
+    return;
+  }
+  const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+  if (event.key === "Escape") {
+    searchOpen = false;
+    controlsOpen = false;
+    helpOpen = false;
+    setAutoScroll(false);
+    closePop();
+    draw();
+    return;
+  }
+  if (!typing && event.altKey && event.code === "Space") {
+    event.preventDefault();
+    searchOpen = true;
+    helpOpen = false;
+    draw();
+    return;
+  }
+  if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "h" || event.key === "H")) {
+    event.preventDefault();
+    helpOpen = !helpOpen;
+    if (helpOpen) searchOpen = false;
+    draw();
+    return;
+  }
+  if (typing || !location.hash.startsWith("#/song/")) return;
+  if (event.key === "s" || event.key === "S") {
+    if (user.scrollMode !== "continuous") return;
+    event.preventDefault();
+    setAutoScroll(!autoScroll);
+    return;
+  }
+  if (user.scrollMode !== "pages") return;
+  if (event.key === "ArrowUp" || event.key === "PageUp") {
+    event.preventDefault();
+    page = Math.max(0, page - 1);
+    repaintReader?.();
+  } else if (event.key === "ArrowDown" || event.key === "PageDown") {
+    event.preventDefault();
+    page = Math.min(pageCount - 1, page + 1);
+    repaintReader?.();
+  }
+}
+
+function draw() {
+  const outlet = document.querySelector<HTMLElement>("#outlet");
+  if (!outlet) return;
+  dismissChordPopover();
+  closePop();
+  const route = location.hash.replace(/^#\/?/, "");
+  if (!route.startsWith("song/")) {
+    repaintReader = null;
+    setAutoScroll(false);
+  }
+  outlet.classList.toggle("reader-main", route.startsWith("song/"));
+  outlet.classList.toggle("artist-page", route.startsWith("artist/"));
+  updateToolbar(route);
+  window.scrollTo(0, 0);
+  outlet.replaceChildren();
+  const [head, ...rest] = route.split("/");
+  const id = decodeURIComponent(rest.join("/"));
+  if (!head) drawHome(outlet);
+  else if (head === "recents") drawCollection(outlet, "Recentes", recentSongs(data, user), true);
+  else if (head === "favorites") drawCollection(outlet, "Favoritos", songList(data, user.favorites), false);
+  else if (head === "artist") drawArtist(outlet, Number(id));
+  else if (head === "playlist") drawPlaylist(outlet, Number(id));
+  else if (head === "song") {
+    drawReader(outlet, id).catch((error: unknown) => {
+      outlet.replaceChildren(p(error instanceof Error ? error.message : "Não foi possível abrir a cifra."));
+    });
+  } else drawHome(outlet);
+}
+
+function updateToolbar(route: string) {
+  const toolbar = document.querySelector<HTMLElement>("#toolbar");
+  if (!toolbar) return;
+  const reading = route.startsWith("song/");
+  const nested = route.length > 0;
+  toolbar.replaceChildren();
+  const leading = el("div", "toolbar-side");
+  if (nested) {
+    leading.append(iconButton("back", "Voltar", () => history.back()));
+    leading.append(iconButton("house", "Página inicial", () => navigate("")));
+  }
+  if (reading) {
+    leading.append(iconButton("sliders", "Controles da cifra", () => {
+      controlsOpen = !controlsOpen;
+      repaintReader?.();
+    }, controlsOpen));
+  }
+  const center = el("div", "window-title");
+  if (reading) {
+    const song = data.songsById.get(decodeURIComponent(route.slice("song/".length)));
+    if (song) {
+    const artist = document.createElement("button");
+    artist.type = "button";
+    artist.textContent = song.artist;
+    artist.addEventListener("click", () => navigate(`artist/${song.artistId}`));
+    const dot = el("span", "dot");
+    dot.textContent = "·";
+    const title = document.createElement("strong");
+    title.textContent = song.title;
+    center.append(artist, dot, title);
+    }
+  }
+  const trailing = el("div", "toolbar-side end");
+  trailing.append(iconButton("search", "Buscar", () => {
+    searchOpen = !searchOpen;
+    if (searchOpen) helpOpen = false;
+    draw();
+  }, searchOpen));
+  trailing.append(iconButton("help", "Ajuda", () => {
+    helpOpen = !helpOpen;
+    if (helpOpen) searchOpen = false;
+    draw();
+  }, helpOpen));
+  toolbar.append(leading, center, trailing);
+  document.querySelector(".spotlight-scrim")?.remove();
+  document.querySelector(".help-scrim")?.remove();
+  if (searchOpen) toolbar.after(spotlight());
+  if (helpOpen) toolbar.after(helpSheet());
+}
+
+function helpSheet(): HTMLElement {
+  const scrim = el("div", "help-scrim");
+  scrim.addEventListener("click", (event) => {
+    if (event.target === scrim) {
+      helpOpen = false;
+      draw();
+    }
+  });
+  const sheet = el("div", "help-sheet");
+  const head = el("div", "help-head");
+  const text = el("div", "grow");
+  const title = document.createElement("h2");
+  title.textContent = "Ajuda";
+  const subtitle = p("Cifras — leitor de cifras, com a biblioteca salva neste navegador.");
+  text.append(title, subtitle);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Fechar";
+  close.addEventListener("click", () => {
+    helpOpen = false;
+    draw();
+  });
+  head.append(text, close);
+  const columns = el("div", "help-columns");
+  const leading = el("div", "help-stack");
+  leading.append(
+    helpColumn("Abrir e navegar", [
+      ["⌥Space", "Buscar músicas e artistas"],
+      ["H", "Abrir esta ajuda"],
+      ["Esc", "Fechar busca, controles e ajuda"],
+    ]),
+    helpColumn("Como usar", [
+      ["1.", "Busque na Biblioteca pela lupa da barra ou com ⌥Space."],
+      ["2.", "Com a cifra aberta, Controles abre o painel à esquerda: Ensaio (tom e instrumento) e Leitura."],
+      ["3.", "O tom é lembrado por cifra. Instrumento, colunas, fonte e modos de exibição valem para todas."],
+      ["4.", "Os diagramas ficam à esquerda, na ordem da música. Estudo e Palco ajustam a leitura."],
+      ["5.", "Navegue por páginas (↑ ↓) ou ative o modo Scroll."],
+      ["6.", "Favoritar e playlist ficam no menu ⋯ dos controles."],
+      ["7.", "Abra uma playlist para ir à música anterior ou à próxima."],
+    ]),
+  );
+  columns.append(leading, helpColumn("Leitura da cifra", [
+    ["↑ ↓", "Mudar de página"],
+    ["S", "Play / pause do auto-scroll (modo Scroll)"],
+  ]));
+  sheet.append(head, columns);
+  scrim.append(sheet);
+  return scrim;
+}
+
+function helpColumn(title: string, rows: [string, string][]): HTMLElement {
+  const column = el("div", "help-section");
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const list = el("div", "help-list");
+  for (const [key, label] of rows) {
+    const row = el("div", "help-row");
+    const k = el("span", "help-key");
+    k.textContent = key;
+    const text = el("span");
+    text.textContent = label;
+    row.append(k, text);
+    list.append(row);
+  }
+  column.append(heading, list);
+  return column;
+}
+
+function spotlight(): HTMLElement {
+  const scrim = el("div", "spotlight-scrim");
+  scrim.addEventListener("click", (event) => {
+    if (event.target === scrim) {
+      searchOpen = false;
+      draw();
+    }
+  });
+  const panel = el("div", "spotlight");
+  const field = el("div", "spotlight-field");
+  field.append(svgIcon("search"));
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "Buscar músicas e artistas";
+  input.setAttribute("aria-label", "Buscar");
+  const clear = iconButton("clear", "Limpar busca", () => {
+    input.value = "";
+    clear.hidden = true;
+    fillSpotlight(hits, "");
+    input.focus();
+  });
+  clear.hidden = true;
+  const hits = el("div", "spotlight-hits");
+  hits.hidden = true;
+  input.addEventListener("input", () => {
+    clear.hidden = !input.value;
+    fillSpotlight(hits, input.value);
+  });
+  field.append(input, clear);
+  panel.append(field, hits);
+  scrim.append(panel);
+  queueMicrotask(() => input.focus());
+  return scrim;
+}
+
+function fillSpotlight(hits: HTMLElement, query: string) {
+  hits.replaceChildren();
+  const folded = fold(query);
+  if (!folded) {
+    hits.hidden = true;
+    return;
+  }
+  hits.hidden = false;
+  hits.classList.remove("empty");
+  const songs = searchSongs(data, query);
+  const artists = data.index.artists.filter((artist) => fold(artist.name).includes(folded)).slice(0, 6);
+  if (!songs.length && !artists.length) {
+    hits.classList.add("empty");
+    const empty = el("p", "spotlight-empty");
+    empty.textContent = `Nenhum resultado para “${query.trim()}”`;
+    hits.append(empty);
+    return;
+  }
+  if (artists.length) {
+    hits.append(spotLabel("Artistas"));
+    for (const artist of artists) {
+      const row = spotRow(artist.name, countText(Math.max(savedCounts.get(artist.id) ?? 0, artist.catalogCount ?? 0)), null, () => {
+        searchOpen = false;
+        navigate(`artist/${artist.id}`);
+      });
+      row.insertBefore(avatar(artist.name, artist.imageURL, false), row.firstChild);
+      hits.append(row);
+    }
+  }
+  if (songs.length) {
+    hits.append(spotLabel("Biblioteca"));
+    for (const song of songs) {
+      hits.append(spotRow(song.title, song.artist, "note", () => {
+        searchOpen = false;
+        openSong(song.id);
+      }));
+    }
+  }
+  const rows = [...hits.querySelectorAll<HTMLButtonElement>(".spot-row")];
+  if (rows.length) selectSpotRow(rows, 0);
+}
+
+function selectSpotRow(rows: HTMLButtonElement[], index: number, scroll = false) {
+  rows.forEach((row, position) => {
+    if (position === index) row.setAttribute("aria-selected", "true");
+    else row.removeAttribute("aria-selected");
+  });
+  if (scroll) rows[index]?.scrollIntoView({ block: "nearest" });
+}
+
+function spotLabel(title: string): HTMLElement {
+  const label = el("p", "spot-label");
+  label.textContent = title;
+  return label;
+}
+
+function spotRow(title: string, subtitle: string, icon: IconName | null, onClick: () => void): HTMLButtonElement {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "spot-row";
+  if (icon) {
+    const mark = el("span", "spot-icon");
+    mark.append(svgIcon(icon));
+    row.append(mark);
+  }
+  const text = el("span", "grow");
+  const name = document.createElement("strong");
+  name.textContent = title;
+  const detail = el("span", "muted");
+  detail.textContent = subtitle;
+  text.append(name, detail);
+  row.append(text);
+  row.addEventListener("click", onClick);
+  row.addEventListener("pointerenter", () => {
+    const rows = [...document.querySelectorAll<HTMLButtonElement>(".spot-row")];
+    selectSpotRow(rows, rows.indexOf(row));
+  });
+  return row;
+}
+
+function drawHome(outlet: HTMLElement) {
+  const recents = recentSongs(data, user);
+  const favorites = songList(data, user.favorites).slice(0, 6);
+  const artists = recentArtists(data, user).slice(0, 10);
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Biblioteca";
+  const stack = el("div", "stack");
+  stack.append(title);
+  if (!recents.length && !favorites.length && !data.index.artists.length) {
+    stack.append(p("Nenhuma cifra salva ainda."));
+    stack.append(playlistSection());
+    outlet.append(stack);
+    return;
+  }
+  if (recents[0]) stack.append(continueCard(recents[0]));
+  if (favorites.length) {
+    const block = el("div", "home-block");
+    block.append(chevronHeader("Favoritos", "favorites"));
+    const grid = el("div", "fav-grid");
+    for (const song of favorites) grid.append(favoriteCard(song));
+    block.append(grid);
+    stack.append(block);
+  }
+  const split = el("div", "home-split");
+  const recentCol = el("div");
+  recentCol.append(chevronHeader("Recentes", "recents"), songListRows(recents.slice(0, 10), (song) => openSong(song.id)));
+  const artistCol = el("div");
+  artistCol.append(artistHeader(null), artistRows(artists));
+  split.append(recentCol, artistCol);
+  stack.append(split, playlistSection());
+  outlet.append(stack);
+}
+
+function playlistSection(): HTMLElement {
+  const wrap = el("div");
+  const heading = document.createElement("h2");
+  heading.textContent = "Playlists";
+  const header = el("div", "section-title");
+  header.append(heading);
+  wrap.append(header);
+  if (!user.playlists.length) {
+    const row = el("div", "empty-playlists");
+    row.append(createPlaylistChip(), p("Organize cifras para o show"));
+    wrap.append(row);
+    return wrap;
+  }
+  const grid = el("div", "playlist-grid");
+  for (const playlist of user.playlists) grid.append(playlistChip(playlist));
+  grid.append(createPlaylistChip());
+  wrap.append(grid);
+  return wrap;
+}
+
+function playlistChip(playlist: Playlist): HTMLButtonElement {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "playlist-chip";
+  const icon = el("span", "playlist-icon");
+  icon.append(svgIcon("list"));
+  const text = el("span", "grow");
+  const name = document.createElement("strong");
+  name.textContent = playlist.name;
+  const count = el("span", "muted");
+  count.textContent = countText(playlist.songIds.length);
+  text.append(name, count);
+  chip.append(icon, text);
+  chip.addEventListener("click", () => navigate(`playlist/${playlist.id}`));
+  return chip;
+}
+
+function createPlaylistChip(): HTMLButtonElement {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "playlist-chip create";
+  const icon = el("span", "playlist-icon plain");
+  icon.append(svgIcon("plus"));
+  const text = document.createElement("strong");
+  text.textContent = "Nova playlist";
+  chip.append(icon, text, dashedChipFrame());
+  chip.addEventListener("click", () => {
+    promptDialog("Nova playlist", "Dê um nome para organizar as cifras.", "", "Criar", (name) => {
+      createPlaylist(name);
+    });
+  });
+  return chip;
+}
+
+function dashedChipFrame(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "chip-dash");
+  svg.setAttribute("aria-hidden", "true");
+  const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  rect.setAttribute("x", "0.5");
+  rect.setAttribute("y", "0.5");
+  rect.setAttribute("width", "calc(100% - 1px)");
+  rect.setAttribute("height", "calc(100% - 1px)");
+  rect.setAttribute("rx", "12");
+  rect.setAttribute("fill", "none");
+  rect.setAttribute("stroke", "rgba(255,255,255,0.14)");
+  rect.setAttribute("stroke-width", "1");
+  rect.setAttribute("stroke-dasharray", "5 4");
+  svg.append(rect);
+  return svg;
+}
+
+function favoriteCard(song: SongRef): HTMLButtonElement {
+  const node = songButton(song);
+  node.className = "card";
+  const mark = el("span", "heart-mark");
+  mark.append(svgIcon("heart"));
+  node.append(mark);
+  return node;
+}
+
+function drawCollection(outlet: HTMLElement, title: string, songs: SongRef[], grouped: boolean) {
+  const stack = el("div", "stack narrow");
+  let query = "";
+  let filter: string | null = null;
+  let searching = false;
+  const names = letters(songs.map((song) => song.title));
+  const head = el("div", "page-head");
+  const listHost = el("div");
+  const searchHost = el("div");
+  const barHost = el("div");
+  stack.append(head);
+  if (!grouped && songs.length) stack.append(barHost);
+  stack.append(searchHost, listHost);
+  outlet.append(stack);
+
+  const paint = () => {
+    head.replaceChildren();
+    const text = el("div", "grow");
+    const heading = document.createElement("h1");
+    heading.textContent = title;
+    text.append(heading, p(countText(songs.length)));
+    head.append(text);
+    if (songs.length) {
+      head.append(glassButton(searching ? "close" : "search", searching ? "Fechar busca" : "Buscar nesta lista", () => {
+        searching = !searching;
+        if (!searching) query = "";
+        paint();
+        if (searching) searchHost.querySelector("input")?.focus();
+      }));
+    }
+    if (!grouped) {
+      barHost.replaceChildren(letterBar(names, query ? "" : filter, (letter) => {
+        filter = letter;
+        query = "";
+        searching = false;
+        paint();
+      }, "Recentes", true));
+    }
+    searchHost.replaceChildren();
+    if (searching) searchHost.append(listSearch(query, (value) => {
+      query = value;
+      syncLetters();
+      paintList();
+    }));
+    paintList();
+  };
+
+  const syncLetters = () => {
+    if (grouped) return;
+    const active = fold(query) ? "" : (filter ?? "Recentes");
+    for (const node of barHost.querySelectorAll("button")) {
+      node.setAttribute("aria-pressed", node.textContent === active ? "true" : "false");
+    }
+  };
+
+  const paintList = () => {
+    listHost.replaceChildren();
+    if (!songs.length) {
+      listHost.append(unavailable(
+        grouped ? "clock" : "heart",
+        "Nenhuma música",
+        grouped
+          ? "Abra uma cifra para ela aparecer aqui."
+          : "Marque uma cifra com o coração para ela aparecer aqui.",
+        "tall",
+      ));
+      return;
+    }
+    const pool = filter && !query ? songs.filter((song) => initialLetter(song.title) === filter) : songs;
+    const folded = fold(query);
+    const shown = folded
+      ? pool.filter((song) => fold(song.title).includes(folded) || fold(song.artist).includes(folded))
+      : pool;
+    if (!shown.length) {
+      listHost.append(unavailable("search", "Nenhum resultado", "Nenhuma música corresponde à busca.", "mid"));
+      return;
+    }
+    if (grouped && !query && !filter) {
+      for (const group of recentSections(shown, user)) {
+        const label = el("div", "group-label");
+        label.textContent = group.title;
+        listHost.append(label, songListRows(group.songs, (song) => openSong(song.id)));
+      }
+      return;
+    }
+    listHost.append(songListRows(shown, (song) => openSong(song.id)));
+  };
+  paint();
+}
+
+function drawArtist(outlet: HTMLElement, artistId: number) {
+  const artist = data.artistsById.get(artistId);
+  if (!artist) {
+    outlet.append(p("Artista não encontrado."));
+    return;
+  }
+  const entries = artistCatalog(data, artistId);
+  if (artist.imageURL) {
+    const backdrop = el("div", "artist-backdrop");
+    backdrop.style.backgroundImage = `url("${artist.imageURL.replace(/"/g, "")}")`;
+    outlet.append(backdrop);
+  }
+  const stack = el("div", "stack narrow");
+  let mode: string | null = null;
+  let query = "";
+  let searching = false;
+  let notice = "";
+  const names = letters(entries.map((entry) => entry.title));
+  const head = el("div", "page-head hero");
+  head.append(avatar(artist.name, artist.imageURL, true));
+  const text = el("div", "grow");
+  const heading = document.createElement("h1");
+  heading.textContent = artist.name;
+  text.append(heading, p(artistCountLine(artist)));
+  head.append(text);
+  const filters = el("div", "filter-row");
+  const searchHost = el("div");
+  const noticeHost = el("div");
+  const listHost = el("div");
+  stack.append(head);
+  if (entries.length) stack.append(filters, searchHost, noticeHost, listHost);
+  else stack.append(unavailable("note", "Sem músicas", "Este artista ainda não tem cifras na biblioteca.", "tall"));
+  outlet.append(stack);
+
+  const paint = () => {
+    filters.replaceChildren();
+    filters.append(letterBar(names, query ? mode : mode, (letter) => {
+      mode = letter;
+      query = "";
+      searching = false;
+      paint();
+    }, "Mais exibidas", true));
+    filters.append(glassButton(searching ? "close" : "search", searching ? "Fechar busca" : "Buscar nesta lista", () => {
+      searching = !searching;
+      if (!searching) query = "";
+      paint();
+      if (searching) searchHost.querySelector("input")?.focus();
+    }));
+    searchHost.replaceChildren();
+    if (searching) searchHost.append(listSearch(query, (value) => {
+      query = value;
+      paintList();
+    }));
+    noticeHost.replaceChildren(notice ? p(notice) : document.createTextNode(""));
+    paintList();
+  };
+
+  const paintList = () => {
+    const visible = visibleEntries(entries, mode, query);
+    listHost.replaceChildren();
+    if (!visible.length) {
+      listHost.append(unavailable("search", "Nenhum resultado", "Nenhuma música corresponde ao filtro atual.", "mid"));
+      return;
+    }
+    const rows = el("div", "rows");
+    for (const entry of visible) {
+      const song = entry.songId ? data.songsById.get(entry.songId) : undefined;
+      rows.append(libraryRow({
+        title: entry.title,
+        subtitle: song ? playingCaption(song) : "",
+        version: entry.version ?? "cifra",
+        songId: entry.songId,
+        compact: true,
+        open: () => {
+          if (entry.songId) openSong(entry.songId);
+          else {
+            notice = "Esta cifra ainda não está salva na biblioteca.";
+            paint();
+          }
+        },
+      }));
+    }
+    listHost.append(rows);
+  };
+  if (entries.length) paint();
+}
+
+function visibleEntries(entries: CatalogEntry[], mode: string | null, query: string): CatalogEntry[] {
+  const found = matchingTitles(entries, query);
+  if (fold(query)) return found;
+  if (mode) return found.filter((entry) => initialLetter(entry.title) === mode);
+  const featured = found
+    .filter((entry) => entry.featuredRank != null)
+    .sort((a, b) => (a.featuredRank ?? 0) - (b.featuredRank ?? 0));
+  return featured.length ? featured : found;
+}
+
+function drawPlaylist(outlet: HTMLElement, playlistId: number) {
+  const playlist = user.playlists.find((item) => item.id === playlistId);
+  if (!playlist) {
+    outlet.append(p("Playlist não encontrada."));
+    return;
+  }
+  const songs = songList(data, playlist.songIds);
+  const stack = el("div", "stack narrow");
+  const head = el("div", "page-head titles");
+  const text = el("div", "grow");
+  const heading = document.createElement("h1");
+  heading.textContent = playlist.name;
+  text.append(heading, p(songs.length === 1 ? "1 música" : `${songs.length} músicas`));
+  head.append(text, iconButton("more", "Opções da playlist", (event) => {
+    event.stopPropagation();
+    openMenu(event.currentTarget as HTMLElement, [
+      ["Renomear", () => promptDialog("Renomear playlist", "", playlist.name, "Salvar", (name) => {
+        playlist.name = name;
+        saveUser(user);
+        draw();
+      }), "pencil"],
+      ["Excluir playlist", () => confirmDialog("Excluir playlist?", "As cifras continuam salvas na biblioteca.", () => {
+        user.playlists = user.playlists.filter((item) => item.id !== playlist.id);
+        saveUser(user);
+        navigate("");
+      }), "trash"],
+    ], false);
+  }));
+  stack.append(head);
+  if (!songs.length) {
+    const empty = el("div", "empty-state");
+    const mark = svgIcon("list");
+    mark.classList.add("empty-mark");
+    const title = document.createElement("strong");
+    title.textContent = "Playlist vazia";
+    empty.append(mark, title, p("Abra uma cifra e use o ícone de bookmark para adicionar músicas aqui."));
+    stack.append(empty);
+  } else {
+    const rows = el("div", "rows");
+    for (const song of songs) {
+      rows.append(libraryRow({
+        title: song.title,
+        subtitle: song.artist,
+        cover: artistOf(song),
+        open: () => openSong(song.id, { name: playlist.name, ids: playlist.songIds }),
+        draggable: true,
+        dragId: song.id,
+        onDrop: (sourceId) => reorderPlaylist(playlist, sourceId, song.id),
+        remove: () => {
+          playlist.songIds = playlist.songIds.filter((id) => id !== song.id);
+          saveUser(user);
+          draw();
+        },
+      }));
+    }
+    stack.append(rows);
+  }
+  outlet.append(stack);
+}
+
+async function drawReader(outlet: HTMLElement, songId: string) {
+  const ref = data.songsById.get(songId);
+  if (!ref) {
+    outlet.append(p("Música não encontrada."));
+    return;
+  }
+  outlet.append(p("Abrindo cifra…"));
+  const song = await loadSong(ref);
+  if (decodeURIComponent(location.hash.replace(/^#\/?song\//, "")) !== songId) return;
+  user.accessedAt[songId] = Date.now() / 1000;
+  saveUser(user);
+  repaintReader = paint;
+  paint();
+
+  function paint() {
+    if (!outlet.isConnected) return;
+    outlet.replaceChildren();
+    const prefs = songPrefs(user, song.id);
+    const body = el("div", "reader-body");
+    pageCount = renderSong(body, song, {
+      user,
+      shapeIndex,
+      page,
+      onShape: (name, delta) => {
+        shapeIndex[name] = (shapeIndex[name] ?? 0) + delta;
+      },
+    });
+    page = Math.min(page, Math.max(0, pageCount - 1));
+    outlet.append(body);
+    if (user.scrollMode === "pages") outlet.append(pageChrome());
+    if (controlsOpen) outlet.append(inspector(song, prefs, paint));
+    const index = queue?.ids.indexOf(song.id) ?? -1;
+    if (queue && index >= 0 && queue.ids.length > 1) outlet.append(performanceBar(index));
+  }
+
+  function pageChrome(): HTMLElement {
+    const pager = el("div", "page-chrome");
+    const up = iconButton("up", "Página anterior", () => {
+      page = Math.max(0, page - 1);
+      paint();
+    });
+    const down = iconButton("down", "Próxima página", () => {
+      page = Math.min(pageCount - 1, page + 1);
+      paint();
+    });
+    up.disabled = page <= 0;
+    down.disabled = page + 1 >= pageCount;
+    const total = el("span");
+    total.textContent = String(pageCount);
+    pager.append(up, bold(String(page + 1)), total, down);
+    return pager;
+  }
+
+  function performanceBar(index: number): HTMLElement {
+    const bar = el("div", "performance");
+    const back = iconButton("backward", "Música anterior", () => stepPerformance(-1));
+    const forward = iconButton("forward", "Próxima música", () => stepPerformance(1));
+    back.disabled = index <= 0;
+    forward.disabled = !queue || index >= queue.ids.length - 1;
+    const label = el("div");
+    const count = document.createElement("b");
+    count.textContent = `${index + 1} de ${queue?.ids.length ?? 0}`;
+    label.append(count);
+    if (queue?.name) label.append(p(queue.name));
+    bar.append(back, label, forward);
+    return bar;
+  }
+}
+
+function inspector(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: () => void): HTMLElement {
+  const scrim = el("div", "inspector-scrim");
+  scrim.addEventListener("click", (event) => {
+    if (event.target === scrim) {
+      controlsOpen = false;
+      paint();
+    }
+  });
+  const panel = el("aside", "inspector");
+  panel.addEventListener("click", (event) => event.stopPropagation());
+  panel.append(
+    inspectorHead(song, paint),
+    ensaio(song, prefs, paint),
+    zoneRule(),
+    leitura(song, prefs, paint),
+    zoneRule(),
+    readerFooter(song, paint),
+  );
+  scrim.append(panel);
+  return scrim;
+}
+
+function inspectorHead(song: SongDocument, paint: () => void): HTMLElement {
+  const head = el("div", "inspector-head");
+  const text = el("div", "grow");
+  const title = document.createElement("strong");
+  title.textContent = song.title;
+  const artist = el("span", "muted");
+  artist.textContent = song.artist;
+  text.append(title, artist);
+  const favorite = iconButton("heart", user.favorites.includes(song.id) ? "Remover dos favoritos" : "Favoritar", () => {
+    toggleFavorite(song.id, false);
+    paint();
+  });
+  favorite.classList.add("heart");
+  if (user.favorites.includes(song.id)) favorite.classList.add("on");
+  const more = iconButton("more", "Mais ações", (event) => {
+    event.stopPropagation();
+    const items: MenuItem[] = user.playlists.map((playlist) => [
+      `${playlist.songIds.includes(song.id) ? "✓ " : ""}${playlist.name}`,
+      () => {
+        toggleMembership(playlist, song.id);
+        paint();
+      },
+    ]);
+    if (!items.length) items.push(["Nenhuma playlist ainda", () => {}]);
+    items.push(["Copiar cifra", () => {
+      const prefs = songPrefs(user, song.id);
+      void navigator.clipboard?.writeText(songText(song, prefs.transpose, user.simplifyChords));
+    }]);
+    openMenu(event.currentTarget as HTMLElement, items);
+  });
+  const close = iconButton("close", "Fechar controles", () => {
+    controlsOpen = false;
+    paint();
+  });
+  close.classList.add("close");
+  head.append(text, favorite, more, close);
+  return head;
+}
+
+function ensaio(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: () => void): HTMLElement {
+  const zone = el("div", "zone");
+  zone.append(zoneLabel("Ensaio"));
+  const shownKey = song.key ? transposeChord(song.key, prefs.transpose) : "—";
+  const row = el("div", "transpose-row");
+  const key = document.createElement("strong");
+  key.textContent = shownKey;
+  if (prefs.transpose !== 0) key.className = "shifted";
+  const keyStack = el("div");
+  keyStack.style.flex = "1";
+  keyStack.style.textAlign = "center";
+  const caption = el("div", "muted");
+  caption.textContent = prefs.transpose === 0 ? "Original" : prefs.transpose > 0 ? `Tom +${prefs.transpose}` : `Tom ${prefs.transpose}`;
+  keyStack.append(key, caption);
+  const down = document.createElement("button");
+  down.type = "button";
+  down.className = "key-step";
+  down.textContent = "−";
+  down.addEventListener("click", () => shift(song, -1, paint));
+  const up = document.createElement("button");
+  up.type = "button";
+  up.className = "key-step";
+  up.textContent = "+";
+  up.addEventListener("click", () => shift(song, 1, paint));
+  row.append(down, keyStack, up);
+  zone.append(row);
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "reset-key";
+  reset.textContent = "Tom original";
+  reset.disabled = prefs.transpose === 0;
+  reset.addEventListener("click", () => {
+    const next = songPrefs(user, song.id);
+    next.transpose = 0;
+    user.prefs[song.id] = next;
+    saveUser(user);
+    paint();
+  });
+  zone.append(reset);
+  const hint = capoPlayHint(song.key, song.capo, prefs.transpose);
+  if (hint) {
+    const line = el("p", "capo-hint");
+    line.textContent = hint;
+    zone.append(line);
+  }
+  const present = instrumentsIn(song);
+  if (present.length > 1) {
+    const pick = el("div", "instrument-row");
+    for (const id of present) {
+      const name = instruments.find((item) => item.id === id)?.name ?? "Instrumento";
+      const option = document.createElement("button");
+      option.type = "button";
+      option.append(instrumentIcon(id));
+      option.title = name;
+      option.setAttribute("aria-label", name);
+      option.setAttribute("aria-pressed", user.instrument === id ? "true" : "false");
+      option.addEventListener("click", () => {
+        user.instrument = id;
+        saveUser(user);
+        paint();
+      });
+      pick.append(option);
+    }
+    zone.append(pick);
+  }
+  return zone;
+}
+
+function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint: () => void): HTMLElement {
+  const zone = el("div", "zone");
+  zone.append(zoneLabel("Leitura"));
+  const mode = user.hideChords ? "lyrics" : user.contentMode === "chords" ? "chords" : "full";
+  zone.append(labeled("Conteúdo", segmented(
+    [["Completa", "full"], ["Letra", "lyrics"], ["Acordes", "chords"]],
+    mode,
+    (value) => {
+      if (value === "lyrics") {
+        user.hideChords = true;
+        user.contentMode = "full";
+      } else if (value === "chords") {
+        user.hideChords = false;
+        user.contentMode = "chords";
+      } else {
+        user.hideChords = false;
+        user.contentMode = "full";
+      }
+      page = 0;
+      saveUser(user);
+      paint();
+    },
+  )));
+  zone.append(labeled("Página", segmented(
+    [["Páginas", "pages"], ["Scroll", "continuous"]],
+    user.scrollMode,
+    (value) => {
+      user.scrollMode = value as UserState["scrollMode"];
+      if (user.scrollMode === "pages") setAutoScroll(false);
+      page = 0;
+      saveUser(user);
+      paint();
+    },
+  )));
+  if (user.scrollMode === "pages") {
+    zone.append(labeled("Colunas", segmented(
+      [["1", "1"], ["2", "2"], ["3", "3"]],
+      String(user.columnCount),
+      (value) => {
+        user.columnCount = Number(value);
+        page = 0;
+        saveUser(user);
+        paint();
+      },
+    )));
+  } else {
+    const speed = el("div", "slider-row");
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0.4";
+    slider.max = "3";
+    slider.step = "0.1";
+    slider.value = String(user.scrollSpeed);
+    const value = document.createElement("b");
+    value.className = "speed";
+    value.textContent = `${user.scrollSpeed.toFixed(1)}×`;
+    slider.addEventListener("input", () => {
+      user.scrollSpeed = Number(slider.value);
+      value.textContent = `${user.scrollSpeed.toFixed(1)}×`;
+      saveUser(user);
+    });
+    speed.append(slider, value);
+    const auto = document.createElement("button");
+    auto.type = "button";
+    auto.className = "auto-scroll";
+    auto.dataset.autoscroll = "true";
+    auto.title = "Atalho: S";
+    fillAutoScroll(auto);
+    auto.addEventListener("click", () => setAutoScroll(!autoScroll));
+    const block = labeled("Velocidade", speed);
+    block.append(auto);
+    zone.append(block);
+  }
+  const font = el("div", "slider-row");
+  const small = el("span", "a-small");
+  small.textContent = "A";
+  const big = el("span", "a-large");
+  big.textContent = "A";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "11";
+  slider.max = "28";
+  slider.step = "1";
+  slider.value = String(user.fontSize);
+  const value = document.createElement("b");
+  value.className = "size";
+  value.textContent = String(user.fontSize);
+  slider.addEventListener("input", () => {
+    user.fontSize = Number(slider.value);
+    value.textContent = slider.value;
+    const sheet = document.querySelector<HTMLElement>(".sheet");
+    if (sheet) sheet.style.fontSize = `${user.fontSize}px`;
+  });
+  slider.addEventListener("change", () => {
+    saveUser(user);
+    page = 0;
+    paint();
+  });
+  font.append(small, slider, big, value);
+  zone.append(labeled("Texto", font));
+  const hiddenTab = user.hideTablature || prefs.hideTablature;
+  const switches = el("div", "switch-box");
+  switches.append(
+    switchRow("Diagramas", !user.hideDiagrams, () => {
+      user.hideDiagrams = !user.hideDiagrams;
+      saveUser(user);
+      paint();
+    }),
+    switchRow("Tablatura", !hiddenTab, () => {
+      const nextHidden = !hiddenTab;
+      user.hideTablature = nextHidden;
+      const next = songPrefs(user, song.id);
+      next.hideTablature = nextHidden;
+      user.prefs[song.id] = next;
+      saveUser(user);
+      paint();
+    }),
+    switchRow("Simplificar acordes", user.simplifyChords, () => {
+      user.simplifyChords = !user.simplifyChords;
+      saveUser(user);
+      paint();
+    }),
+  );
+  zone.append(switches);
+  return zone;
+}
+
+function readerFooter(song: SongDocument, paint: () => void): HTMLElement {
+  const footer = el("div", "inspector-footer");
+  const presets = el("div", "preset-row");
+  presets.append(
+    presetButton("Estudo", "book", "Diagramas ligados, cifra completa", () => applyPreset(song, false, paint)),
+    presetButton("Palco", "mic", "Só acordes, sem diagramas, tela ligada", () => applyPreset(song, true, paint)),
+  );
+  footer.append(presets, keepAwakeRow(paint));
+  return footer;
+}
+
+function keepAwakeRow(paint: () => void): HTMLElement {
+  const row = el("div", "awake-row");
+  const label = document.createElement("span");
+  label.append(svgIcon("sun"), document.createTextNode("Manter tela ligada"));
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = user.keepAwake;
+  input.title = "Impede que a tela hiberne enquanto a página estiver em primeiro plano.";
+  input.addEventListener("change", () => {
+    user.keepAwake = input.checked;
+    saveUser(user);
+    void syncWakeLock();
+    paint();
+  });
+  row.append(label, input);
+  return row;
+}
+
+let wakeLock: WakeLockSentinel | null = null;
+
+async function syncWakeLock() {
+  if (!user?.keepAwake || document.visibilityState !== "visible") {
+    const current = wakeLock;
+    wakeLock = null;
+    await current?.release().catch(() => {});
+    return;
+  }
+  if (wakeLock || !("wakeLock" in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => {
+      wakeLock = null;
+      if (user?.keepAwake && document.visibilityState === "visible") void syncWakeLock();
+    });
+  } catch {
+    wakeLock = null;
+  }
+}
+
+function applyPreset(song: SongDocument, stage: boolean, paint: () => void) {
+  user.hideDiagrams = stage;
+  user.hideTablature = stage;
+  user.hideChords = false;
+  user.simplifyChords = false;
+  user.contentMode = stage ? "chords" : "full";
+  if (stage) user.keepAwake = true;
+  const next = songPrefs(user, song.id);
+  next.hideTablature = stage;
+  user.prefs[song.id] = next;
+  page = 0;
+  saveUser(user);
+  if (stage) void syncWakeLock();
+  paint();
+}
+
+function shift(song: SongDocument, by: number, paint: () => void) {
+  const next = songPrefs(user, song.id);
+  next.transpose = Math.max(-11, Math.min(11, next.transpose + by));
+  user.prefs[song.id] = next;
+  saveUser(user);
+  paint();
+}
+
+function fillAutoScroll(button: HTMLButtonElement) {
+  button.replaceChildren(
+    svgIcon(autoScroll ? "pause" : "play"),
+    document.createTextNode(autoScroll ? "Pausar auto-scroll" : "Auto-scroll"),
+  );
+}
+
+function setAutoScroll(on: boolean) {
+  autoScroll = on && user.scrollMode === "continuous";
+  window.clearInterval(autoTimer);
+  const button = document.querySelector<HTMLButtonElement>("[data-autoscroll]");
+  if (button) fillAutoScroll(button);
+  if (!autoScroll) return;
+  autoTimer = window.setInterval(() => {
+    const reachedEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+    if (reachedEnd) {
+      setAutoScroll(false);
+      return;
+    }
+    window.scrollBy(0, user.fontSize * 1.55);
+  }, Math.max(120, 900 / user.scrollSpeed));
+}
+
+async function loadSong(ref: SongRef): Promise<SongDocument> {
+  const cached = songCache.get(ref.file);
+  if (cached) return cached;
+  const response = await fetch(`${base}data/${ref.file}`);
+  if (!response.ok) throw new Error(ref.file);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const text = bytes[0] === 0x1f && bytes[1] === 0x8b
+    ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
+    : new TextDecoder().decode(bytes);
+  const song = JSON.parse(text) as SongDocument;
+  songCache.set(ref.file, song);
+  return song;
+}
+
+function openSong(id: string, playlist?: { name: string; ids: string[] }) {
+  queue = playlist && playlist.ids.length > 1 ? playlist : null;
+  page = 0;
+  controlsOpen = false;
+  setAutoScroll(false);
+  navigate(`song/${encodeURIComponent(id)}`);
+}
+
+function stepPerformance(delta: number) {
+  if (!queue) return;
+  const current = decodeURIComponent(location.hash.replace(/^#\/?song\//, ""));
+  const index = queue.ids.indexOf(current);
+  const next = queue.ids[index + delta];
+  if (!next) return;
+  page = 0;
+  setAutoScroll(false);
+  navigate(`song/${encodeURIComponent(next)}`);
+}
+
+function toggleFavorite(id: string, redraw: boolean) {
+  const index = user.favorites.indexOf(id);
+  if (index >= 0) user.favorites.splice(index, 1);
+  else user.favorites.unshift(id);
+  saveUser(user);
+  if (redraw) draw();
+}
+
+function toggleMembership(playlist: Playlist, songId: string) {
+  const index = playlist.songIds.indexOf(songId);
+  if (index >= 0) playlist.songIds.splice(index, 1);
+  else playlist.songIds.push(songId);
+  saveUser(user);
+  if (location.hash.startsWith("#/playlist/")) draw();
+}
+
+function createPlaylist(name: string, songId?: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  const id = user.playlists.reduce((max, playlist) => Math.max(max, playlist.id), 0) + 1;
+  user.playlists.unshift({ id, name: trimmed, songIds: songId ? [songId] : [] });
+  saveUser(user);
+  draw();
+}
+
+function reorderPlaylist(playlist: Playlist, sourceId: string, targetId: string) {
+  const from = playlist.songIds.indexOf(sourceId);
+  const to = playlist.songIds.indexOf(targetId);
+  if (from < 0 || to < 0 || from === to) return;
+  const [moved] = playlist.songIds.splice(from, 1);
+  playlist.songIds.splice(to, 0, moved);
+  saveUser(user);
+  draw();
+}
+
+function navigate(path: string) {
+  location.hash = path ? `#/${path}` : "#/";
+}
+
+function continueCard(song: SongRef): HTMLElement {
+  const node = songButton(song);
+  node.className = "continue";
+  node.querySelector(".grow")?.prepend(kicker("Continuar"));
+  const mark = el("span", "chevron");
+  mark.append(svgIcon("chevron"));
+  node.append(mark);
+  return node;
+}
+
+function songButton(song: SongRef, onClick?: () => void): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "card";
+  const artist = artistOf(song);
+  node.append(avatar(song.artist, artist?.imageURL ?? null, false));
+  const text = el("span", "grow");
+  const title = document.createElement("strong");
+  title.textContent = song.title;
+  const subtitle = el("span", "muted");
+  subtitle.textContent = song.artist;
+  text.append(title, subtitle);
+  node.append(text);
+  node.addEventListener("click", () => {
+    if (onClick) onClick();
+    else openSong(song.id);
+  });
+  return node;
+}
+
+function songListRows(songs: SongRef[], open: (song: SongRef) => void): HTMLElement {
+  const list = el("div", "rows");
+  for (const song of songs) {
+    list.append(libraryRow({
+      title: song.title,
+      subtitle: song.artist,
+      cover: artistOf(song),
+      open: () => open(song),
+    }));
+  }
+  return list;
+}
+
+function libraryRow(options: {
+  title: string;
+  subtitle: string;
+  version?: CifraVersion;
+  cover?: Artist | null;
+  songId?: string;
+  compact?: boolean;
+  open?: () => void;
+  draggable?: boolean;
+  dragId?: string;
+  onDrop?: (sourceId: string) => void;
+  remove?: () => void;
+}): HTMLElement {
+  const row = el("div", options.compact ? "row compact" : "row");
+  const main = document.createElement("button");
+  main.type = "button";
+  main.className = "row-main";
+  if (options.cover) main.append(avatar(options.cover.name, options.cover.imageURL, false));
+  const text = el("span", "grow");
+  const title = document.createElement("strong");
+  title.textContent = options.title;
+  text.append(title);
+  if (options.version) {
+    const line = el("span", "playing");
+    if (options.subtitle) line.append(document.createTextNode(options.subtitle));
+    line.append(versionMark(options.version));
+    text.append(line);
+  } else if (options.subtitle) {
+    const subtitle = el("span", "muted");
+    subtitle.textContent = options.subtitle;
+    text.append(subtitle);
+  }
+  main.append(text);
+  if (options.open) main.addEventListener("click", options.open);
+  row.append(main);
+  if (options.songId) row.append(rowActions(row, options.songId));
+  if (options.remove) {
+    const remove = iconButton("trash", "Remover da playlist", (event) => {
+      event.stopPropagation();
+      options.remove?.();
+    });
+    remove.classList.add("row-actions");
+    row.append(remove);
+  }
+  if (options.draggable && options.dragId && options.onDrop) {
+    row.draggable = true;
+    row.addEventListener("dragstart", (event) => {
+      dragSongId = options.dragId ?? "";
+      event.dataTransfer?.setData("text/plain", dragSongId);
+    });
+    row.addEventListener("dragover", (event) => event.preventDefault());
+    row.addEventListener("drop", (event) => {
+      event.preventDefault();
+      options.onDrop?.(dragSongId);
+    });
+  }
+  return row;
+}
+
+function rowActions(row: HTMLElement, songId: string): HTMLElement {
+  const actions = el("div", "row-actions");
+  const heart = iconButton("heart", "Favoritar", (event) => {
+    event.stopPropagation();
+    toggleFavorite(songId, false);
+    heart.classList.toggle("on", user.favorites.includes(songId));
+  });
+  heart.classList.add("heart");
+  if (user.favorites.includes(songId)) heart.classList.add("on");
+  const bookmark = iconButton("bookmark", "Salvar na playlist", (event) => {
+    event.stopPropagation();
+    openPlaylistMenu(bookmark, songId, () => {
+      bookmark.classList.toggle("on", user.playlists.some((playlist) => playlist.songIds.includes(songId)));
+      row.classList.add("menu-open");
+    });
+    row.classList.add("menu-open");
+  });
+  if (user.playlists.some((playlist) => playlist.songIds.includes(songId))) bookmark.classList.add("on");
+  actions.append(heart, bookmark);
+  return actions;
+}
+
+function openPlaylistMenu(anchor: HTMLElement, songId: string, refresh: () => void) {
+  closePop();
+  const pop = el("div", "pop");
+  if (!user.playlists.length) pop.append(menuButton("Nenhuma playlist ainda", () => {}));
+  for (const playlist of user.playlists) {
+    const checked = playlist.songIds.includes(songId);
+    pop.append(menuButton(`${checked ? "✓ " : ""}${playlist.name}`, () => {
+      toggleMembership(playlist, songId);
+      refresh();
+    }));
+  }
+  pop.append(document.createElement("hr"));
+  pop.append(menuButton("Nova playlist", () => {
+    const song = data.songsById.get(songId);
+    promptDialog("Nova playlist", song ? `${song.title} será adicionada à playlist.` : "Dê um nome para a playlist.", "", "Criar", (name) => {
+      createPlaylist(name, songId);
+    });
+  }));
+  placePop(pop, anchor);
+}
+
+function artistRows(artists: Artist[]): HTMLElement {
+  const list = el("div", "rows");
+  for (const artist of artists) {
+    list.append(libraryRow({
+      title: artist.name,
+      subtitle: countText(Math.max(savedCounts.get(artist.id) ?? 0, artist.catalogCount ?? 0)),
+      cover: artist,
+      open: () => navigate(`artist/${artist.id}`),
+    }));
+  }
+  return list;
+}
+
+function artistHeader(selected: string | null): HTMLElement {
+  const header = el("div", "section-title");
+  const title = document.createElement("h2");
+  title.textContent = "Artistas";
+  header.append(title);
+  const names = letters(data.index.artists.map((artist) => artist.name));
+  header.append(letterBar(names, selected, (letter) => {
+    const col = header.parentElement;
+    if (!col) return;
+    const shown = letter
+      ? data.index.artists.filter((artist) => initialLetter(artist.name) === letter).slice(0, 10)
+      : recentArtists(data, user).slice(0, 10);
+    col.querySelector(":scope > .rows")?.replaceWith(artistRows(shown));
+    header.replaceWith(artistHeader(letter));
+  }));
+  return header;
+}
+
+function pillClass(label: string, roomy: boolean): string {
+  if (roomy) return "pill tag";
+  return label.length > 1 ? "pill wide" : "pill";
+}
+
+function letterBar(
+  names: string[],
+  selected: string | null,
+  onPick: (letter: string | null) => void,
+  allLabel = "Recentes",
+  roomy = false,
+): HTMLElement {
+  const bar = el("div", roomy ? "letters tags" : "letters");
+  const all = button(allLabel, () => onPick(null));
+  all.className = pillClass(allLabel, roomy);
+  all.setAttribute("aria-pressed", selected === null ? "true" : "false");
+  bar.append(all);
+  for (const name of names) {
+    const node = button(name, () => onPick(name));
+    node.className = pillClass(name, roomy);
+    node.setAttribute("aria-pressed", selected === name ? "true" : "false");
+    bar.append(node);
+  }
+  return bar;
+}
+
+function listSearch(value: string, onInput: (value: string) => void): HTMLElement {
+  const field = el("div", "list-search");
+  field.append(svgIcon("search"));
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "Buscar músicas…";
+  input.value = value;
+  const clear = iconButton("clear", "Limpar busca", () => {
+    input.value = "";
+    clear.hidden = true;
+    onInput("");
+  });
+  clear.hidden = !value;
+  input.addEventListener("input", () => {
+    clear.hidden = !input.value;
+    onInput(input.value);
+  });
+  field.append(input, clear);
+  return field;
+}
+
+function glassButton(icon: IconName, label: string, onClick: () => void): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "glass-circle";
+  node.setAttribute("aria-label", label);
+  node.append(svgIcon(icon));
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function artistCountLine(artist: Artist): string {
+  const saved = savedCounts.get(artist.id) ?? 0;
+  const total = Math.max(saved, artist.catalogCount ?? saved);
+  if (total === 0) return "Nenhuma música";
+  if (saved === total) return countText(total);
+  return `${countText(total)} · ${saved} salvas`;
+}
+
+function artistOf(song: SongRef): Artist | null {
+  return data.artistsById.get(song.artistId) ?? null;
+}
+
+function playingCaption(song: SongRef): string {
+  const parts: string[] = [];
+  if (song.key) parts.push(`Tom ${song.key}`);
+  if (song.capo > 0) parts.push(`Capo ${song.capo}`);
+  return parts.join(" · ");
+}
+
+function versionName(version: CifraVersion): string {
+  if (version === "simplified") return "Simplificada";
+  if (version === "bass") return "Baixo";
+  if (version === "drums") return "Bateria";
+  if (version === "other") return "Outra versão";
+  return "Cifra";
+}
+
+function versionMark(version: CifraVersion): HTMLElement {
+  const mark = el("span", "version-mark");
+  mark.title = versionName(version);
+  if (version === "cifra") mark.append(guitarPairMark());
+  else {
+    if (version === "simplified") mark.classList.add("simplified");
+    mark.textContent = versionGlyph(version);
+  }
+  return mark;
+}
+
+function guitarPairMark(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", [
+    "M0.3.2h2.6v1.3H0.3z M1.05 1.3h1.15v3.7H1.05z M1.6 7.2a2.35 2.35 0 1 0 .1 0z",
+    "M6.4.2h2.6v1.3H6.4z M7.15 1.3h1.15v3.7H7.15z M7.7 7.2a2.35 2.35 0 1 0 .1 0z",
+  ].join(" "));
+  svg.append(path);
+  return svg;
+}
+
+function versionGlyph(version: CifraVersion): string {
+  if (version === "simplified") return "≡";
+  if (version === "bass") return "♬";
+  if (version === "drums") return "◉";
+  return "♪";
+}
+
+type MenuItem = [string, () => void, IconName?];
+
+function openMenu(anchor: HTMLElement, items: MenuItem[], separateLast = true) {
+  closePop();
+  const pop = el("div", "pop");
+  items.forEach(([label, action, icon], index) => {
+    if (separateLast && index === items.length - 1 && items.length > 1) pop.append(document.createElement("hr"));
+    const node = menuButton(label, action, icon);
+    if (label.startsWith("Excluir")) node.classList.add("danger");
+    pop.append(node);
+  });
+  placePop(pop, anchor);
+}
+
+function menuButton(label: string, action: () => void, icon?: IconName): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  if (icon) node.append(svgIcon(icon));
+  node.append(document.createTextNode(label));
+  node.addEventListener("click", (event) => {
+    event.stopPropagation();
+    closePop();
+    action();
+  });
+  return node;
+}
+
+function placePop(pop: HTMLElement, anchor: HTMLElement) {
+  document.body.append(pop);
+  const rect = anchor.getBoundingClientRect();
+  const width = pop.offsetWidth;
+  const height = pop.offsetHeight;
+  pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+  const below = rect.bottom + 6;
+  pop.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below}px`;
+}
+
+function closePop() {
+  document.querySelectorAll(".pop").forEach((node) => node.remove());
+  document.querySelectorAll(".row.menu-open").forEach((node) => node.classList.remove("menu-open"));
+}
+
+function promptDialog(title: string, message: string, initial: string, confirmLabel: string, onYes: (value: string) => void) {
+  const scrim = el("div", "spotlight-scrim");
+  const box = el("div", "dialog");
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const input = document.createElement("input");
+  input.value = initial;
+  const actions = el("div", "dialog-actions");
+  const cancel = button("Cancelar", () => scrim.remove());
+  const ok = button(confirmLabel, () => {
+    const value = input.value.trim();
+    scrim.remove();
+    if (value) onYes(value);
+  });
+  ok.className = "primary";
+  actions.append(cancel, ok);
+  box.append(heading);
+  if (message) box.append(p(message));
+  box.append(input, actions);
+  scrim.append(box);
+  scrim.addEventListener("click", (event) => {
+    if (event.target === scrim) scrim.remove();
+  });
+  document.body.append(scrim);
+  queueMicrotask(() => {
+    input.focus();
+    input.select();
+  });
+}
+
+function confirmDialog(title: string, message: string, onYes: () => void) {
+  const scrim = el("div", "spotlight-scrim");
+  const box = el("div", "dialog");
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const actions = el("div", "dialog-actions");
+  const cancel = button("Cancelar", () => scrim.remove());
+  const ok = button("Excluir", () => {
+    scrim.remove();
+    onYes();
+  });
+  ok.className = "danger";
+  actions.append(cancel, ok);
+  box.append(heading, p(message), actions);
+  scrim.append(box);
+  scrim.addEventListener("click", (event) => {
+    if (event.target === scrim) scrim.remove();
+  });
+  document.body.append(scrim);
+}
+
+function labeled(title: string, control: HTMLElement): HTMLElement {
+  const wrap = el("div", "labeled");
+  const label = document.createElement("span");
+  label.textContent = title;
+  wrap.append(label, control);
+  return wrap;
+}
+
+function segmented(options: [string, string][], selected: string, onPick: (value: string) => void): HTMLElement {
+  const bar = el("div", "segmented");
+  for (const [label, value] of options) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.textContent = label;
+    option.setAttribute("aria-pressed", value === selected ? "true" : "false");
+    option.addEventListener("click", () => onPick(value));
+    bar.append(option);
+  }
+  return bar;
+}
+
+function presetButton(title: string, icon: IconName, help: string, action: () => void): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.title = help;
+  node.append(svgIcon(icon), document.createTextNode(title));
+  node.addEventListener("click", action);
+  return node;
+}
+
+function zoneLabel(title: string): HTMLElement {
+  const node = el("p", "zone-label");
+  node.textContent = title;
+  return node;
+}
+
+function zoneRule(): HTMLElement {
+  return el("div", "zone-rule");
+}
+
+function switchRow(title: string, on: boolean, toggle: () => void): HTMLElement {
+  const row = el("div", "switch-row");
+  const label = document.createElement("span");
+  label.textContent = title;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = on;
+  input.addEventListener("change", toggle);
+  row.append(label, input);
+  return row;
+}
+
+function avatarInitials(name: string): string {
+  const parts = name.split(/[\s-]+/).filter((part) => part.length > 0);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (name.slice(0, 2) || "?").toUpperCase();
+}
+
+function avatar(name: string, imageURL: string | null, _large: boolean): HTMLElement {
+  if (imageURL) {
+    const image = document.createElement("img");
+    image.className = "avatar";
+    image.alt = "";
+    image.src = imageURL;
+    image.addEventListener("error", () => image.replaceWith(fallback(name)));
+    return image;
+  }
+  return fallback(name);
+  function fallback(label: string): HTMLElement {
+    const node = el("span", "avatar-fallback");
+    node.textContent = avatarInitials(label);
+    return node;
+  }
+}
+
+function kicker(text: string): HTMLElement {
+  const node = el("span", "kicker");
+  node.textContent = text;
+  return node;
+}
+
+function button(text: string, onClick: () => void): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.textContent = text;
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function bold(text: string): HTMLElement {
+  const node = document.createElement("b");
+  node.textContent = text;
+  return node;
+}
+
+function unavailable(icon: IconName, title: string, message: string, size: "tall" | "mid"): HTMLElement {
+  const empty = el("div", `empty-state ${size}`);
+  const mark = svgIcon(icon);
+  mark.classList.add("empty-mark");
+  if (icon === "heart") {
+    mark.setAttribute("fill", "none");
+    mark.setAttribute("stroke", "currentColor");
+  }
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  empty.append(mark, heading, p(message));
+  return empty;
+}
+
+function p(text: string): HTMLElement {
+  const node = el("p", "muted");
+  node.textContent = text;
+  return node;
+}
+
+function el(tag: string, className = ""): HTMLElement {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  return node;
+}
+
+function chevronHeader(title: string, path: string): HTMLElement {
+  const header = el("div", "section-title");
+  const node = document.createElement("button");
+  node.type = "button";
+  node.append(document.createTextNode(title), svgIcon("chevron"));
+  node.addEventListener("click", () => navigate(path));
+  header.append(node);
+  return header;
+}
+
+function iconButton(
+  name: IconName,
+  label: string,
+  onClick: (event: MouseEvent) => void,
+  pressed = false,
+): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "icon-btn";
+  node.setAttribute("aria-label", label);
+  if (pressed) node.setAttribute("aria-pressed", "true");
+  node.append(svgIcon(name));
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+type IconName = "back" | "house" | "search" | "sliders" | "chevron" | "heart" | "list" | "up" | "down" | "plus" | "more" | "close" | "bookmark" | "trash" | "backward" | "forward" | "note" | "help" | "clear" | "book" | "mic" | "sun" | "play" | "pause" | "pencil" | "clock";
+
+const UKULELE_BODY = "M19.668 1.7C19.8443 1.4739 20.1091 1.3343 20.3953 1.3167C20.6814 1.2991 20.9614 1.4052 21.164 1.608L22.391 2.834C22.5937 3.0368 22.6996 3.3168 22.6818 3.603C22.664 3.8891 22.5242 4.1539 22.298 4.33L20.707 5.568C20.3933 5.8125 19.9645 5.8478 19.615 5.658L17.81 7.463Q18.288 8.019 18.696 8.631L18.813 8.807C19.6581 10.0743 19.7101 11.7116 18.947 13.03L18.667 13.513C17.0985 16.2222 15.1834 18.7152 12.97 20.929C11.8037 22.0944 10.0063 22.3457 8.565 21.545C5.9981 20.1179 3.8817 18.0011 2.455 15.434C1.655 13.994 1.905 12.194 3.07 11.03C5.2837 8.8163 7.7768 6.9008 10.486 5.332L10.969 5.052C12.2874 4.2889 13.9247 4.3409 15.192 5.186L15.368 5.303Q15.981 5.712 16.537 6.19L18.343 4.384C18.1522 4.0346 18.1867 3.6053 18.431 3.291Z M15.258 7.468C14.9739 7.2297 14.6768 7.0073 14.368 6.802L14.193 6.685C13.4959 6.2199 12.5952 6.1913 11.87 6.611L11.387 6.891C8.8134 8.381 6.445 10.2004 4.342 12.303C3.7438 12.9005 3.6151 13.8226 4.027 14.561C5.2906 16.8341 7.1649 18.7084 9.438 19.972C10.178 20.382 11.1 20.253 11.696 19.657C13.7986 17.554 15.618 15.1856 17.108 12.612L17.388 12.129C17.808 11.404 17.7797 10.5032 17.315 9.806L17.197 9.631C16.992 9.3222 16.77 9.0251 16.532 8.741L15.062 10.211C15.3193 11.1007 14.9321 12.0507 14.1262 12.507C13.3202 12.9633 12.3064 12.8067 11.6759 12.1283C11.0453 11.4499 10.963 10.4274 11.4769 9.6569C11.9908 8.8864 12.9664 8.5695 13.835 8.891Z";
+const UKULELE_BAR = "M7.99 12.475C7.7948 12.2798 7.4782 12.2798 7.283 12.475L6.93 12.828C6.7348 13.0232 6.7348 13.3398 6.93 13.535L10.465 17.071C10.6602 17.2662 10.9768 17.2662 11.172 17.071L11.526 16.717C11.7212 16.5218 11.7212 16.2052 11.526 16.01Z";
+const CAVACO_BODY = "M19.667 1.7C19.8433 1.4736 20.1083 1.3338 20.3947 1.3162C20.6812 1.2986 20.9613 1.4049 21.164 1.608L22.391 2.834C22.5936 3.0369 22.6993 3.317 22.6813 3.6032C22.6633 3.8894 22.5234 4.154 22.297 4.33L20.707 5.568C20.3933 5.8117 19.9651 5.8467 19.616 5.657L18.046 7.225C18.93 8.285 19.601 9.55 19.745 10.807C19.829 11.549 19.739 12.368 19.309 13.116C18.872 13.874 18.166 14.418 17.279 14.744C16.575 15.002 16.469 15.519 16.249 16.669L16.247 16.67C15.987 18.035 15.419 19.11 14.595 19.864C13.77 20.618 12.75 20.994 11.685 21.064C9.587 21.202 7.287 20.166 5.56 18.44C3.834 16.713 2.798 14.413 2.936 12.315C3.006 11.25 3.382 10.23 4.136 9.405C4.889 8.581 5.964 8.014 7.33 7.752C8.48 7.532 8.997 7.426 9.256 6.722C9.582 5.834 10.126 5.129 10.884 4.692C11.632 4.262 12.451 4.17 13.193 4.255C14.443 4.398 15.708 5.068 16.772 5.953L18.342 4.384C18.1512 4.0346 18.1857 3.6053 18.43 3.291Z M12.99 6.044C12.531 5.992 12.12 6.058 11.784 6.251C11.453 6.442 11.154 6.779 10.947 7.342C10.281 9.155 8.573 9.348 7.669 9.521C6.609 9.724 5.909 10.136 5.465 10.621C5.023 11.104 4.78 11.721 4.733 12.434C4.637 13.891 5.377 15.71 6.834 17.167C8.292 18.625 10.111 19.365 11.568 19.269C12.281 19.222 12.898 18.979 13.381 18.537C13.866 18.093 14.278 17.394 14.481 16.332C14.654 15.428 14.847 13.721 16.66 13.055C17.223 12.848 17.56 12.549 17.75 12.218C17.944 11.882 18.01 11.471 17.957 11.012C17.869 10.24 17.437 9.342 16.768 8.505L15.062 10.212C15.318 11.0891 14.9467 12.0281 14.1601 12.493C13.3736 12.9578 12.3719 12.8302 11.727 12.183C11.065 11.5184 10.9539 10.483 11.4597 9.6931C11.9655 8.9031 12.9524 8.5708 13.833 8.894L15.493 7.233C14.653 6.563 13.754 6.132 12.99 6.044Z";
+const CAVACO_BAR = "M7.788 11.973C7.9832 11.7778 8.2998 11.7778 8.495 11.973L12.03 15.509C12.2252 15.7042 12.2252 16.0208 12.03 16.216L11.676 16.57C11.4808 16.7652 11.1642 16.7652 10.969 16.57L7.434 13.035C7.2388 12.8398 7.2388 12.5232 7.434 12.328Z";
+
+function instrumentIcon(id: number): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.6");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  const add = (d: string, fill = false) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    if (fill) path.setAttribute("fill", "currentColor");
+    svg.append(path);
+  };
+  if (id === 9) {
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("stroke", "none");
+    const keys = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    keys.setAttribute("fill-rule", "evenodd");
+    keys.setAttribute("d", "M2.4 8.2H21.6V17.8H2.4V8.2zM5.1 8.2v6.4h1.15V8.2H5.1zm3.15 0v6.4h1.15V8.2H8.25zm4.55 0v6.4h1.15V8.2h-1.15zm3.15 0v6.4H17.1V8.2h-1.15z");
+    svg.append(keys);
+    return svg;
+  } else if (id === 10 || id === 12) {
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("stroke", "none");
+    const body = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    body.setAttribute("fill-rule", "evenodd");
+    body.setAttribute("d", id === 10 ? UKULELE_BODY : CAVACO_BODY);
+    const bar = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    bar.setAttribute("d", id === 10 ? UKULELE_BAR : CAVACO_BAR);
+    svg.append(body, bar);
+    return svg;
+  } else {
+    svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("stroke", "none");
+    const guitars = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    guitars.setAttribute("fill-rule", "evenodd");
+    guitars.setAttribute("d", "M3.55 1.35h2.7V2.5h-.7v3.7c1.55.4 2.55 1.55 2.55 3.15 0 1.05-.45 1.9-1.15 2.4.75.5 1.25 1.3 1.25 2.3 0 1.9-1.4 3.25-3.05 3.25S2.1 16.95 2.1 15.05c0-1 .5-1.8 1.25-2.3C2.65 12.25 2.2 11.4 2.2 10.35c0-1.6 1-2.75 2.55-3.15V2.5h-.7V1.35zM4.15 13.15a.72.72 0 1 0 .02 0zM12.15 1.35h2.7V2.5h-.7v3.7c1.55.4 2.55 1.55 2.55 3.15 0 1.05-.45 1.9-1.15 2.4.75.5 1.25 1.3 1.25 2.3 0 1.9-1.4 3.25-3.05 3.25s-3.05-1.35-3.05-3.25c0-1 .5-1.8 1.25-2.3c-.7-.5-1.15-1.35-1.15-2.4 0-1.6 1-2.75 2.55-3.15V2.5h-.7V1.35zM12.75 13.15a.72.72 0 1 0 .02 0z");
+    svg.append(guitars);
+    return svg;
+  }
+  return svg;
+}
+
+function svgIcon(name: IconName): SVGSVGElement {
+  const paths: Record<IconName, string> = {
+    back: "M14 4 L6 12 L14 20",
+    house: "M4 11 L12 4 L20 11 V20 H15 V14 H9 V20 H4 Z",
+    search: "M11 6 a5 5 0 1 0 0.01 0 M15 15 L20 20",
+    sliders: "M3.5 7 H20.5 M3.5 12 H20.5 M3.5 17 H20.5 M6.2 5.2 V8.8 M12 10.2 V13.8 M17.8 15.2 V18.8",
+    chevron: "M8 5 L15 12 L8 19",
+    heart: "M12 20.2c-4.4-3.2-7.2-6-7.2-9.1A3.7 3.7 0 0 1 8.6 7.4c1.3 0 2.3.7 3 1.8.7-1.1 1.7-1.8 3-1.8a3.7 3.7 0 0 1 3.8 3.7c0 3.1-2.8 5.9-7.2 9.1z",
+    list: "M6.2 16.6a1.7 1.7 0 1 0 .2 0V8.1l5-1.15v4.4a1.7 1.7 0 1 0 .2 0V5.5L6.2 6.9zM14.5 8.6h5.6v1.55h-5.6zM14.5 11.7h5.6v1.55h-5.6zM14.5 14.8h5.6v1.55h-5.6z",
+    up: "M6 14 L12 8 L18 14",
+    down: "M6 10 L12 16 L18 10",
+    plus: "M12 5 V19 M5 12 H19",
+    more: "M12 3.2a8.8 8.8 0 1 0 .1 0zM12 5.4a6.6 6.6 0 1 1 -.1 0zM7.3 12a2.05 2.05 0 1 0 .05 0zM12 12a2.05 2.05 0 1 0 .05 0zM16.7 12a2.05 2.05 0 1 0 .05 0z",
+    close: "M7 7 L17 17 M17 7 L7 17",
+    bookmark: "M7 3.5 H17 V20 L12 16.2 L7 20 Z",
+    trash: "M8 3.8h8v1.7h3.2V7H4.8V5.5H8V3.8zM6.3 8.6h11.4l-.9 11.2H7.2L6.3 8.6zM9.1 11h1.4v5.6H9.1V11zm2.2 0h1.4v5.6h-1.4V11zm2.2 0h1.4v5.6h-1.4V11z",
+    backward: "M12 7 L6 12 L12 17 Z M18 7 L12 12 L18 17 Z",
+    forward: "M6 7 L12 12 L6 17 Z M12 7 L18 12 L12 17 Z",
+    note: "M9 17 a2.2 2.2 0 1 0 .2 0 V7 l8-2 v8 a2.2 2.2 0 1 0 .2 0 V3.5 L9 6 Z",
+    help: "M12 4.2a7.8 7.8 0 1 0 .1 0z M9.7 9.4a2.4 2.4 0 1 1 2.9 2.3c-.8.4-1.2.9-1.2 1.8V14.4 M12 17.2h.2",
+    clear: "M12 2.2a9.8 9.8 0 1 0 .1 0z M8.2 7.3h2L12 9.1l1.8-1.8h2L12.9 10.2 15.8 13.1h-2L12 11.3l-1.8 1.8h-2l2.9-2.9z",
+    sun: "M12 7.2a4.8 4.8 0 1 0 .1 0z M12 2.2v2.1 M12 19.7v2.1 M4.4 4.4l1.5 1.5 M18.1 18.1l1.5 1.5 M2.2 12h2.1 M19.7 12h2.1 M4.4 19.6l1.5-1.5 M18.1 5.9l1.5-1.5",
+    book: "M6 4.2h5.4c1.5 0 2.6.8 2.6 2.2V19c0-1-.9-1.6-2.2-1.6H6V4.2z M14.2 6.4h3.2c.4 0 .6.3.6.7V19c0-1-.8-1.6-1.8-1.6h-2 M6 4.2v13.2",
+    mic: "M12 3.2a2.8 2.8 0 0 0-2.8 2.8v4.2a2.8 2.8 0 0 0 5.6 0V6a2.8 2.8 0 0 0-2.8-2.8z M7.4 10.4a4.6 4.6 0 0 0 9.2 0 M12 15v3.2 M9.4 18.4h5.2",
+    play: "M8.2 5.4v13.2l10.4-6.6z",
+    pause: "M7 5.2h3.4v13.6H7zM13.6 5.2H17v13.6h-3.4z",
+    pencil: "M14.8 4.4l4.8 4.8L8.2 20.6H3.4v-4.8L14.8 4.4z",
+    clock: "M12 4.2a7.8 7.8 0 1 0 .1 0z M12 8 V12.2 L14.8 14",
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const filled = name === "heart" || name === "note" || name === "list" || name === "more" || name === "trash" || name === "backward" || name === "forward" || name === "clear" || name === "play" || name === "pause";
+  svg.setAttribute("fill", filled ? "currentColor" : "none");
+  svg.setAttribute("stroke", filled ? "none" : "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", paths[name]);
+  if (name === "trash" || name === "more" || name === "clear") path.setAttribute("fill-rule", "evenodd");
+  svg.append(path);
+  return svg;
+}
