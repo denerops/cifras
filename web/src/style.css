@@ -335,23 +335,47 @@ body:has(.shell.reader) { background: var(--reader); }
   inset: 0;
   z-index: 20;
 }
-.spotlight-scrim { overflow: hidden; background: transparent; }
+.spotlight-scrim { background: rgba(0, 0, 0, 0.5); }
 .inspector-scrim { background: rgba(0, 0, 0, 0.28); z-index: 15; }
 .spotlight {
+  position: relative;
   width: min(560px, calc(100% - 48px));
   margin: 56px auto 0;
   border-radius: 22px;
+  corner-shape: squircle;
   overflow: hidden;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 22%, rgba(255, 255, 255, 0.02)),
-    rgba(36, 36, 38, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(22px) saturate(1.55);
-  -webkit-backdrop-filter: blur(22px) saturate(1.55);
-  box-shadow:
-    0 0 0 100vmax rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 16px 36px rgba(0, 0, 0, 0.25);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0.02)),
+    rgba(48, 48, 50, 0.34);
+  border: 0;
+  backdrop-filter: blur(40px) saturate(1.8);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.25);
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  padding: 0.5px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.16) 10%,
+    rgba(255, 255, 255, 0.04) 42%,
+    rgba(255, 255, 255, 0.02) 72%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 .spotlight-field { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
 .spotlight-field > svg, .spotlight-field > .sf-glyph { width: 18px; height: 18px; color: rgba(255, 255, 255, 0.55); flex: none; }
@@ -379,7 +403,7 @@ body:has(.shell.reader) { background: var(--reader); }
   display: grid;
   align-content: start;
   gap: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
   max-height: 360px;
   overflow: auto;
   padding: 8px;
@@ -404,6 +428,7 @@ body:has(.shell.reader) { background: var(--reader); }
   background: none;
   border: 0;
   border-radius: 10px;
+  corner-shape: squircle;
   padding: 9px 12px;
   color: inherit;
 }
