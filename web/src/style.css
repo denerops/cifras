@@ -44,6 +44,29 @@ body:has(.shell.reader) { background: var(--reader); }
 }
 .toolbar-side { display: flex; align-items: center; gap: 4px; }
 .toolbar-side.end { justify-content: flex-end; }
+.toolbar-side:not(:empty) {
+  gap: 2px;
+  padding: 4px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.125);
+  border: 0.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+}
+.top .toolbar-side .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+}
+.top .toolbar-side .icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.top .toolbar-side .icon-btn:active { background: rgba(255, 255, 255, 0.22); }
+.top .toolbar-side .icon-btn[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+}
 .sf-glyph {
   display: block;
   flex: none;
