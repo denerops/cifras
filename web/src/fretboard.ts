@@ -57,41 +57,153 @@ function fretboard(shape: ChordShape, title: string): SVGSVGElement {
   return svg;
 }
 
+const WHITE_PITCHES = [1, 3, 5, 6, 8, 10, 12];
+const BLACK_SLOTS: { pitch: number; after: number }[] = [
+  { pitch: 2, after: 0 },
+  { pitch: 4, after: 1 },
+  { pitch: 7, after: 3 },
+  { pitch: 9, after: 4 },
+  { pitch: 11, after: 5 },
+];
+const NOTE_NAMES = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const WHITE_KEY_WIDTH = 26;
+const WHITE_KEY_HEIGHT = 96;
+const BLACK_KEY_WIDTH = 16;
+const BLACK_KEY_HEIGHT = 58;
+const KEYBOARD_WIDTH = WHITE_KEY_WIDTH * 7;
+
+let keyboardSeq = 0;
+
+/** Pitch names under the keyboard, same order and separator as KeyboardKeysView. */
+export function keyboardNoteLine(shape: ChordShape): string {
+  return [...new Set(pitches(shape))]
+    .sort((a, b) => a - b)
+    .map((pitch) => NOTE_NAMES[pitch])
+    .join("  ·  ");
+}
+
 function keyboard(shape: ChordShape, title: string): SVGSVGElement {
-  const on = new Set(shape.frets.map((fret) => Number(fret)).filter((n) => n >= 1 && n <= 12));
-  const whites = [1, 3, 5, 6, 8, 10, 12];
-  const blacks: { pitch: number; after: number }[] = [
-    { pitch: 2, after: 0 },
-    { pitch: 4, after: 1 },
-    { pitch: 7, after: 3 },
-    { pitch: 9, after: 4 },
-    { pitch: 11, after: 5 },
-  ];
-  const width = 7 * 18 + 8;
-  const svg = svgEl(width, 78);
+  const on = new Set(pitches(shape));
+  const id = `kb${keyboardSeq += 1}`;
+  const svg = svgEl(KEYBOARD_WIDTH, WHITE_KEY_HEIGHT);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `Teclado de ${title}`);
-  whites.forEach((pitch, index) => {
-    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    rect.setAttribute("x", String(4 + index * 18));
-    rect.setAttribute("y", "8");
-    rect.setAttribute("width", "16");
-    rect.setAttribute("height", "62");
-    rect.setAttribute("rx", "2");
-    rect.setAttribute("fill", on.has(pitch) ? "#6beb9e" : "#f4f4f5");
-    svg.append(rect);
+
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+  const clip = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+  clip.id = id;
+  const clipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  clipRect.setAttribute("width", String(KEYBOARD_WIDTH));
+  clipRect.setAttribute("height", String(WHITE_KEY_HEIGHT));
+  clipRect.setAttribute("rx", "6");
+  clip.append(clipRect);
+  const shadow = document.createElementNS("http://www.w3.org/2000/svg", "filter");
+  shadow.id = `${id}-shadow`;
+  shadow.setAttribute("x", "-20%");
+  shadow.setAttribute("y", "-20%");
+  shadow.setAttribute("width", "140%");
+  shadow.setAttribute("height", "150%");
+  const drop = document.createElementNS("http://www.w3.org/2000/svg", "feDropShadow");
+  drop.setAttribute("dx", "0");
+  drop.setAttribute("dy", "1");
+  drop.setAttribute("stdDeviation", "0.6");
+  drop.setAttribute("flood-color", "#000");
+  drop.setAttribute("flood-opacity", "0.35");
+  shadow.append(drop);
+  defs.append(clip, shadow);
+  svg.append(defs);
+
+  const keys = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  keys.setAttribute("clip-path", `url(#${id})`);
+  WHITE_PITCHES.forEach((pitch, index) => {
+    const x = index * WHITE_KEY_WIDTH;
+    const active = on.has(pitch);
+    keys.append(...keyShape(x, 0, WHITE_KEY_WIDTH, WHITE_KEY_HEIGHT, 3, active ? "#6beb9e" : "#ffffff", active ? 0.88 : 0.92, "rgba(0,0,0,0.22)", 0.8));
+    if (active) keys.append(dot(x + WHITE_KEY_WIDTH / 2, WHITE_KEY_HEIGHT - 8 - 3.5, 3.5, "rgba(0,0,0,0.55)"));
+    keys.append(keyLabel(NOTE_NAMES[pitch], x + WHITE_KEY_WIDTH / 2, active ? 74 : 86, active));
   });
-  for (const black of blacks) {
-    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    rect.setAttribute("x", String(4 + black.after * 18 + 11));
-    rect.setAttribute("y", "8");
-    rect.setAttribute("width", "12");
-    rect.setAttribute("height", "38");
-    rect.setAttribute("rx", "1");
-    rect.setAttribute("fill", on.has(black.pitch) ? "#4ade80" : "#18181b");
-    svg.append(rect);
+  for (const slot of BLACK_SLOTS) {
+    const x = (slot.after + 1) * WHITE_KEY_WIDTH - BLACK_KEY_WIDTH / 2;
+    const active = on.has(slot.pitch);
+    const [fill, stroke] = keyShape(x, 0, BLACK_KEY_WIDTH, BLACK_KEY_HEIGHT, 2, active ? "#6beb9e" : "#171717", 1, "rgba(0,0,0,0.45)", 0.6);
+    fill.setAttribute("filter", `url(#${id}-shadow)`);
+    keys.append(fill, stroke);
+    if (active) keys.append(dot(x + BLACK_KEY_WIDTH / 2, BLACK_KEY_HEIGHT - 6 - 2.5, 2.5, "rgba(0,0,0,0.65)"));
   }
+  svg.append(keys);
+
+  const rim = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  rim.setAttribute("x", "0.5");
+  rim.setAttribute("y", "0.5");
+  rim.setAttribute("width", String(KEYBOARD_WIDTH - 1));
+  rim.setAttribute("height", String(WHITE_KEY_HEIGHT - 1));
+  rim.setAttribute("rx", "5.5");
+  rim.setAttribute("fill", "none");
+  rim.setAttribute("stroke", "rgba(244,244,245,0.18)");
+  rim.setAttribute("stroke-width", "1");
+  svg.append(rim);
   return svg;
+}
+
+function pitches(shape: ChordShape): number[] {
+  return shape.frets.map((fret) => Number(fret)).filter((pitch) => pitch >= 1 && pitch <= 12);
+}
+
+/** Fill to the key edge, stroke drawn inside, matching SwiftUI strokeBorder. */
+function keyShape(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+  fill: string,
+  opacity: number,
+  stroke: string,
+  strokeWidth: number,
+): [SVGRectElement, SVGRectElement] {
+  const body = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  body.setAttribute("x", String(x));
+  body.setAttribute("y", String(y));
+  body.setAttribute("width", String(width));
+  body.setAttribute("height", String(height));
+  body.setAttribute("rx", String(radius));
+  body.setAttribute("fill", fill);
+  body.setAttribute("fill-opacity", String(opacity));
+
+  const inset = strokeWidth / 2;
+  const edge = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  edge.setAttribute("x", String(x + inset));
+  edge.setAttribute("y", String(y + inset));
+  edge.setAttribute("width", String(width - strokeWidth));
+  edge.setAttribute("height", String(height - strokeWidth));
+  edge.setAttribute("rx", String(Math.max(0, radius - inset)));
+  edge.setAttribute("fill", "none");
+  edge.setAttribute("stroke", stroke);
+  edge.setAttribute("stroke-width", String(strokeWidth));
+  return [body, edge];
+}
+
+function dot(cx: number, cy: number, radius: number, fill: string): SVGCircleElement {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  node.setAttribute("cx", String(cx));
+  node.setAttribute("cy", String(cy));
+  node.setAttribute("r", String(radius));
+  node.setAttribute("fill", fill);
+  return node;
+}
+
+function keyLabel(value: string, x: number, y: number, active: boolean): SVGTextElement {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  node.setAttribute("x", String(x));
+  node.setAttribute("y", String(y));
+  node.setAttribute("fill", active ? "rgba(0,0,0,0.75)" : "rgba(0,0,0,0.35)");
+  node.setAttribute("font-size", "8");
+  node.setAttribute("font-weight", active ? "700" : "500");
+  node.setAttribute("font-family", "ui-rounded, \"SF Pro Rounded\", \"SF Pro Text\", sans-serif");
+  node.setAttribute("text-anchor", "middle");
+  node.setAttribute("dominant-baseline", "central");
+  node.textContent = value;
+  return node;
 }
 
 function parseFret(token: string): number | null {

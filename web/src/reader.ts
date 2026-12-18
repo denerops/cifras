@@ -1,6 +1,6 @@
 import type { Chord, ChordShape, SongDocument, Token } from "./types";
 import { simplified, transposeChord } from "./transpose";
-import { diagram } from "./fretboard";
+import { diagram, keyboardNoteLine } from "./fretboard";
 import { songPrefs, type UserState } from "./prefs";
 import { midiNotes, playChord, stopChord } from "./chord-sound";
 import { appIcon, setGlyphFilled } from "./icons";
@@ -264,6 +264,7 @@ function applyShape(song: SongDocument, name: string, delta: number, transpose: 
   const index = shapeSlot(options.shapeIndex[name] ?? 0, shapes.length);
   const label = shownName(name, transpose, options.user.simplifyChords);
   card.querySelector(".chord-figure svg")?.replaceWith(diagram(shape, label));
+  syncKeyboardNotes(card, shape);
   const count = card.querySelector(".shape-count");
   if (count) {
     count.textContent = `${index + 1} / ${shapes.length}`;
@@ -328,16 +329,43 @@ function diagramStack(
   return stack;
 }
 
+function syncKeyboardNotes(root: ParentNode, shape: ChordShape): void {
+  const figure = root.querySelector(".chord-figure.keyboard");
+  if (!figure) return;
+  const line = keyboardNoteLine(shape);
+  let notes = figure.querySelector(".keyboard-notes");
+  if (!line) {
+    notes?.remove();
+    return;
+  }
+  if (!notes) {
+    notes = document.createElement("span");
+    notes.className = "keyboard-notes";
+    figure.querySelector(".diagram-caption")?.before(notes);
+  }
+  notes.textContent = line;
+}
+
 function chordFigure(shape: ChordShape, label: string, instrument: number): HTMLElement {
   const figure = document.createElement("span");
-  figure.className = "chord-figure";
+  figure.className = instrument === 9 ? "chord-figure keyboard" : "chord-figure";
   const title = document.createElement("span");
   title.className = "diagram-title";
   title.textContent = label;
   const caption = document.createElement("span");
   caption.className = "diagram-caption";
   caption.textContent = instrumentCaption(instrument);
-  figure.append(title, diagram(shape, label), caption);
+  figure.append(title, diagram(shape, label));
+  if (instrument === 9) {
+    const notes = keyboardNoteLine(shape);
+    if (notes) {
+      const line = document.createElement("span");
+      line.className = "keyboard-notes";
+      line.textContent = notes;
+      figure.append(line);
+    }
+  }
+  figure.append(caption);
   return figure;
 }
 
