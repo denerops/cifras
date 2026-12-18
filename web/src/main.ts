@@ -87,6 +87,7 @@ function renderShell() {
 }
 
 function onKey(event: KeyboardEvent) {
+  if (event.isComposing) return;
   if (searchOpen && (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter")) {
     const rows = [...document.querySelectorAll<HTMLButtonElement>(".spot-row")];
     if (!rows.length) return;
@@ -102,7 +103,6 @@ function onKey(event: KeyboardEvent) {
     selectSpotRow(rows, next, true);
     return;
   }
-  const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
   if (event.key === "Escape") {
     searchOpen = false;
     controlsOpen = false;
@@ -112,28 +112,96 @@ function onKey(event: KeyboardEvent) {
     draw();
     return;
   }
-  if (!typing && event.altKey && event.code === "Space") {
+  if (handleCommandKey(event)) return;
+  if (isTyping(event.target)) return;
+  handlePlainKey(event);
+}
+
+function handleCommandKey(event: KeyboardEvent): boolean {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
+  if (event.key === "i" || event.key === "I") {
+    event.preventDefault();
+    searchOpen = false;
+    helpOpen = false;
+    controlsOpen = false;
+    navigate("");
+    return true;
+  }
+  if (event.key === "=" || event.key === "+") {
+    event.preventDefault();
+    bumpFont(1);
+    return true;
+  }
+  if (event.key === "-") {
+    event.preventDefault();
+    bumpFont(-1);
+    return true;
+  }
+  return false;
+}
+
+function handlePlainKey(event: KeyboardEvent) {
+  if (event.metaKey || event.ctrlKey) return;
+  if (event.altKey && event.code === "Space") {
     event.preventDefault();
     searchOpen = true;
     helpOpen = false;
     draw();
     return;
   }
-  if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "h" || event.key === "H")) {
+  if (event.altKey) return;
+
+  if (event.key === "Tab") {
+    event.preventDefault();
+    if (!event.repeat) toggleTablature();
+    return;
+  }
+  if (event.key === "h" || event.key === "H") {
+    if (event.repeat) return;
     event.preventDefault();
     helpOpen = !helpOpen;
     if (helpOpen) searchOpen = false;
     draw();
     return;
   }
-  if (typing || !location.hash.startsWith("#/song/")) return;
+  if (event.key === "m" || event.key === "M") {
+    if (event.repeat || !readingSong()) return;
+    event.preventDefault();
+    controlsOpen = !controlsOpen;
+    repaintReader?.();
+    return;
+  }
   if (event.key === "s" || event.key === "S") {
-    if (user.scrollMode !== "continuous") return;
+    if (event.repeat || !readingSong() || user.scrollMode !== "continuous") return;
     event.preventDefault();
     setAutoScroll(!autoScroll);
     return;
   }
-  if (user.scrollMode !== "pages") return;
+  if (event.key === "+" || event.key === "=") {
+    if (!readingSong()) return;
+    event.preventDefault();
+    transposeBy(1);
+    return;
+  }
+  if (event.shiftKey) return;
+  if (event.key === "-") {
+    if (!readingSong()) return;
+    event.preventDefault();
+    transposeBy(-1);
+    return;
+  }
+  if (event.key === "0") {
+    if (event.repeat || !readingSong()) return;
+    event.preventDefault();
+    resetTranspose();
+    return;
+  }
+  if (event.key === "1" || event.key === "2" || event.key === "3") {
+    event.preventDefault();
+    setColumns(Number(event.key));
+    return;
+  }
+  if (!readingSong() || user.scrollMode !== "pages") return;
   if (event.key === "ArrowUp" || event.key === "PageUp") {
     event.preventDefault();
     page = Math.max(0, page - 1);
@@ -143,6 +211,75 @@ function onKey(event: KeyboardEvent) {
     page = Math.min(pageCount - 1, page + 1);
     repaintReader?.();
   }
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) {
+    return target.type !== "checkbox" && target.type !== "radio" && target.type !== "range" && target.type !== "button";
+  }
+  return target instanceof HTMLElement && target.isContentEditable;
+}
+
+function readingSong(): boolean {
+  return location.hash.startsWith("#/song/");
+}
+
+function currentSong(): SongDocument | null {
+  if (!readingSong()) return null;
+  const id = decodeURIComponent(location.hash.replace(/^#\/?song\//, ""));
+  const ref = data.songsById.get(id);
+  return ref ? songCache.get(ref.file) ?? null : null;
+}
+
+function bumpFont(delta: number) {
+  const next = Math.max(11, Math.min(28, user.fontSize + delta));
+  if (next === user.fontSize) return;
+  user.fontSize = next;
+  saveUser(user);
+  if (!readingSong()) return;
+  page = 0;
+  repaintReader?.();
+}
+
+function setColumns(count: number) {
+  const next = Math.max(1, Math.min(3, count));
+  if (user.columnCount === next) return;
+  user.columnCount = next;
+  saveUser(user);
+  if (!readingSong() || user.scrollMode !== "pages") return;
+  page = 0;
+  repaintReader?.();
+}
+
+function transposeBy(delta: number) {
+  const song = currentSong();
+  if (!song || !repaintReader) return;
+  shift(song, delta, repaintReader);
+}
+
+function resetTranspose() {
+  const song = currentSong();
+  if (!song || !repaintReader) return;
+  const next = songPrefs(user, song.id);
+  if (next.transpose === 0) return;
+  next.transpose = 0;
+  user.prefs[song.id] = next;
+  saveUser(user);
+  repaintReader();
+}
+
+function toggleTablature() {
+  const song = currentSong();
+  const prefs = song ? songPrefs(user, song.id) : null;
+  const hidden = user.hideTablature || Boolean(prefs?.hideTablature);
+  user.hideTablature = !hidden;
+  if (song && prefs) {
+    prefs.hideTablature = !hidden;
+    user.prefs[song.id] = prefs;
+  }
+  saveUser(user);
+  repaintReader?.();
 }
 
 function draw() {
@@ -257,6 +394,8 @@ function helpSheet(): HTMLElement {
   leading.append(
     helpColumn("Abrir e navegar", [
       ["⌥Space", "Buscar músicas e artistas"],
+      ["⌘I", "Ir para a página inicial"],
+      ["M", "Abrir ou fechar os controles"],
       ["H", "Abrir esta ajuda"],
       ["Esc", "Fechar busca, controles e ajuda"],
     ]),
@@ -273,6 +412,11 @@ function helpSheet(): HTMLElement {
   columns.append(leading, helpColumn("Leitura da cifra", [
     ["↑ ↓", "Mudar de página"],
     ["S", "Play / pause do auto-scroll (modo Scroll)"],
+    ["1 / 2 / 3", "Usar 1, 2 ou 3 colunas"],
+    ["+ / −", "Subir ou descer o tom"],
+    ["0", "Voltar ao tom original"],
+    ["⌘+ / ⌘−", "Aumentar ou diminuir o texto"],
+    ["Tab", "Ocultar ou mostrar tablaturas"],
   ]));
   sheet.append(head, columns);
   scrim.append(sheet);
