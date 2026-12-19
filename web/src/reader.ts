@@ -10,6 +10,7 @@ export interface ReaderOptions {
   shapeIndex: Record<string, number>;
   page: number;
   onShape: (name: string, delta: number) => void;
+  header?: HTMLElement;
 }
 
 export function renderSong(root: HTMLElement, song: SongDocument, options: ReaderOptions): number {
@@ -40,6 +41,7 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
     if (!slice.length) continue;
     const column = document.createElement("div");
     column.className = "sheet-col";
+    if (index === 0 && options.header) column.append(options.header);
     for (const line of slice) column.append(lineRow(song, line, transpose, options));
     sheet.append(column);
   }
@@ -91,6 +93,7 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
 }
 
 export function dismissChordPopover(): void {
+  document.removeEventListener("pointerdown", dismissPopoverOnOutside, true);
   popover?.remove();
   popover = null;
   window.clearTimeout(hideTimer);
@@ -149,14 +152,45 @@ function lineRow(song: SongDocument, line: Token[], transpose: number, options: 
     return row;
   }
   if (line.length === 0) row.append(document.createTextNode(" "));
+  const flow = window.innerWidth < 700 && line.some((token) => token.type === "chord" || token.type === "tablatureChord");
+  if (flow) row.classList.add("flow");
   for (const token of line) {
     if (token.type === "text" || token.type === "tablatureText") {
-      row.append(document.createTextNode(token.value ?? ""));
+      if (flow) appendFlowText(row, token.value ?? "");
+      else row.append(document.createTextNode(token.value ?? ""));
     } else if (token.type === "chord" || token.type === "tablatureChord") {
       row.append(chordBadge(song, token.value ?? "", transpose, options));
     }
   }
   return row;
+}
+
+function appendFlowText(row: HTMLElement, text: string) {
+  let word = "";
+  const flush = () => {
+    if (!word) return;
+    for (let index = 0; index < word.length; index += 24) {
+      const piece = document.createElement("span");
+      piece.className = "flow-piece";
+      piece.textContent = word.slice(index, index + 24);
+      row.append(piece);
+    }
+    word = "";
+  };
+  for (const character of text) {
+    if (/\s/.test(character)) {
+      flush();
+      const last = row.lastElementChild;
+      if (last?.classList.contains("flow-space")) last.textContent = `${last.textContent ?? ""}${character}`;
+      else {
+        const space = document.createElement("span");
+        space.className = "flow-space";
+        space.textContent = character;
+        row.append(space);
+      }
+    } else word += character;
+  }
+  flush();
 }
 
 function lineText(line: Token[]): string {
@@ -220,6 +254,10 @@ function chordBadge(song: SongDocument, name: string, transpose: number, options
   badge.textContent = shownName(name, transpose, options.user.simplifyChords);
   badge.addEventListener("mouseenter", () => showPopover(badge, song, name, transpose, options));
   badge.addEventListener("mouseleave", () => scheduleHide());
+  badge.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showPopover(badge, song, name, transpose, options);
+  });
   return badge;
 }
 
@@ -266,6 +304,13 @@ function showPopover(
   popover.style.left = `${left}px`;
   popover.style.top = `${Math.min(top, window.innerHeight - height - 8)}px`;
   popover.style.visibility = "visible";
+  window.setTimeout(() => document.addEventListener("pointerdown", dismissPopoverOnOutside, true), 0);
+}
+
+function dismissPopoverOnOutside(event: PointerEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest(".chord-popover, .chord")) return;
+  dismissChordPopover();
 }
 
 function applyShape(song: SongDocument, name: string, delta: number, transpose: number, options: ReaderOptions): void {
@@ -451,10 +496,10 @@ function speakerIcon(): HTMLSpanElement {
 }
 
 function scheduleHide(): void {
+  if (window.matchMedia("(hover: none)").matches) return;
   window.clearTimeout(hideTimer);
   hideTimer = window.setTimeout(() => {
-    popover?.remove();
-    popover = null;
+    dismissChordPopover();
   }, 400);
 }
 

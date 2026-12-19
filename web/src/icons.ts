@@ -40,7 +40,11 @@ export type IconName =
   | "artists"
   | "tuner"
   | "metronome"
-  | "settings";
+  | "settings"
+  | "minus-circle"
+  | "plus-circle"
+  | "grid"
+  | "share";
 
 /** Web icon id → SF Symbol asset name (matches Mac `Image(systemName:)`). */
 const SYMBOL: Record<IconName, string> = {
@@ -83,6 +87,10 @@ const SYMBOL: Record<IconName, string> = {
   tuner: "tuningfork",
   metronome: "metronome",
   settings: "gear",
+  "minus-circle": "minus.circle.fill",
+  "plus-circle": "plus.circle.fill",
+  grid: "square.grid.2x2",
+  share: "square.and.arrow.up",
 };
 
 const FILL_VARIANT: Partial<Record<IconName, string>> = {
