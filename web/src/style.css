@@ -1093,7 +1093,13 @@ body:has(.shell.reader) { background: var(--reader); }
   gap: 12px;
 }
 .mobile-head .library-title { flex: 1; }
-.mobile-head .glass-circle { width: 36px; height: 36px; }
+.mobile-head .glass-circle {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
 .shell.mobile .mobile-head .glass-circle[aria-label="Buscar"] .sf-glyph,
 .shell.mobile .list-search > .sf-glyph { width: 17px; height: 17px; }
 .shell.mobile .glass-circle[aria-label="Buscar nesta lista"] .sf-glyph,
