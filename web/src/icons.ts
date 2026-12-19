@@ -35,7 +35,12 @@ export type IconName =
   | "guitars"
   | "speaker"
   | "chevron-left"
-  | "chevron-right";
+  | "chevron-right"
+  | "house-fill"
+  | "artists"
+  | "tuner"
+  | "metronome"
+  | "settings";
 
 /** Web icon id → SF Symbol asset name (matches Mac `Image(systemName:)`). */
 const SYMBOL: Record<IconName, string> = {
@@ -73,6 +78,11 @@ const SYMBOL: Record<IconName, string> = {
   speaker: "speaker.2",
   "chevron-left": "chevron.left",
   "chevron-right": "chevron.right",
+  "house-fill": "house.fill",
+  artists: "person.2.fill",
+  tuner: "tuningfork",
+  metronome: "metronome",
+  settings: "gear",
 };
 
 const FILL_VARIANT: Partial<Record<IconName, string>> = {

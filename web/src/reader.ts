@@ -50,9 +50,13 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
     const rail = document.createElement("aside");
     rail.className = "rail";
     const seen = new Set<string>();
+    const repeatChords = window.innerWidth < 700;
     for (const token of song.tokens) {
-      if (token.type !== "chord" || !token.value || seen.has(token.value)) continue;
-      seen.add(token.value);
+      if (token.type !== "chord" || !token.value) continue;
+      if (!repeatChords) {
+        if (seen.has(token.value)) continue;
+        seen.add(token.value);
+      }
       const chord = findChord(song, token.value);
       const shapes = shapesFor(chord, options.user.instrument);
       if (!shapes.length) continue;
@@ -64,12 +68,21 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
     }
     if (rail.childElementCount) {
       const size = measureRailCards(rail);
-      const columns = railColumnCount(rail.childElementCount, size.width, size.height);
-      rail.style.gridTemplateColumns = `repeat(${columns}, ${size.width}px)`;
-      rail.style.gridAutoRows = `${size.height}px`;
+      const metrics = railMetrics(rail.childElementCount, size.width, size.height);
+      rail.style.width = `${metrics.railWidth}px`;
+      rail.style.flex = "none";
+      rail.style.gridTemplateColumns = `repeat(${metrics.columns}, ${metrics.width}px)`;
+      rail.style.gridAutoRows = `${metrics.height}px`;
       for (const card of rail.querySelectorAll<HTMLElement>(".diagram")) {
-        card.style.width = "100%";
-        card.style.height = "100%";
+        card.style.width = `${metrics.width}px`;
+        card.style.height = `${metrics.height}px`;
+        card.style.overflow = "hidden";
+        const stack = card.firstElementChild;
+        if (stack instanceof HTMLElement && metrics.scale < 0.995) {
+          stack.style.width = `${size.width}px`;
+          stack.style.transform = `scale(${metrics.scale})`;
+          stack.style.transformOrigin = "top left";
+        }
       }
       root.prepend(rail);
     }
@@ -391,18 +404,29 @@ function measureRailCards(rail: HTMLElement): { width: number; height: number } 
   return { width: Math.max(width, 1), height: Math.max(height, 1) };
 }
 
-function railColumnCount(itemCount: number, cardWidth: number, cardHeight: number): number {
+function railMetrics(itemCount: number, cardWidth: number, cardHeight: number) {
   const spacing = 8;
   const viewportWidth = window.innerWidth;
   const lyricsFloor = viewportWidth < 700 ? 160 : 340;
   const maxRail = Math.max(0, Math.min(viewportWidth * 0.5, viewportWidth - lyricsFloor));
   const inner = Math.max(0, maxRail - 12);
+  const minimumScale = viewportWidth < 700 ? 0.62 : 1;
+  const scale = inner > 0 && cardWidth > inner ? Math.max(minimumScale, inner / cardWidth) : 1;
+  const width = cardWidth * scale;
+  const height = cardHeight * scale;
   const viewportHeight = document.getElementById("outlet")?.clientHeight || window.innerHeight - 52;
-  const usable = Math.max(cardHeight, viewportHeight - 8 - 12);
-  const rows = Math.max(1, Math.floor((usable + spacing) / (cardHeight + spacing)));
+  const usable = Math.max(height, viewportHeight - 8 - 12);
+  const rows = Math.max(1, Math.floor((usable + spacing) / (height + spacing)));
   const needed = Math.max(1, Math.ceil(itemCount / rows));
-  const fitted = inner > 0 ? Math.max(1, Math.floor((inner + spacing) / (cardWidth + spacing))) : 1;
-  return Math.min(needed, fitted);
+  const fitted = inner > 0 ? Math.max(1, Math.floor((inner + spacing) / (width + spacing))) : 1;
+  const columns = Math.min(needed, fitted);
+  return {
+    columns,
+    scale,
+    width,
+    height,
+    railWidth: columns * width + Math.max(0, columns - 1) * spacing + 12,
+  };
 }
 
 function cycleButton(direction: "left" | "right", label: string, action: () => void): HTMLButtonElement {

@@ -19,6 +19,7 @@ import { appIcon, setGlyphFilled, svgIcon, type IconName } from "./icons";
 import { dismissChordPopover, instrumentsIn, renderSong, songText } from "./reader";
 import { capoPlayHint, fold, initialLetter, transposeChord } from "./transpose";
 import { WebMetronome, clampBPM, clampBeats } from "./metronome";
+import { WebTuner, centsFrom, stringFrequency } from "./tuner";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const base = import.meta.env.BASE_URL;
@@ -40,6 +41,14 @@ let autoTimer = 0;
 let dragSongId = "";
 const metronome = new WebMetronome();
 metronome.onChange = syncMetronomeView;
+const tuner = new WebTuner();
+tuner.onChange = paintTuner;
+let mobileTabsHidden = true;
+let mobileArtistLetter: string | null = null;
+let mobileTab = "";
+let mobileWas = false;
+let tunerString: string | null = null;
+let gestureOrigin: { x: number; y: number } | null = null;
 
 void boot();
 
@@ -73,8 +82,20 @@ function renderShell() {
   top.id = "toolbar";
   const main = el("main", "main");
   main.id = "outlet";
-  shell.append(top, main);
+  const tabs = el("nav", "tabbar");
+  tabs.id = "tabbar";
+  tabs.setAttribute("aria-label", "Seções");
+  shell.append(top, main, tabs);
   app.append(shell);
+  mobileWas = isMobile();
+  window.addEventListener("resize", () => {
+    const next = isMobile();
+    if (next === mobileWas) return;
+    mobileWas = next;
+    draw();
+  });
+  shell.addEventListener("pointerdown", onMobilePointerDown);
+  shell.addEventListener("pointerup", onMobilePointerUp);
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
     void syncWakeLock();
@@ -172,7 +193,7 @@ function handlePlainKey(event: KeyboardEvent) {
     return;
   }
   if (event.key === "s" || event.key === "S") {
-    if (event.repeat || !readingSong() || user.scrollMode !== "continuous") return;
+    if (event.repeat || !readingSong() || (!isMobile() && user.scrollMode !== "continuous")) return;
     event.preventDefault();
     setAutoScroll(!autoScroll);
     return;
@@ -197,11 +218,12 @@ function handlePlainKey(event: KeyboardEvent) {
     return;
   }
   if (event.key === "1" || event.key === "2" || event.key === "3") {
+    if (isMobile()) return;
     event.preventDefault();
     setColumns(Number(event.key));
     return;
   }
-  if (!readingSong() || user.scrollMode !== "pages") return;
+  if (!readingSong() || isMobile() || user.scrollMode !== "pages") return;
   if (event.key === "ArrowUp" || event.key === "PageUp") {
     event.preventDefault();
     page = Math.max(0, page - 1);
@@ -291,29 +313,40 @@ function draw() {
   if (!route.startsWith("song/")) {
     repaintReader = null;
     setAutoScroll(false);
-    metronome.stop();
+    if (route !== "metronome") metronome.stop();
   }
+  if (route !== "tuner") tuner.stop();
+  document.querySelector(".shell")?.classList.toggle("mobile", isMobile());
   const artist = route.startsWith("artist/");
   const reading = route.startsWith("song/");
   outlet.classList.toggle("reader-main", reading);
   outlet.classList.toggle("artist-page", artist);
   document.querySelector(".shell")?.classList.toggle("artist", artist);
   document.querySelector(".shell")?.classList.toggle("reader", reading);
-  updateToolbar(route);
+  if (isMobile()) updateMobileChrome(route);
+  else updateToolbar(route);
   window.scrollTo(0, 0);
   outlet.replaceChildren();
   const [head, ...rest] = route.split("/");
   const id = decodeURIComponent(rest.join("/"));
-  if (!head) drawHome(outlet);
+  const mobileOnly = head === "artists" || head === "search" || head === "settings" || head === "metronome" || head === "tuner";
+  if (!head || (mobileOnly && !isMobile())) drawHome(outlet);
   else if (head === "recents") drawCollection(outlet, "Recentes", recentSongs(data, user), true);
   else if (head === "favorites") drawCollection(outlet, "Favoritos", songList(data, user.favorites), false);
   else if (head === "artist") drawArtist(outlet, Number(id));
   else if (head === "playlist") drawPlaylist(outlet, Number(id));
+  else if (head === "artists") drawArtists(outlet);
+  else if (head === "search") drawSearch(outlet);
+  else if (head === "settings") drawSettings(outlet);
+  else if (head === "metronome") drawMetronomePage(outlet);
+  else if (head === "tuner") drawTuner(outlet);
   else if (head === "song") {
     drawReader(outlet, id).catch((error: unknown) => {
       outlet.replaceChildren(p(error instanceof Error ? error.message : "Não foi possível abrir a cifra."));
     });
   } else drawHome(outlet);
+  const nested = head === "recents" || head === "favorites" || head === "artist" || head === "playlist";
+  if (isMobile() && nested) outlet.prepend(mobileBack());
 }
 
 function updateToolbar(route: string) {
@@ -558,13 +591,19 @@ function spotRow(title: string, subtitle: string, icon: IconName | null, onClick
 
 function drawHome(outlet: HTMLElement) {
   const recents = recentSongs(data, user);
-  const favorites = songList(data, user.favorites).slice(0, 6);
+  const favorites = songList(data, user.favorites).slice(0, isMobile() ? 4 : 6);
   const artists = recentArtists(data, user).slice(0, 10);
   const title = document.createElement("h1");
   title.className = "library-title";
   title.textContent = "Biblioteca";
   const stack = el("div", "stack");
-  stack.append(title);
+  if (isMobile()) {
+    const head = el("div", "mobile-head");
+    head.append(title, glassButton("search", "Buscar", () => navigate("search")));
+    stack.append(head);
+  } else {
+    stack.append(title);
+  }
   if (!recents.length && !favorites.length && !data.index.artists.length) {
     stack.append(p("Nenhuma cifra salva ainda."));
     stack.append(playlistSection());
@@ -929,6 +968,10 @@ async function drawReader(outlet: HTMLElement, songId: string) {
   if (decodeURIComponent(location.hash.replace(/^#\/?song\//, "")) !== songId) return;
   user.accessedAt[songId] = Date.now() / 1000;
   saveUser(user);
+  if (isMobile()) {
+    mobileTabsHidden = true;
+    controlsOpen = false;
+  }
   repaintReader = paint;
   paint();
 
@@ -937,8 +980,9 @@ async function drawReader(outlet: HTMLElement, songId: string) {
     outlet.replaceChildren();
     const prefs = songPrefs(user, song.id);
     const body = el("div", "reader-body");
+    const viewUser = isMobile() ? { ...user, scrollMode: "continuous" as const, columnCount: 1 } : user;
     pageCount = renderSong(body, song, {
-      user,
+      user: viewUser,
       shapeIndex,
       page,
       onShape: (name, delta) => {
@@ -947,7 +991,16 @@ async function drawReader(outlet: HTMLElement, songId: string) {
     });
     page = Math.min(page, Math.max(0, pageCount - 1));
     outlet.append(body);
-    if (user.scrollMode === "pages") outlet.append(pageChrome());
+    if (viewUser.scrollMode === "pages") outlet.append(pageChrome());
+    if (isMobile()) {
+      outlet.append(readerFab());
+      body.addEventListener("click", (event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest(".chord, .diagram, button, a, .reader-fab, .inspector, .performance")) return;
+        mobileTabsHidden = !mobileTabsHidden;
+        updateMobileChrome(location.hash.replace(/^#\/?/, ""));
+      });
+    }
     if (controlsOpen) outlet.append(inspector(song, prefs, paint));
     const index = queue?.ids.indexOf(song.id) ?? -1;
     if (queue && index >= 0 && queue.ids.length > 1) outlet.append(performanceBar(index));
@@ -1298,7 +1351,7 @@ function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint:
       paint();
     },
   )));
-  zone.append(labeled("Página", segmented(
+  if (!isMobile()) zone.append(labeled("Página", segmented(
     [["Páginas", "pages"], ["Scroll", "continuous"]],
     user.scrollMode,
     (value) => {
@@ -1309,7 +1362,7 @@ function leitura(song: SongDocument, prefs: ReturnType<typeof songPrefs>, paint:
       paint();
     },
   )));
-  if (user.scrollMode === "pages") {
+  if (!isMobile() && user.scrollMode === "pages") {
     zone.append(labeled("Colunas", segmented(
       [["1", "1"], ["2", "2"], ["3", "3"]],
       String(user.columnCount),
@@ -1402,6 +1455,7 @@ function readerFooter(song: SongDocument, paint: () => void): HTMLElement {
     presetButton("Palco", "mic", "Só acordes, sem diagramas, tela ligada", () => applyPreset(song, true, paint)),
   );
   footer.append(presets, keepAwakeRow(paint));
+  if (isMobile()) footer.append(mobileSongActions(song, paint));
   return footer;
 }
 
@@ -1476,7 +1530,7 @@ function fillAutoScroll(button: HTMLButtonElement) {
 }
 
 function setAutoScroll(on: boolean) {
-  autoScroll = on && user.scrollMode === "continuous";
+  autoScroll = on && (isMobile() || user.scrollMode === "continuous");
   window.clearInterval(autoTimer);
   const button = document.querySelector<HTMLButtonElement>("[data-autoscroll]");
   if (button) fillAutoScroll(button);
@@ -2131,5 +2185,465 @@ function instrumentIcon(id: number): HTMLElement | SVGSVGElement {
     return svg;
   }
   return svg;
+}
+
+function isMobile(): boolean {
+  return window.innerWidth < 700;
+}
+
+function updateMobileChrome(route: string) {
+  const toolbar = document.querySelector<HTMLElement>("#toolbar");
+  toolbar?.replaceChildren();
+  document.querySelector(".spotlight-scrim")?.remove();
+  document.querySelector(".help-scrim")?.remove();
+  const reading = route.startsWith("song/");
+  const head = route.split("/")[0] ?? "";
+  if (!reading) mobileTab = tabFor(head);
+  const shell = document.querySelector(".shell");
+  shell?.classList.toggle("tabs-hidden", reading && mobileTabsHidden);
+  const tabs = document.querySelector<HTMLElement>("#tabbar");
+  if (!tabs) return;
+  tabs.replaceChildren();
+  const items: [string, IconName, string][] = [
+    ["", "house-fill", "Biblioteca"],
+    ["artists", "artists", "Artistas"],
+    ["tuner", "tuner", "Afinador"],
+    ["metronome", "metronome", "Metrônomo"],
+    ["settings", "settings", "Configurações"],
+  ];
+  for (const [path, icon, label] of items) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tab";
+    button.setAttribute("aria-label", label);
+    if (path === mobileTab) button.setAttribute("aria-current", "page");
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    button.append(appIcon(icon), caption);
+    button.addEventListener("click", () => {
+      if (path === "tuner") metronome.stop();
+      navigate(path);
+    });
+    tabs.append(button);
+  }
+}
+
+function tabFor(head: string): string {
+  if (head === "artists" || head === "tuner" || head === "metronome" || head === "settings") return head;
+  return "";
+}
+
+function mobileBack(): HTMLElement {
+  const row = el("div", "mobile-back");
+  row.append(iconButton("back", "Voltar", () => history.back()));
+  return row;
+}
+
+function onMobilePointerDown(event: PointerEvent) {
+  if (!isMobile()) return;
+  gestureOrigin = { x: event.clientX, y: event.clientY };
+}
+
+function onMobilePointerUp(event: PointerEvent) {
+  if (!isMobile() || !gestureOrigin) return;
+  const dx = event.clientX - gestureOrigin.x;
+  const dy = event.clientY - gestureOrigin.y;
+  const startX = gestureOrigin.x;
+  gestureOrigin = null;
+  if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(dy)) return;
+  if (readingSong() && startX > window.innerWidth - 28 && dx < -44 && !controlsOpen) {
+    controlsOpen = true;
+    dismissControlsTip();
+    repaintReader?.();
+    return;
+  }
+  if (startX > 28 || dx < 44) return;
+  if (controlsOpen) {
+    controlsOpen = false;
+    repaintReader?.();
+    return;
+  }
+  const head = location.hash.replace(/^#\/?/, "").split("/")[0] ?? "";
+  if (head === "song" || head === "search" || head === "recents" || head === "favorites" || head === "artist" || head === "playlist") {
+    history.back();
+  }
+}
+
+function readerFab(): HTMLElement {
+  const wrap = el("div", "reader-fab");
+  wrap.append(glassButton("sliders", "Controles da cifra", () => {
+    controlsOpen = true;
+    dismissControlsTip();
+    repaintReader?.();
+  }));
+  if (!localStorage.getItem("hasSeenReaderControlsTip")) {
+    const tip = document.createElement("button");
+    tip.type = "button";
+    tip.className = "reader-tip";
+    tip.textContent = "Controles: tom, metrônomo, favoritos";
+    tip.addEventListener("click", () => {
+      dismissControlsTip();
+      tip.remove();
+    });
+    wrap.append(tip);
+  }
+  return wrap;
+}
+
+function dismissControlsTip() {
+  localStorage.setItem("hasSeenReaderControlsTip", "1");
+  document.querySelector(".reader-tip")?.remove();
+}
+
+function mobileSongActions(song: SongDocument, paint: () => void): HTMLElement {
+  const box = el("div", "mobile-song-actions");
+  const note = document.createElement("textarea");
+  note.rows = 2;
+  note.placeholder = "Nota (ex.: entrar baixo no refrão)";
+  note.value = user.notes[song.id] ?? "";
+  note.addEventListener("input", () => {
+    user.notes[song.id] = note.value;
+    saveUser(user);
+  });
+  const share = document.createElement("button");
+  share.type = "button";
+  share.className = "settings-action";
+  share.textContent = "Compartilhar cifra (texto)";
+  share.addEventListener("click", () => {
+    const prefs = songPrefs(user, song.id);
+    const text = songText(song, prefs.transpose, user.simplifyChords);
+    if (navigator.share) void navigator.share({ text, title: song.title });
+    else void navigator.clipboard?.writeText(text);
+  });
+  box.append(note, share);
+  void paint;
+  return box;
+}
+
+function drawArtists(outlet: HTMLElement) {
+  const stack = el("div", "stack");
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Artistas";
+  stack.append(title);
+  if (!data.index.artists.length) {
+    stack.append(p("Os artistas das cifras salvas aparecem aqui."));
+    outlet.append(stack);
+    return;
+  }
+  const names = letters(data.index.artists.map((artist) => artist.name));
+  const listHost = el("div");
+  const paint = () => {
+    const shown = mobileArtistLetter
+      ? data.index.artists.filter((artist) => initialLetter(artist.name) === mobileArtistLetter)
+      : recentArtists(data, user);
+    listHost.replaceChildren(shown.length ? artistRows(shown) : p("Nenhum artista começa com essa letra."));
+  };
+  stack.append(letterBar(names, mobileArtistLetter, (letter) => {
+    mobileArtistLetter = letter;
+    draw();
+  }, "Recentes", true), listHost);
+  outlet.append(stack);
+  paint();
+}
+
+function drawSearch(outlet: HTMLElement) {
+  const stack = el("div", "stack");
+  const head = el("div", "mobile-head");
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Buscar";
+  head.append(iconButton("back", "Voltar", () => history.back()), title);
+  const field = el("div", "list-search");
+  field.append(svgIcon("search"));
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "Músicas, artistas ou link";
+  input.setAttribute("aria-label", "Buscar");
+  const hits = el("div", "search-hits");
+  input.addEventListener("input", () => fillMobileSearch(hits, input.value));
+  field.append(input);
+  stack.append(head, field, hits);
+  outlet.append(stack);
+  queueMicrotask(() => input.focus());
+}
+
+function fillMobileSearch(hits: HTMLElement, query: string) {
+  hits.replaceChildren();
+  const folded = fold(query);
+  if (!folded) return;
+  const songs = searchSongs(data, query);
+  const artists = data.index.artists.filter((artist) => fold(artist.name).includes(folded));
+  if (!songs.length && !artists.length) {
+    hits.append(p("Nenhum resultado"));
+    return;
+  }
+  if (artists.length || songs.length) {
+    const label = el("p", "spot-label");
+    label.textContent = "Biblioteca";
+    hits.append(label);
+  }
+  for (const artist of artists) {
+    hits.append(libraryRow({
+      title: artist.name,
+      subtitle: "Artista",
+      cover: artist,
+      open: () => navigate(`artist/${artist.id}`),
+    }));
+  }
+  for (const song of songs) {
+    hits.append(libraryRow({
+      title: song.title,
+      subtitle: song.artist,
+      cover: artistOf(song),
+      open: () => openSong(song.id),
+    }));
+  }
+}
+
+function drawSettings(outlet: HTMLElement) {
+  const stack = el("div", "stack settings-page");
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Configurações";
+  stack.append(title);
+  stack.append(settingsGroup("Exibição", [
+    switchRow("Ocultar diagramas", user.hideDiagrams, () => {
+      user.hideDiagrams = !user.hideDiagrams;
+      saveUser(user);
+      draw();
+    }),
+    switchRow("Ocultar cifra", user.hideChords, () => {
+      user.hideChords = !user.hideChords;
+      if (user.hideChords) user.contentMode = "full";
+      saveUser(user);
+      draw();
+    }),
+    switchRow("Só acordes", user.contentMode === "chords" && !user.hideChords, () => {
+      const on = user.contentMode === "chords" && !user.hideChords;
+      user.hideChords = false;
+      user.contentMode = on ? "full" : "chords";
+      saveUser(user);
+      draw();
+    }),
+    switchRow("Ocultar tablaturas", user.hideTablature, () => {
+      user.hideTablature = !user.hideTablature;
+      saveUser(user);
+      draw();
+    }),
+    switchRow("Acordes simplificados", user.simplifyChords, () => {
+      user.simplifyChords = !user.simplifyChords;
+      saveUser(user);
+      draw();
+    }),
+  ]));
+  const screen = settingsGroup("Tela", [
+    switchRow("Manter tela ligada", user.keepAwake, () => {
+      user.keepAwake = !user.keepAwake;
+      saveUser(user);
+      void syncWakeLock();
+      draw();
+    }),
+  ]);
+  screen.append(p("Impede que a tela hiberne enquanto a página estiver em primeiro plano."));
+  stack.append(screen);
+  const backup = document.createElement("button");
+  backup.type = "button";
+  backup.className = "settings-action";
+  backup.textContent = "Exportar backup";
+  backup.addEventListener("click", exportBackup);
+  stack.append(settingsGroup("Biblioteca", [backup]));
+  const help = settingsGroup("Ajuda", []);
+  help.append(p("Na cifra, o botão de controles no canto superior direito abre tom, metrônomo e favoritos. A biblioteca desta página é a cópia exportada do Mac."));
+  stack.append(help);
+  outlet.append(stack);
+}
+
+function settingsGroup(title: string, rows: HTMLElement[]): HTMLElement {
+  const group = el("div", "settings-group");
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const box = el("div", "settings-box");
+  for (const row of rows) box.append(row);
+  group.append(heading, box);
+  return group;
+}
+
+function exportBackup() {
+  const payload = {
+    favorites: user.favorites,
+    playlists: user.playlists,
+    notes: user.notes,
+    prefs: user.prefs,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "cifras-backup.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function drawMetronomePage(outlet: HTMLElement) {
+  const page = el("div", "metro-page");
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Metrônomo";
+  const bpm = document.createElement("b");
+  bpm.className = "bpm-value metro-bpm";
+  bpm.textContent = String(user.metronomeBPM);
+  const unit = el("span", "muted");
+  unit.textContent = "BPM";
+  const dots = el("div", "beat-dots");
+  renderBeatDots(dots);
+  const meter = el("div", "meter");
+  const fewer = stepButton("minus", "Menos batidas", () => setBeats(user.metronomeBeats - 1, () => draw()), "xs");
+  const more = stepButton("plus", "Mais batidas", () => setBeats(user.metronomeBeats + 1, () => draw()), "xs");
+  const signature = document.createElement("b");
+  signature.textContent = `${user.metronomeBeats}/4`;
+  fewer.disabled = user.metronomeBeats <= 1;
+  more.disabled = user.metronomeBeats >= 8;
+  meter.append(fewer, signature, more);
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "tempo-play metro-play";
+  play.addEventListener("click", () => {
+    metronome.toggle();
+    syncMetronomeView();
+  });
+  syncTempoPlay(play);
+  const controls = el("div", "metro-controls");
+  controls.append(meter, play);
+  const sliderRow = el("div", "tempo-slider");
+  const down = stepButton("minus", "Diminuir BPM", () => setBPM(user.metronomeBPM - 1), "sm");
+  const up = stepButton("plus", "Aumentar BPM", () => setBPM(user.metronomeBPM + 1), "sm");
+  const slider = trackInput("40", "240", "1", String(user.metronomeBPM));
+  slider.classList.add("bpm-slider");
+  slider.setAttribute("aria-label", "BPM");
+  down.disabled = user.metronomeBPM <= 40;
+  up.disabled = user.metronomeBPM >= 240;
+  slider.addEventListener("input", () => setBPM(Number(slider.value)));
+  sliderRow.append(down, slider, up);
+  const tap = document.createElement("button");
+  tap.type = "button";
+  tap.className = "tap-tempo";
+  tap.append(tapGlyph(), document.createTextNode("Tap tempo"));
+  tap.addEventListener("click", () => {
+    const next = metronome.tap();
+    if (next != null) setBPM(next);
+  });
+  page.append(title, bpm, unit, dots, controls, sliderRow, tap);
+  outlet.append(page);
+}
+
+const GUITAR_STRINGS = [
+  { note: "E", octave: 2, semitone: 4 },
+  { note: "A", octave: 2, semitone: 9 },
+  { note: "D", octave: 3, semitone: 2 },
+  { note: "G", octave: 3, semitone: 7 },
+  { note: "B", octave: 3, semitone: 11 },
+  { note: "E", octave: 4, semitone: 4 },
+];
+
+function drawTuner(outlet: HTMLElement) {
+  metronome.stop();
+  const page = el("div", "tuner-page");
+  const title = document.createElement("h1");
+  title.className = "library-title";
+  title.textContent = "Afinador";
+  const gauge = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  gauge.setAttribute("class", "tuner-gauge");
+  gauge.setAttribute("viewBox", "0 0 280 160");
+  gauge.innerHTML = `
+    <path d="M30 140 A110 110 0 0 1 250 140" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="10" stroke-linecap="round"/>
+    <path d="M118 36 A110 110 0 0 1 162 36" fill="none" stroke="rgba(74,222,128,0.35)" stroke-width="10" stroke-linecap="round"/>
+    <line class="tuner-needle" x1="140" y1="140" x2="140" y2="48" stroke="rgba(255,255,255,0.7)" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="140" cy="140" r="7" fill="rgba(255,255,255,0.7)"/>
+    <text x="28" y="156" fill="rgba(255,255,255,0.55)" font-size="16">♭</text>
+    <text x="240" y="156" fill="rgba(255,255,255,0.55)" font-size="16">♯</text>
+  `;
+  const note = document.createElement("b");
+  note.className = "tuner-note";
+  const status = el("p", "tuner-status");
+  const pitch = el("p", "tuner-pitch");
+  const hint = el("p", "muted");
+  hint.dataset.tunerHint = "true";
+  const strings = el("div", "tuner-strings");
+  for (const string of GUITAR_STRINGS) {
+    const id = `${string.note}${string.octave}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tuner-string";
+    button.dataset.string = id;
+    button.setAttribute("aria-label", `Corda ${string.note} ${string.octave}`);
+    button.innerHTML = `<strong>${string.note}</strong><span>${string.octave}</span>`;
+    button.addEventListener("click", () => {
+      tunerString = tunerString === id ? null : id;
+      paintTuner();
+    });
+    strings.append(button);
+  }
+  page.append(title, gauge, note, status, pitch, hint, strings);
+  outlet.append(page);
+  void tuner.start();
+  paintTuner();
+}
+
+function paintTuner() {
+  const page = document.querySelector<HTMLElement>(".tuner-page");
+  if (!page) return;
+  const reading = tuner.reading;
+  const target = GUITAR_STRINGS.find((string) => `${string.note}${string.octave}` === tunerString);
+  const cents = target && reading.frequency != null
+    ? centsFrom(reading.frequency, stringFrequency(target.semitone, target.octave))
+    : reading.cents;
+  const inTune = reading.hasSignal && Math.abs(cents) <= 8;
+  const position = reading.hasSignal ? Math.max(-1, Math.min(1, cents / 50)) : 0;
+  const note = page.querySelector<HTMLElement>(".tuner-note");
+  const status = page.querySelector<HTMLElement>(".tuner-status");
+  const pitch = page.querySelector<HTMLElement>(".tuner-pitch");
+  const hint = page.querySelector<HTMLElement>("[data-tuner-hint]");
+  const needle = page.querySelector<SVGLineElement>(".tuner-needle");
+  if (note) {
+    note.textContent = reading.noteName;
+    note.classList.toggle("in-tune", inTune);
+    note.classList.toggle("heard", reading.hasSignal);
+  }
+  if (status) {
+    status.textContent = tuner.permissionDenied
+      ? tuner.errorMessage
+      : !tuner.running
+        ? "Iniciando microfone"
+        : !reading.hasSignal
+          ? "Toque uma corda"
+          : inTune
+            ? "No tom"
+            : cents < 0
+              ? "Aumente a frequência"
+              : "Diminua a frequência";
+    status.classList.toggle("in-tune", inTune);
+  }
+  if (pitch) {
+    pitch.textContent = reading.hasSignal && reading.frequency != null && reading.octave != null
+      ? `${reading.noteName}${reading.octave}  ·  ${reading.frequency.toFixed(1)} Hz`
+      : "— Hz";
+  }
+  if (hint) hint.textContent = target ? `Alvo ${target.note}${target.octave}` : "Toque uma corda para fixar o alvo";
+  if (needle) {
+    const angle = (-90 + position * 90) * (Math.PI / 180);
+    needle.setAttribute("x2", String(140 + Math.cos(angle) * 92));
+    needle.setAttribute("y2", String(140 + Math.sin(angle) * 92));
+    needle.setAttribute("stroke", inTune ? "#4ade80" : reading.hasSignal ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.35)");
+  }
+  for (const button of page.querySelectorAll<HTMLButtonElement>(".tuner-string")) {
+    const id = button.dataset.string ?? "";
+    const string = GUITAR_STRINGS.find((item) => `${item.note}${item.octave}` === id);
+    const selected = tunerString === id;
+    const matches = !tunerString && reading.hasSignal && reading.noteName === string?.note && reading.octave === string?.octave;
+    const close = Boolean(selected && string && reading.frequency != null && Math.abs(centsFrom(reading.frequency, stringFrequency(string.semitone, string.octave))) <= 8);
+    button.classList.toggle("on", selected || matches || close);
+    button.classList.toggle("target", selected && !close);
+  }
 }
 
