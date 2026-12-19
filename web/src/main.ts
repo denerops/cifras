@@ -87,7 +87,9 @@ function renderShell() {
   const tabs = el("nav", "tabbar");
   tabs.id = "tabbar";
   tabs.setAttribute("aria-label", "Seções");
-  shell.append(top, main, tabs);
+  const topEdge = el("div", "mobile-top-edge");
+  topEdge.setAttribute("aria-hidden", "true");
+  shell.append(top, main, tabs, topEdge);
   app.append(shell);
   mobileWas = isMobile();
   window.addEventListener("resize", () => {
@@ -1108,21 +1110,6 @@ function mobileControls(song: SongDocument, prefs: ReturnType<typeof songPrefs>,
     controlsExpanded = !controlsExpanded;
     sheet.classList.toggle("expanded", controlsExpanded);
   });
-  let dragStart = 0;
-  grabber.addEventListener("pointerdown", (event) => {
-    dragStart = event.clientY;
-    grabber.setPointerCapture(event.pointerId);
-  });
-  grabber.addEventListener("pointerup", (event) => {
-    const dy = event.clientY - dragStart;
-    if (dy < -36) controlsExpanded = true;
-    else if (dy > 48 && controlsExpanded) controlsExpanded = false;
-    else if (dy > 72) {
-      closeMobileControls(paint);
-      return;
-    }
-    sheet.classList.toggle("expanded", controlsExpanded);
-  });
 
   const bar = el("div", "ios-sheet-bar");
   const title = document.createElement("strong");
@@ -1148,8 +1135,127 @@ function mobileControls(song: SongDocument, prefs: ReturnType<typeof songPrefs>,
     })]),
   );
   sheet.append(grabber, bar, form);
+  bindControlsSheetDrag(sheet, form, paint);
   scrim.append(sheet);
   return scrim;
+}
+
+function bindControlsSheetDrag(
+  sheet: HTMLElement,
+  form: HTMLElement,
+  paint: () => void,
+) {
+  let pointerId = -1;
+  let startY = 0;
+  let startHeight = 0;
+  let startScroll = 0;
+  let dragging = false;
+  let suppressClick = false;
+  let mode: "none" | "sheet" | "scroll" = "none";
+
+  const mediumHeight = () => Math.min(window.innerHeight * 0.52, 520);
+  const largeHeight = () => Math.min(window.innerHeight * 0.92, 860);
+
+  const capture = (id: number) => {
+    try {
+      if (!sheet.hasPointerCapture(id)) sheet.setPointerCapture(id);
+    } catch {
+      // Pointer capture needs an active pointer; keep dragging without it.
+    }
+  };
+
+  const ownsSheet = (dy: number) => {
+    if (mode === "sheet" || dragging) return true;
+    const expanded = sheet.classList.contains("expanded");
+    const atTop = form.scrollTop <= 0;
+    if (!expanded) return true;
+    return atTop && dy > 0;
+  };
+
+  const beginSheetDrag = (clientY: number) => {
+    dragging = true;
+    mode = "sheet";
+    sheet.classList.add("dragging");
+    const dy = clientY - startY;
+    const next = Math.min(largeHeight(), Math.max(96, startHeight - dy));
+    sheet.style.height = `${next}px`;
+    form.scrollTop = startScroll;
+  };
+
+  sheet.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".ios-ok, input, textarea, .track")) {
+      pointerId = -1;
+      mode = "none";
+      dragging = false;
+      return;
+    }
+    pointerId = event.pointerId;
+    startY = event.clientY;
+    startHeight = sheet.getBoundingClientRect().height;
+    startScroll = form.scrollTop;
+    dragging = false;
+    suppressClick = false;
+    mode = target.closest(".ios-grabber, .ios-sheet-bar") ? "sheet" : "scroll";
+  });
+
+  sheet.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pointerId || mode === "none") return;
+    const dy = event.clientY - startY;
+    if (!dragging && Math.abs(dy) < 8) return;
+    if (!ownsSheet(dy)) return;
+    beginSheetDrag(event.clientY);
+    capture(event.pointerId);
+    event.preventDefault();
+  }, { passive: false });
+
+  sheet.addEventListener("touchmove", (event) => {
+    if (mode === "none" || event.touches.length !== 1) return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".ios-ok, input, textarea, .track")) return;
+    const touch = event.touches[0];
+    const dy = touch.clientY - startY;
+    if (!dragging && Math.abs(dy) < 8) return;
+    if (!ownsSheet(dy)) return;
+    beginSheetDrag(touch.clientY);
+    event.preventDefault();
+  }, { passive: false });
+
+  const finish = (event: PointerEvent) => {
+    if (event.pointerId !== pointerId) return;
+    pointerId = -1;
+    if (!dragging) {
+      mode = "none";
+      return;
+    }
+    beginSheetDrag(event.clientY);
+    const height = sheet.getBoundingClientRect().height;
+    sheet.classList.remove("dragging");
+    sheet.style.height = "";
+    dragging = false;
+    mode = "none";
+    suppressClick = true;
+    window.setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+    const medium = mediumHeight();
+    const large = largeHeight();
+    if (height < medium * 0.75) {
+      closeMobileControls(paint);
+      return;
+    }
+    controlsExpanded = height >= (medium + large) / 2;
+    sheet.classList.toggle("expanded", controlsExpanded);
+  };
+  sheet.addEventListener("pointerup", finish);
+  sheet.addEventListener("pointercancel", finish);
+  sheet.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 }
 
 function closeMobileControls(paint: () => void) {
