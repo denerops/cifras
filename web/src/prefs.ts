@@ -45,7 +45,7 @@ function seed(index: LibraryIndex): UserState {
     notes: { ...index.notes },
     accessedAt,
     hideChords: false,
-    hideDiagrams: false,
+    hideDiagrams: true,
     simplifyChords: false,
     columnCount: 2,
     fontSize: 15,
@@ -63,6 +63,7 @@ function seed(index: LibraryIndex): UserState {
 }
 
 function normalize(state: UserState): UserState {
+  if (state.hideDiagrams == null) state.hideDiagrams = true;
   if (!state.contentMode) state.contentMode = "full";
   if (state.scrollSpeed == null) state.scrollSpeed = 1;
   if (state.hideTablature == null) state.hideTablature = false;
