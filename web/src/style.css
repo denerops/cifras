@@ -1084,6 +1084,25 @@ body:has(.shell.reader) { background: var(--reader); }
   padding: calc(8px + env(safe-area-inset-top)) 16px 96px;
 }
 .shell.mobile .library-title { font-size: 34px; line-height: 41px; letter-spacing: 0.01em; }
+/* Home text sizes mirror the iOS text styles: title3/body/callout/subheadline/caption. */
+.shell.mobile .continue strong { font-size: 20px; line-height: 25px; }
+.shell.mobile .continue .muted { font-size: 15px; line-height: 20px; }
+.shell.mobile .continue .kicker { font-size: 12px; line-height: 16px; }
+.shell.mobile .continue .chevron .sf-glyph { width: 17px; height: 17px; }
+.shell.mobile .card strong { font-size: 16px; line-height: 21px; }
+.shell.mobile .card .muted { font-size: 12px; line-height: 16px; }
+.shell.mobile .heart-mark .sf-glyph { width: 12px; height: 12px; }
+.shell.mobile .row:not(.compact) strong { font-size: 17px; line-height: 22px; }
+.shell.mobile .row:not(.compact) .muted { font-size: 15px; line-height: 20px; }
+.shell.mobile .section-title > button .sf-glyph { width: 12px; height: 12px; }
+.shell.mobile .playlist-chip strong { font-size: 16px; line-height: 21px; }
+.shell.mobile .playlist-chip .muted { font-size: 12px; line-height: 16px; }
+.shell.mobile .empty-playlists .playlist-chip { width: min(220px, 100%); }
+.shell.mobile .empty-playlists p { font-size: 16px; line-height: 21px; color: var(--muted); }
+.shell.mobile .section-title .pill { font-size: 11px; padding-top: 6px; padding-bottom: 6px; }
+.shell.mobile .section-title .pill.wide { padding-inline: 10px; }
+.shell.mobile .letters { gap: 6px; }
+@media (max-width: 371px) { .shell.mobile .playlist-grid { grid-template-columns: 1fr; } }
 .shell.mobile .home-split { grid-template-columns: 1fr; gap: 22px; }
 .shell.mobile .fav-grid { grid-template-columns: 1fr; }
 .shell.mobile .narrow { width: 100%; padding-inline: 0; }
