@@ -1063,7 +1063,18 @@ body:has(.shell.reader) { background: var(--reader); }
 
 .tabbar { display: none; }
 .mobile-top-edge { display: none; }
-.shell.mobile { min-height: 100dvh; }
+.shell.mobile {
+  min-height: 100dvh;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.shell.mobile input,
+.shell.mobile textarea,
+.shell.mobile [contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
 .shell.mobile .mobile-top-edge {
   display: block;
   position: fixed;
