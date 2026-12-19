@@ -2957,25 +2957,26 @@ function drawSettings(outlet: HTMLElement) {
       draw();
     }),
   ]));
-  const screen = settingsGroup("Tela", [
+  stack.append(settingsGroup("Tela", [
     switchRow("Manter tela ligada", user.keepAwake, () => {
       user.keepAwake = !user.keepAwake;
       saveUser(user);
       void syncWakeLock();
       draw();
     }),
-  ]);
-  screen.append(p("Impede que a tela hiberne enquanto a página estiver em primeiro plano."));
-  stack.append(screen);
+    p("Impede que a tela hiberne enquanto a página estiver em primeiro plano."),
+  ]));
   const backup = document.createElement("button");
   backup.type = "button";
   backup.className = "settings-action";
-  backup.textContent = "Exportar backup";
+  const backupIcon = el("span", "settings-action-icon");
+  backupIcon.append(appIcon("share"));
+  backup.append(backupIcon, document.createTextNode("Exportar backup"));
   backup.addEventListener("click", exportBackup);
   stack.append(settingsGroup("Biblioteca", [backup]));
-  const help = settingsGroup("Ajuda", []);
-  help.append(p("Na cifra, o botão de controles no canto superior direito abre tom, metrônomo e favoritos. A biblioteca desta página é a cópia exportada do Mac."));
-  stack.append(help);
+  stack.append(settingsGroup("Ajuda", [
+    p("Na cifra, o botão de controles no canto superior direito abre tom, metrônomo e favoritos. A biblioteca desta página é a cópia exportada do Mac."),
+  ]));
   outlet.append(stack);
 }
 
