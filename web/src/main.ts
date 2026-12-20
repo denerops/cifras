@@ -605,7 +605,7 @@ function spotRow(title: string, subtitle: string, icon: IconName | null, onClick
 function drawHome(outlet: HTMLElement) {
   const recents = recentSongs(data, user);
   const favorites = songList(data, user.favorites).slice(0, isMobile() ? 4 : 6);
-  const artists = recentArtists(data, user).slice(0, 10);
+  const artists = recentArtists(data, user).slice(0, 9);
   const title = document.createElement("h1");
   title.className = "library-title";
   title.textContent = "Biblioteca";
@@ -632,13 +632,11 @@ function drawHome(outlet: HTMLElement) {
     block.append(grid);
     stack.append(block);
   }
-  const split = el("div", "home-split");
-  const recentCol = el("div");
-  recentCol.append(chevronHeader("Recentes", "recents"), songListRows(recents.slice(0, 10), (song) => openSong(song.id)));
-  const artistCol = el("div");
-  artistCol.append(artistHeader(null), artistRows(artists));
-  split.append(recentCol, artistCol);
-  stack.append(split, playlistSection());
+  const recentSection = el("div", "home-section");
+  recentSection.append(chevronHeader("Recentes", "recents"), songListRows(recents.slice(0, 9), (song) => openSong(song.id)));
+  const artistSection = el("div", "home-section");
+  artistSection.append(artistHeader(null), artistRows(artists));
+  stack.append(recentSection, artistSection, playlistSection());
   outlet.append(stack);
 }
 
@@ -2292,21 +2290,66 @@ function artistRows(artists: Artist[]): HTMLElement {
   return list;
 }
 
+let homeArtistGenre: string | null = null;
+
+function artistGenres(): string[] {
+  const genres = new Set<string>();
+  for (const artist of data.index.artists) {
+    if (artist.genre) genres.add(artist.genre);
+  }
+  return [...genres].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+function homeArtistsFiltered(letter: string | null): Artist[] {
+  const pool = letter
+    ? data.index.artists.filter((artist) => initialLetter(artist.name) === letter)
+    : recentArtists(data, user);
+  const byGenre = homeArtistGenre ? pool.filter((artist) => artist.genre === homeArtistGenre) : pool;
+  return byGenre.slice(0, 9);
+}
+
 function artistHeader(selected: string | null): HTMLElement {
-  const header = el("div", "section-title");
+  const header = el("div", "section-title artist-title");
   const title = document.createElement("h2");
   title.textContent = "Artistas";
   header.append(title);
-  const names = letters(data.index.artists.map((artist) => artist.name));
-  header.append(letterBar(names, selected, (letter) => {
+  const apply = (letter: string | null) => {
     const col = header.parentElement;
     if (!col) return;
-    const shown = letter
-      ? data.index.artists.filter((artist) => initialLetter(artist.name) === letter).slice(0, 10)
-      : recentArtists(data, user).slice(0, 10);
-    col.querySelector(":scope > .rows")?.replaceWith(artistRows(shown));
+    const shown = homeArtistsFiltered(letter);
+    let rows: HTMLElement;
+    if (shown.length) {
+      rows = artistRows(shown);
+    } else {
+      rows = el("div", "rows");
+      rows.append(unavailable("artists", "Nenhum artista", "Nenhum artista nesse estilo e letra.", "mid"));
+    }
+    col.querySelector(":scope > .rows")?.replaceWith(rows);
     header.replaceWith(artistHeader(letter));
-  }));
+  };
+  const genres = artistGenres();
+  if (genres.length) {
+    const genreRow = el("div", "artist-genres");
+    const all = button("Todos", () => {
+      homeArtistGenre = null;
+      apply(selected);
+    });
+    all.className = pillClass("Todos", false);
+    all.setAttribute("aria-pressed", homeArtistGenre === null ? "true" : "false");
+    genreRow.append(all);
+    for (const genre of genres) {
+      const node = button(genre, () => {
+        homeArtistGenre = genre;
+        apply(selected);
+      });
+      node.className = pillClass(genre, false);
+      node.setAttribute("aria-pressed", homeArtistGenre === genre ? "true" : "false");
+      genreRow.append(node);
+    }
+    header.append(genreRow);
+  }
+  const names = letters(data.index.artists.map((artist) => artist.name));
+  header.append(letterBar(names, selected, apply));
   return header;
 }
 

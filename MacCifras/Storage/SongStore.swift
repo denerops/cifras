@@ -605,7 +605,7 @@ public final class SongStore: @unchecked Sendable {
         SELECT a.id, a.name,
                COUNT(DISTINCT s.id) AS song_count,
                COALESCE(cat.cnt, 0) AS catalog_count,
-               a.image_url, a.slug, a.catalog_synced_at
+               a.image_url, a.slug, a.catalog_synced_at, a.genre
         FROM artists a
         JOIN songs s ON s.artist_id = a.id
         LEFT JOIN (
@@ -631,7 +631,7 @@ public final class SongStore: @unchecked Sendable {
         SELECT a.id, a.name,
                COUNT(DISTINCT s.id) AS song_count,
                COALESCE(cat.cnt, 0) AS catalog_count,
-               a.image_url, a.slug, a.catalog_synced_at
+               a.image_url, a.slug, a.catalog_synced_at, a.genre
         FROM artists a
         JOIN songs s ON s.artist_id = a.id
         LEFT JOIN (
@@ -653,7 +653,7 @@ public final class SongStore: @unchecked Sendable {
             SELECT a.id, a.name,
                    COUNT(DISTINCT s.id) AS song_count,
                    (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
-                   a.image_url, a.slug, a.catalog_synced_at
+                   a.image_url, a.slug, a.catalog_synced_at, a.genre
             FROM artists a
             LEFT JOIN songs s ON s.artist_id = a.id
             WHERE a.name = ? COLLATE NOCASE
@@ -674,7 +674,7 @@ public final class SongStore: @unchecked Sendable {
             SELECT a.id, a.name,
                    COUNT(DISTINCT s.id) AS song_count,
                    (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
-                   a.image_url, a.slug, a.catalog_synced_at
+                   a.image_url, a.slug, a.catalog_synced_at, a.genre
             FROM artists a
             LEFT JOIN songs s ON s.artist_id = a.id
             WHERE a.id = ?
@@ -899,6 +899,19 @@ public final class SongStore: @unchecked Sendable {
         }
     }
 
+    public func updateArtistGenre(artistID: Int64, genre: String) throws {
+        try queue.sync {
+            let sql = "UPDATE artists SET genre = ? WHERE id = ?;"
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, genre)
+            bind(statement, 2, artistID)
+            guard sqlite3_step(statement) == SQLITE_DONE else {
+                throw SongStoreError.stepFailed(errmsg())
+            }
+        }
+    }
+
     public func songs(forArtistID artistID: Int64) throws -> [StoredSongSummary] {
         try queue.sync {
             let sql = """
@@ -945,7 +958,7 @@ public final class SongStore: @unchecked Sendable {
             SELECT a.id, a.name,
                    (SELECT COUNT(*) FROM songs s WHERE s.artist_id = a.id) AS song_count,
                    (SELECT COUNT(*) FROM artist_catalog c WHERE c.artist_id = a.id) AS catalog_count,
-                   a.image_url, a.slug, a.catalog_synced_at
+                   a.image_url, a.slug, a.catalog_synced_at, a.genre
             FROM artists a
             WHERE a.name_normalized LIKE ? ESCAPE '\\'
               AND (
@@ -1211,6 +1224,9 @@ public final class SongStore: @unchecked Sendable {
         }
         if !columns.contains("catalog_synced_at") {
             try execute("ALTER TABLE artists ADD COLUMN catalog_synced_at REAL;")
+        }
+        if !columns.contains("genre") {
+            try execute("ALTER TABLE artists ADD COLUMN genre TEXT;")
         }
     }
 
@@ -1480,6 +1496,7 @@ public final class SongStore: @unchecked Sendable {
         } else {
             syncedAt = Date(timeIntervalSince1970: sqlite3_column_double(statement, 6))
         }
+        let genreText = columnText(statement, 7)
         return StoredArtist(
             id: sqlite3_column_int64(statement, 0),
             name: columnText(statement, 1),
@@ -1487,7 +1504,8 @@ public final class SongStore: @unchecked Sendable {
             catalogCount: Int(sqlite3_column_int(statement, 3)),
             imageURL: imageText.isEmpty ? nil : URL(string: imageText),
             slug: slugText.isEmpty ? nil : slugText,
-            catalogSyncedAt: syncedAt
+            catalogSyncedAt: syncedAt,
+            genre: genreText.isEmpty ? nil : genreText
         )
     }
 

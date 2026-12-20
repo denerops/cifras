@@ -44,6 +44,8 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
     public let imageURL: URL?
     public let slug: String?
     public let catalogSyncedAt: Date?
+    /// Musical style from the Cifra Club artist page (`Estilo musical`), nil until synced.
+    public let genre: String?
 
     public init(
         id: Int64,
@@ -52,7 +54,8 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
         catalogCount: Int = 0,
         imageURL: URL? = nil,
         slug: String? = nil,
-        catalogSyncedAt: Date? = nil
+        catalogSyncedAt: Date? = nil,
+        genre: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -61,6 +64,7 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
         self.imageURL = imageURL
         self.slug = slug
         self.catalogSyncedAt = catalogSyncedAt
+        self.genre = genre
     }
 
     public var listCount: Int {
@@ -75,7 +79,8 @@ public struct StoredArtist: Identifiable, Hashable, Sendable {
             catalogCount: catalogCount,
             imageURL: imageURL,
             slug: slug,
-            catalogSyncedAt: catalogSyncedAt
+            catalogSyncedAt: catalogSyncedAt,
+            genre: genre
         )
     }
 }

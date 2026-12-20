@@ -41,15 +41,18 @@ def main() -> None:
     conn = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
 
+    artist_columns = {row[1] for row in conn.execute("PRAGMA table_info(artists)")}
+    genre_sql = "genre" if "genre" in artist_columns else "NULL"
     artists = [
         {
             "id": row["id"],
             "name": row["name"],
             "imageURL": row["image_url"],
             "slug": row["slug"],
+            "genre": row["genre"],
         }
         for row in conn.execute(
-            "SELECT id, name, image_url, slug FROM artists ORDER BY name COLLATE NOCASE"
+            f"SELECT id, name, image_url, slug, {genre_sql} AS genre FROM artists ORDER BY name COLLATE NOCASE"
         )
     ]
 

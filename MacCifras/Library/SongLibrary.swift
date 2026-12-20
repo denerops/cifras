@@ -371,16 +371,23 @@ public struct SongLibrary {
             }
 
             var featuredByURL: [String: (rank: Int, hits: Int)] = [:]
+            var genre: String?
             do {
                 let profileURL = CifraClubParser.artistPageURL(slug: slug)
                 let (profileHTML, profileBase) = try await client.fetchHTML(from: profileURL.absoluteString)
-                let featured = await Task.detached(priority: .userInitiated) {
-                    CifraClubParser().parseArtistFeaturedSongs(
-                        html: profileHTML,
-                        artistSlug: slug,
-                        baseURL: profileBase
+                let profile = await Task.detached(priority: .userInitiated) { () -> ([ArtistFeaturedSong], String?) in
+                    let parser = CifraClubParser()
+                    return (
+                        parser.parseArtistFeaturedSongs(
+                            html: profileHTML,
+                            artistSlug: slug,
+                            baseURL: profileBase
+                        ),
+                        parser.artistGenre(in: profileHTML)
                     )
                 }.value
+                let featured = profile.0
+                genre = profile.1
                 for (rank, song) in featured.enumerated() {
                     featuredByURL[song.sourceURL.absoluteString] = (rank, song.hitsWeek)
                 }
@@ -407,6 +414,9 @@ public struct SongLibrary {
             let store = self.store
             try await Task.detached(priority: .utility) {
                 try store.replaceCatalog(artistID: artistID, slug: slug, entries: entries)
+                if let genre, !genre.isEmpty {
+                    try store.updateArtistGenre(artistID: artistID, genre: genre)
+                }
             }.value
             log.info(
                 "Synced \(entries.count, privacy: .public) catalog songs for \(slug, privacy: .public)"

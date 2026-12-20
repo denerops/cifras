@@ -6,6 +6,7 @@ export interface Artist {
   imageURL: string | null;
   slug: string | null;
   catalogCount?: number;
+  genre?: string | null;
 }
 
 export interface SongRef {

@@ -277,6 +277,28 @@ public struct CifraClubParser: Sendable {
         return nil
     }
 
+    /// Musical style from the artist profile page header: a `?genre=<id>` link
+    /// labelled “Estilo musical” (e.g. `genre=5">MPB</a>`).
+    public func artistGenre(in html: String) -> String? {
+        let patterns = [
+            #"genre=\d+"[^>]*>([^<]+)</a>\s*<p[^>]*>\s*Estilo musical\s*</p>"#,
+            #"genre=\d+"[^>]*>([^<]+)</a>"#,
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            let ns = html as NSString
+            guard let match = regex.firstMatch(
+                in: html, range: NSRange(location: 0, length: ns.length)
+            ), match.numberOfRanges > 1 else { continue }
+            let genre = TextUnescape.javaScriptString(ns.substring(with: match.range(at: 1)))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !genre.isEmpty { return genre }
+        }
+        return nil
+    }
+
     /// Artist photo from the artist profile page (`/{slug}/`), whose `og:image`
     /// is the artist photo. Song pages cannot reuse this: their `og:image` is
     /// the album cover, not the artist.

@@ -4,6 +4,7 @@ import MacCifrasCore
 struct HomeView: View {
     @Bindable var model: AppViewModel
     @State private var selectedArtistInitial: String?
+    @State private var selectedGenre: String?
 
     private let wideBreakpoint: CGFloat = 900
     private let contentMaxWidth: CGFloat = 1200
@@ -18,11 +19,21 @@ struct HomeView: View {
         return letters.sorted().map(String.init)
     }
 
+    private var availableGenres: [String] {
+        Array(Set(model.artists.compactMap(\.genre))).sorted()
+    }
+
     private var filteredArtists: [StoredArtist] {
-        guard let selectedArtistInitial else { return model.recentArtists }
-        return model.artists.filter {
-            SearchText.initialLetter(for: $0.name).map(String.init) == selectedArtistInitial
+        let pool: [StoredArtist]
+        if let selectedArtistInitial {
+            pool = model.artists.filter {
+                SearchText.initialLetter(for: $0.name).map(String.init) == selectedArtistInitial
+            }
+        } else {
+            pool = model.recentArtists
         }
+        guard let selectedGenre else { return pool }
+        return pool.filter { $0.genre == selectedGenre }
     }
 
     private let sectionHeaderHeight: CGFloat = 30
@@ -41,6 +52,7 @@ struct HomeView: View {
 
             GeometryReader { geo in
                 let isWide = geo.size.width >= wideBreakpoint
+                let availableWidth = max(0, min(geo.size.width, contentMaxWidth) - 56)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
@@ -61,21 +73,10 @@ struct HomeView: View {
 
                             // Inner width is the centered column minus horizontal padding.
                             // Capping at contentMaxWidth (the padded frame) made the grid 56pt too wide.
-                            favoritesSection(
-                                availableWidth: max(0, min(geo.size.width, contentMaxWidth) - 56)
-                            )
+                            favoritesSection(availableWidth: availableWidth)
 
-                            if isWide {
-                                HStack(alignment: .top, spacing: 36) {
-                                    recentSongsSection
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    artistsSection
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            } else {
-                                recentSongsSection
-                                artistsSection
-                            }
+                            recentSongsSection(availableWidth: availableWidth, isWide: isWide)
+                            artistsSection(availableWidth: availableWidth, isWide: isWide)
 
                             playlistsSection
                         }
@@ -149,22 +150,39 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var recentSongsSection: some View {
+    private func recentSongsSection(availableWidth: CGFloat, isWide: Bool) -> some View {
         if !model.recentSongs.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 collectionSectionHeader("Recentes", kind: .recents)
 
-                LibraryGlassList(items: Array(model.recentSongs.prefix(10))) { song in
-                    SongRow(
-                        song: song,
-                        imageURL: artistImageURL(for: song),
-                        showsCover: true,
-                        showsKey: false
-                    ) {
-                        model.openStoredSong(song)
+                let items = Array(model.recentSongs.prefix(9))
+                if isWide {
+                    homeRowGrid(items: items, availableWidth: availableWidth) { song in
+                        SongRow(
+                            song: song,
+                            imageURL: artistImageURL(for: song),
+                            showsCover: true,
+                            showsKey: false
+                        ) {
+                            model.openStoredSong(song)
+                        }
+                        .task(id: song.artistID) {
+                            await ensureArtwork(for: song)
+                        }
                     }
-                    .task(id: song.artistID) {
-                        await ensureArtwork(for: song)
+                } else {
+                    LibraryGlassList(items: items) { song in
+                        SongRow(
+                            song: song,
+                            imageURL: artistImageURL(for: song),
+                            showsCover: true,
+                            showsKey: false
+                        ) {
+                            model.openStoredSong(song)
+                        }
+                        .task(id: song.artistID) {
+                            await ensureArtwork(for: song)
+                        }
                     }
                 }
             }
@@ -172,21 +190,25 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var artistsSection: some View {
+    private func artistsSection(availableWidth: CGFloat, isWide: Bool) -> some View {
         if !model.artists.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Artistas")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.white)
                         .fixedSize()
 
+                    if !availableGenres.isEmpty {
+                        artistGenreFilterBar
+                    }
+
                     artistLetterFilterBar
                         .frame(maxHeight: sectionHeaderHeight)
                 }
-                .frame(maxWidth: .infinity, minHeight: sectionHeaderHeight, maxHeight: sectionHeaderHeight, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                let visibleArtists = Array(filteredArtists.prefix(10))
+                let visibleArtists = Array(filteredArtists.prefix(9))
                 if visibleArtists.isEmpty {
                     Text(
                         selectedArtistInitial == nil
@@ -197,6 +219,15 @@ struct HomeView: View {
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 12)
                     .padding(.horizontal, 4)
+                } else if isWide {
+                    homeRowGrid(items: visibleArtists, availableWidth: availableWidth) { artist in
+                        ArtistRow(model: model, artist: artist) {
+                            model.openArtist(artist)
+                        }
+                    }
+                    .transaction { transaction in
+                        transaction.animation = nil
+                    }
                 } else {
                     LibraryGlassList(items: visibleArtists) { artist in
                         ArtistRow(model: model, artist: artist) {
@@ -205,6 +236,37 @@ struct HomeView: View {
                     }
                     .transaction { transaction in
                         transaction.animation = nil
+                    }
+                }
+            }
+        }
+    }
+
+    /// Three-column row grid for the wide home layout, chunked like `favoritesSection`.
+    @ViewBuilder
+    private func homeRowGrid<Item: Identifiable, Row: View>(
+        items: [Item],
+        availableWidth: CGFloat,
+        @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        let columnCount = 3
+        let spacing: CGFloat = 12
+        let cardWidth = (availableWidth - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount)
+        let rows = stride(from: 0, to: items.count, by: columnCount).map { start in
+            Array(items[start..<min(start + columnCount, items.count)])
+        }
+
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, rowItems in
+                HStack(alignment: .top, spacing: spacing) {
+                    ForEach(rowItems) { item in
+                        row(item)
+                            .frame(width: cardWidth, alignment: .leading)
+                    }
+                    if rowItems.count < columnCount {
+                        ForEach(0..<(columnCount - rowItems.count), id: \.self) { _ in
+                            Color.clear.frame(width: cardWidth)
+                        }
                     }
                 }
             }
@@ -311,6 +373,22 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private var artistGenreFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                artistFilterTag(title: "Todos", isSelected: selectedGenre == nil) {
+                    selectedGenre = nil
+                }
+                ForEach(availableGenres, id: \.self) { genre in
+                    artistFilterTag(title: genre, isSelected: selectedGenre == genre) {
+                        selectedGenre = genre
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: sectionHeaderHeight)
     }
 
     private func artistFilterTag(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
