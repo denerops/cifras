@@ -1081,12 +1081,11 @@ body:has(.shell.reader) { background: var(--reader); }
   top: 0;
   left: 0;
   right: 0;
-  height: calc(env(safe-area-inset-top, 0px) + 8px);
+  height: env(safe-area-inset-top, 0px);
   z-index: 11;
   pointer-events: none;
-  background: var(--canvas);
+  background: #000;
 }
-.shell.mobile.reader .mobile-top-edge { background: #121212; }
 .shell.mobile.artist .mobile-top-edge { background: transparent; }
 .shell.mobile .top { display: none; }
 .shell.mobile .main {
