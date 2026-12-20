@@ -1081,7 +1081,7 @@ body:has(.shell.reader) { background: var(--reader); }
   top: 0;
   left: 0;
   right: 0;
-  height: env(safe-area-inset-top, 0px);
+  height: calc(env(safe-area-inset-top, 0px) + 8px);
   z-index: 11;
   pointer-events: none;
   background: var(--canvas);
