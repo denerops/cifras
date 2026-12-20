@@ -724,7 +724,7 @@ function favoriteCard(song: SongRef): HTMLButtonElement {
 }
 
 function drawCollection(outlet: HTMLElement, title: string, songs: SongRef[], grouped: boolean) {
-  const stack = el("div", "stack narrow");
+  const stack = el("div", "stack narrow collection-page");
   let query = "";
   let filter: string | null = null;
   let searching = false;
@@ -917,7 +917,7 @@ function drawPlaylist(outlet: HTMLElement, playlistId: number) {
     return;
   }
   const songs = songList(data, playlist.songIds);
-  const stack = el("div", "stack narrow");
+  const stack = el("div", "stack narrow playlist-page");
   const head = el("div", "page-head titles");
   const text = el("div", "grow");
   const heading = document.createElement("h1");
@@ -2174,13 +2174,14 @@ function libraryRow(options: {
   cover?: Artist | null;
   songId?: string;
   compact?: boolean;
+  media?: boolean;
   open?: () => void;
   draggable?: boolean;
   dragId?: string;
   onDrop?: (sourceId: string) => void;
   remove?: () => void;
 }): HTMLElement {
-  const row = el("div", options.compact ? "row compact" : "row");
+  const row = el("div", options.compact ? "row compact" : options.media ? "row media" : "row");
   const main = document.createElement("button");
   main.type = "button";
   main.className = "row-main";
@@ -2841,13 +2842,13 @@ function dismissControlsTip() {
 }
 
 function drawArtists(outlet: HTMLElement) {
-  const stack = el("div", "stack");
+  const stack = el("div", "stack artists-page");
   const title = document.createElement("h1");
   title.className = "library-title";
   title.textContent = "Artistas";
   stack.append(title);
   if (!data.index.artists.length) {
-    stack.append(p("Os artistas das cifras salvas aparecem aqui."));
+    stack.append(unavailable("artists", "Nenhum artista", "Os artistas das cifras salvas aparecem aqui.", "tall"));
     outlet.append(stack);
     return;
   }
@@ -2857,7 +2858,7 @@ function drawArtists(outlet: HTMLElement) {
     const shown = mobileArtistLetter
       ? data.index.artists.filter((artist) => initialLetter(artist.name) === mobileArtistLetter)
       : recentArtists(data, user);
-    listHost.replaceChildren(shown.length ? artistRows(shown) : p("Nenhum artista começa com essa letra."));
+    listHost.replaceChildren(shown.length ? artistRows(shown) : unavailable("artists", "Nenhum artista", "Nenhum artista começa com essa letra.", "mid"));
   };
   stack.append(letterBar(names, mobileArtistLetter, (letter) => {
     mobileArtistLetter = letter;
@@ -2874,15 +2875,25 @@ function drawSearch(outlet: HTMLElement) {
   title.className = "library-title";
   title.textContent = "Buscar";
   head.append(iconButton("back", "Voltar", () => history.back()), title);
-  const field = el("div", "list-search");
+  const field = el("div", "list-search search-field");
   field.append(svgIcon("search"));
   const input = document.createElement("input");
   input.type = "search";
   input.placeholder = "Músicas, artistas ou link";
   input.setAttribute("aria-label", "Buscar");
   const hits = el("div", "search-hits");
-  input.addEventListener("input", () => fillMobileSearch(hits, input.value));
-  field.append(input);
+  const clear = iconButton("clear", "Limpar busca", () => {
+    input.value = "";
+    clear.hidden = true;
+    fillMobileSearch(hits, input.value);
+    input.focus();
+  });
+  clear.hidden = true;
+  input.addEventListener("input", () => {
+    clear.hidden = !input.value;
+    fillMobileSearch(hits, input.value);
+  });
+  field.append(input, clear);
   stack.append(head, field, hits);
   outlet.append(stack);
   queueMicrotask(() => input.focus());
@@ -2908,6 +2919,7 @@ function fillMobileSearch(hits: HTMLElement, query: string) {
       title: artist.name,
       subtitle: "Artista",
       cover: artist,
+      media: true,
       open: () => navigate(`artist/${artist.id}`),
     }));
   }
@@ -2916,6 +2928,7 @@ function fillMobileSearch(hits: HTMLElement, query: string) {
       title: song.title,
       subtitle: song.artist,
       cover: artistOf(song),
+      media: true,
       open: () => openSong(song.id),
     }));
   }

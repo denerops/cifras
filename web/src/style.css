@@ -1134,6 +1134,40 @@ body:has(.shell.reader) { background: var(--reader); }
 .shell.mobile .settings-action { display: flex; align-items: center; gap: 10px; font-size: 17px; line-height: 22px; }
 .shell.mobile .settings-action-icon { display: grid; place-items: center; width: 22px; color: var(--accent); }
 .shell.mobile .settings-action-icon .sf-glyph { width: 17px; height: 17px; }
+/* Search mirrors iOS SearchView: media rows, caption labels, plain field. */
+.shell.mobile .row.media { padding: 8px 16px; min-height: 0; }
+.shell.mobile .row.media .avatar, .shell.mobile .row.media .avatar-fallback { width: 48px; height: 48px; border-radius: 22px 22px 7px 22px; }
+.shell.mobile .row.media .avatar-fallback { font-size: 17px; }
+.shell.mobile .search-hits .spot-label { padding: 12px 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0.04em; }
+.shell.mobile .search-hits > p { margin: 0; padding: 24px 0; font-size: 16px; line-height: 21px; }
+.shell.mobile .list-search { border-radius: 12px; }
+.shell.mobile .list-search.search-field { position: relative; padding: 10px 40px 10px 14px; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.shell.mobile .list-search.search-field .icon-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding: 0; }
+.shell.mobile .list-search .icon-btn .sf-glyph { width: 17px; height: 17px; }
+.shell.mobile .mobile-head .icon-btn { width: 36px; height: 36px; }
+.shell.mobile .mobile-head .icon-btn .sf-glyph { width: 17px; height: 17px; }
+/* Artists and artist pages mirror iOS ArtistsListView/ArtistView metrics. */
+.shell.mobile .artists-page { gap: 12px; }
+.shell.mobile .artists-page .row { padding-inline: 0; }
+.shell.mobile .artists-page .empty-state.mid { padding-block: 28px; }
+.shell.mobile .pill.tag { font-size: 12px; line-height: 16px; }
+.shell.mobile .artist-page .stack { gap: 16px; }
+.shell.mobile .artist-page .narrow { padding-block: 0; }
+.shell.mobile .glass-circle[aria-label="Buscar nesta lista"],
+.shell.mobile .glass-circle[aria-label="Fechar busca"] { width: 30px; height: 30px; }
+.shell.mobile .list-search { padding: 8px 12px; }
+.shell.mobile .row.compact { padding: 6px 12px; min-height: 52px; gap: 4px; }
+.shell.mobile .row.compact .row-actions { display: flex; }
+.shell.mobile .row.compact .row-actions .icon-btn { width: 32px; height: 32px; }
+.shell.mobile .row.compact .row-actions .sf-glyph { width: 15px; height: 15px; }
+/* Collections and playlist detail mirror SongCollectionView/PlaylistView. */
+.shell.mobile .collection-page { gap: 16px; }
+.shell.mobile .group-label { font-size: 12px; line-height: 16px; letter-spacing: 0.04em; }
+.shell.mobile .empty-state strong { font-size: 20px; }
+.shell.mobile .empty-state p { font-size: 15px; line-height: 20px; }
+.shell.mobile .page-head.titles { gap: 12px; }
+.shell.mobile .page-head.titles .icon-btn .sf-glyph { width: 20px; height: 20px; }
+.shell.mobile .playlist-page .rows { margin-inline: -8px; }
 .shell.mobile .home-split { grid-template-columns: 1fr; gap: 22px; }
 .shell.mobile .fav-grid { grid-template-columns: 1fr; }
 .shell.mobile .narrow { width: 100%; padding-inline: 0; }
@@ -1157,6 +1191,7 @@ body:has(.shell.reader) { background: var(--reader); }
 .shell.mobile .list-search input {
   font-size: 17px;
   line-height: 22px;
+  padding: 0;
 }
 .mobile-back { margin: 0 0 8px; }
 .shell.mobile.artist .mobile-back { padding: 8px 16px 0; }
@@ -1244,13 +1279,13 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
 .shell.mobile .sheet {
   width: 100%;
   min-width: 0;
-  padding: 12px 16px 28px;
+  padding: 12px 16px 24px;
 }
 .shell.mobile .sheet-col {
   width: 100%;
   max-width: 100%;
   flex: 1;
-  gap: 8px;
+  gap: 6px;
 }
 .shell.mobile .line:not(.tab-staff):not(.tab-decoration):not(.flow) {
   white-space: pre-wrap;
@@ -1354,6 +1389,30 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
   font-weight: 650;
 }
 .reader-chip .sf-glyph { width: 11px; height: 11px; }
+/* Reader type and controls mirror iOS ReaderView/ReaderControlsView. */
+.shell.mobile .reader-title { font-size: 17px; line-height: 22px; gap: 8px; margin-bottom: 2px; }
+.shell.mobile .reader-title button { color: var(--muted); }
+.shell.mobile .diagram-title { font-size: 17px; line-height: 20px; }
+.shell.mobile .diagram-caption { font-size: 12px; line-height: 16px; }
+.shell.mobile .shape-count { font-size: 12px; line-height: 16px; }
+.shell.mobile .performance .sf-glyph { width: 17px; height: 17px; }
+.shell.mobile .ios-section h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.shell.mobile .ios-row { font-size: 17px; }
+.shell.mobile .ios-circle .sf-glyph { width: 22px; height: 22px; }
+.shell.mobile .ios-play .sf-glyph { width: 17px; height: 17px; }
+.shell.mobile .ios-bpm { font-size: 15px; font-weight: 500; }
+.shell.mobile .ios-hint { font-weight: 600; }
+.shell.mobile .ios-sheet .beat-dots { gap: 10px; }
+.shell.mobile .ios-sheet .beat-dot { width: 10px; height: 10px; }
+.shell.mobile .ios-sheet .beat-dot.downbeat { width: 12px; height: 12px; }
+.shell.mobile .ios-sheet .track { height: 28px; }
+.shell.mobile .ios-sheet .track::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
+.shell.mobile .segmented button { padding-block: 6px; font-weight: 400; }
+.shell.mobile .segmented button[aria-pressed="true"] { font-weight: 600; }
+.shell.mobile .reader-overlays .beat-dots { gap: 6px; }
+.shell.mobile .reader-overlays .beat-dot { width: 8px; height: 8px; }
+.shell.mobile .reader-overlays .beat-dot.downbeat { width: 10px; height: 10px; }
+.shell.mobile .reader-overlays .beat-dots.reader-chip { padding: 7px 10px; }
 .shell.mobile .performance { bottom: calc(14px + env(safe-area-inset-bottom)); }
 .ios-sheet-scrim {
   position: fixed;
@@ -1378,7 +1437,8 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
 .ios-sheet.expanded { height: min(92dvh, 860px); touch-action: auto; }
 .ios-sheet.dragging { transition: none; touch-action: none; }
 .ios-grabber {
-  width: 72px;
+  box-sizing: content-box;
+  width: 36px;
   height: 5px;
   margin: 8px auto 0;
   padding: 12px 28px;
@@ -1648,3 +1708,34 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
 .tuner-string.on { background: var(--accent); color: rgba(0, 0, 0, 0.9); }
 .tuner-string.on span { color: rgba(0, 0, 0, 0.7); }
 .tuner-string.target { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* Tuner/metronome pages mirror the iOS views: 24px inset, centered groups, native controls. */
+.shell.mobile .metro-page, .shell.mobile .tuner-page {
+  display: flex;
+  flex-direction: column;
+  padding-inline: 8px;
+  gap: 18px;
+}
+.shell.mobile .metro-page .library-title, .shell.mobile .tuner-page .library-title { margin-bottom: 10px; }
+.shell.mobile .metro-page .metro-bpm { margin-top: auto; }
+.shell.mobile .metro-page .tap-tempo { margin-bottom: auto; }
+.shell.mobile .tuner-page .tuner-gauge { margin-top: auto; height: 220px; }
+.shell.mobile .tuner-page .tuner-strings { margin-bottom: auto; }
+.shell.mobile .metro-page .muted { font-size: 12px; line-height: 16px; font-weight: 600; }
+.shell.mobile .metro-page .beat-dots { gap: 10px; padding-top: 4px; }
+.shell.mobile .metro-page .beat-dot { width: 12px; height: 12px; }
+.shell.mobile .metro-page .beat-dot.downbeat { width: 16px; height: 16px; }
+.shell.mobile .metro-page .beat-dot.current { transform: scale(1.2); }
+.shell.mobile .metro-page .meter { gap: 8px; }
+.shell.mobile .metro-page .meter b { font-size: 20px; line-height: 25px; min-width: 52px; }
+.shell.mobile .metro-page .key-step.xs, .shell.mobile .metro-page .key-step.sm { width: 36px; height: 36px; }
+.shell.mobile .metro-page .key-step.xs .sf-glyph, .shell.mobile .metro-page .key-step.sm .sf-glyph { width: 17px; height: 17px; }
+.shell.mobile .metro-page .tempo-slider { gap: 12px; }
+.shell.mobile .metro-page .track { height: 28px; }
+.shell.mobile .metro-page .track::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -12px; }
+.shell.mobile .metro-page .tap-tempo { padding-block: 12px; border-radius: 14px; font-size: 17px; line-height: 22px; font-weight: 600; gap: 8px; }
+.shell.mobile .metro-page .tap-glyph { width: 17px; height: 17px; }
+.shell.mobile .tuner-status { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); }
+.shell.mobile .tuner-pitch { font-size: 15px; line-height: 20px; color: rgba(255, 255, 255, 0.62); }
+.shell.mobile .tuner-page .muted { font-size: 12px; line-height: 16px; font-weight: 500; margin: 0; }
+.shell.mobile .tuner-string strong { font-size: 16px; font-weight: 600; line-height: 21px; }
+.shell.mobile .tuner-string span { line-height: 13px; }
