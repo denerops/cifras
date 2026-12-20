@@ -68,6 +68,27 @@ xcodegen generate
 ./Scripts/build-ios.sh
 ```
 
+## Dump do Cifra Club (`CifraDump`)
+
+Baixa em lote as cifras que faltam para a biblioteca do Mac, reusando o cliente, o parser e o banco do app (`MacCifrasCore`). Feito para rodar com calma: uma requisição por vez, intervalo mínimo entre elas (`--delay-ms`, padrão 1000), backoff em 429/503 e parada imediata em 403. O progresso é o próprio banco — rodar de novo continua de onde parou. Feche o app antes; a ferramenta faz backup do banco em `~/Library/Application Support/MacCifras/backups/` antes da primeira escrita.
+
+```bash
+swift build -c release --product CifraDump
+.build/release/CifraDump status
+.build/release/CifraDump trending --pages 2
+.build/release/CifraDump sync-all
+.build/release/CifraDump dump raul-seixas gabriel-guedes --delay-ms 1000
+.build/release/CifraDump dump-trending --artists 3 --delay-ms 1000
+```
+
+Comandos: `status` (pendências por artista, sem rede), `trending` (artistas "em alta" do Explorar), `sync <slug...>` / `sync-all` (catálogo completo — `/{slug}/musicas.html` é só a primeira página de 50; o resto vem de `/explorar/musicas/?artist=<id>&page=N`), `dump <slug...>` (sincroniza e baixa o que falta, mais tocadas primeiro; `--limit N` por artista) e `dump-trending --artists N` (os N primeiros em alta que ainda não estão na biblioteca).
+
+Depois do dump, a biblioteca web é regerada do banco:
+
+```bash
+python3 web/scripts/export_library.py
+```
+
 ## Testes
 
 ```bash

@@ -88,6 +88,25 @@ public struct CifraClubParser: Sendable {
         URL(string: "https://www.cifraclub.com.br/\(slug)/")!
     }
 
+    /// Numeric artist id used by the explore pages (`/explorar/musicas/?artist=1417`).
+    /// `/{slug}/musicas.html` carries it in its transcription-filter tabs.
+    public static func artistNumericID(in html: String) -> Int? {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"/explorar/musicas/\?artist=(\d+)"#
+        ) else { return nil }
+        let ns = html as NSString
+        guard let match = regex.firstMatch(
+            in: html, range: NSRange(location: 0, length: ns.length)
+        ), match.numberOfRanges > 1 else { return nil }
+        return Int(ns.substring(with: match.range(at: 1)))
+    }
+
+    /// One page (50 songs) of an artist's full catalog.
+    /// `/{slug}/musicas.html` is page 1; later pages live here.
+    public static func artistExploreURL(artistID: Int, page: Int) -> URL {
+        URL(string: "https://www.cifraclub.com.br/explorar/musicas/?artist=\(artistID)&page=\(max(1, page))")!
+    }
+
     /// Parses the weekly hits block on `/{slug}/` (\"Mais exibidas\" on Cifra Club).
     public func parseArtistFeaturedSongs(
         html: String,

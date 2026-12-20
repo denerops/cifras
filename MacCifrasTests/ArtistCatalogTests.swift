@@ -16,6 +16,20 @@ final class ArtistCatalogTests: XCTestCase {
         XCTAssertEqual(CifraClubParser.artistSlug(from: url), "oasis")
     }
 
+    func testArtistNumericIDAndExploreURL() {
+        let html = #"<a href="/explorar/musicas/?artist=1417&amp;transcription=11">Letras</a>"#
+        XCTAssertEqual(CifraClubParser.artistNumericID(in: html), 1417)
+        XCTAssertNil(CifraClubParser.artistNumericID(in: "<html>sem link</html>"))
+        XCTAssertEqual(
+            CifraClubParser.artistExploreURL(artistID: 1417, page: 2).absoluteString,
+            "https://www.cifraclub.com.br/explorar/musicas/?artist=1417&page=2"
+        )
+        XCTAssertEqual(
+            CifraClubParser.artistExploreURL(artistID: 1417, page: 0).absoluteString,
+            "https://www.cifraclub.com.br/explorar/musicas/?artist=1417&page=1"
+        )
+    }
+
     func testParseArtistSongListFromFixture() throws {
         let html = try loadFixture("oasis-musicas")
         let base = URL(string: "https://www.cifraclub.com.br/oasis/musicas.html")!

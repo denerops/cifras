@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "MacCifrasCore", targets: ["MacCifrasCore"]),
         .executable(name: "MacCifras", targets: ["MacCifras"]),
         .executable(name: "MacCifrasSmoke", targets: ["MacCifrasSmoke"]),
+        .executable(name: "CifraDump", targets: ["CifraDump"]),
     ],
     targets: [
         .target(
@@ -35,6 +36,11 @@ let package = Package(
             name: "MacCifrasSmoke",
             dependencies: ["MacCifrasCore"],
             path: "SmokeTests"
+        ),
+        .executableTarget(
+            name: "CifraDump",
+            dependencies: ["MacCifrasCore"],
+            path: "CifraDump"
         ),
         .testTarget(
             name: "MacCifrasTests",

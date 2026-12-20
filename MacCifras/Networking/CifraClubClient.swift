@@ -79,6 +79,17 @@ public struct CifraClubClient: Sendable {
 
     public func fetchHTML(from rawURL: String) async throws -> (html: String, url: URL) {
         let url = try Self.normalizeURL(from: rawURL)
+        return try await fetchHTML(url: url)
+    }
+
+    /// Fetches an already-built Cifra Club URL, preserving its query (e.g. catalog pagination).
+    public func fetchHTML(url: URL) async throws -> (html: String, url: URL) {
+        guard let host = url.host?.lowercased(),
+              host == "cifraclub.com.br" || host == "www.cifraclub.com.br"
+                || host == "cifraclub.com" || host == "www.cifraclub.com"
+        else {
+            throw CifraClubClientError.unsupportedHost
+        }
         var request = URLRequest(url: url)
         request.setValue(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",

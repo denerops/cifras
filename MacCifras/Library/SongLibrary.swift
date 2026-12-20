@@ -312,9 +312,12 @@ public struct SongLibrary {
         }
 
         do {
+            // `/{slug}/musicas.html` is only the first page (50 songs). The full
+            // catalog continues at `/explorar/musicas/?artist=<id>&page=2…`;
+            // without it, syncing would shrink a complete catalog to 50 entries.
             let listURL = CifraClubParser.artistSongsListURL(slug: slug)
             let (listHTML, listBase) = try await client.fetchHTML(from: listURL.absoluteString)
-            let fullEntries = await Task.detached(priority: .userInitiated) {
+            var fullEntries = await Task.detached(priority: .userInitiated) {
                 CifraClubParser().parseArtistSongList(
                     html: listHTML,
                     artistSlug: slug,
@@ -324,6 +327,47 @@ public struct SongLibrary {
             guard !fullEntries.isEmpty else {
                 log.info("Artist catalog empty for slug \(slug, privacy: .public)")
                 return false
+            }
+
+            if let numericID = CifraClubParser.artistNumericID(in: listHTML) {
+                var seen = Set(fullEntries.map(\.sourceURL.absoluteString))
+                var page = 2
+                var completed = false
+                while page <= 80 {
+                    try? await Task.sleep(nanoseconds: SongLibrary.artistDownloadDelayNanoseconds)
+                    let pageURL = CifraClubParser.artistExploreURL(artistID: numericID, page: page)
+                    let (pageHTML, pageBase) = try await client.fetchHTML(url: pageURL)
+                    let pageEntries = await Task.detached(priority: .userInitiated) {
+                        CifraClubParser().parseArtistSongList(
+                            html: pageHTML,
+                            artistSlug: slug,
+                            baseURL: pageBase
+                        )
+                    }.value
+                    let fresh = pageEntries.filter {
+                        seen.insert($0.sourceURL.absoluteString).inserted
+                    }
+                    if fresh.isEmpty {
+                        completed = true
+                        break
+                    }
+                    fullEntries.append(contentsOf: fresh)
+                    page += 1
+                }
+                // A partial catalog must not replace a complete one (or stamp the TTL).
+                guard completed else {
+                    log.error("Artist catalog pagination incomplete for slug \(slug, privacy: .public)")
+                    return false
+                }
+                fullEntries = fullEntries.enumerated().map { index, entry in
+                    ArtistCatalogEntry(
+                        title: entry.title,
+                        sourceURL: entry.sourceURL,
+                        sortIndex: index,
+                        featuredRank: entry.featuredRank,
+                        hitsWeek: entry.hitsWeek
+                    )
+                }
             }
 
             var featuredByURL: [String: (rank: Int, hits: Int)] = [:]
