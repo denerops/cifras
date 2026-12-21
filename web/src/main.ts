@@ -92,16 +92,20 @@ function renderShell() {
   shell.append(top, main, tabs, topEdge);
   app.append(shell);
   mobileWas = isMobile();
-  window.addEventListener("resize", () => {
+  const checkMobile = () => {
     const next = isMobile();
     if (next === mobileWas) return;
     mobileWas = next;
     draw();
-  });
+  };
+  window.addEventListener("resize", checkMobile);
+  window.addEventListener("orientationchange", checkMobile);
+  window.addEventListener("pageshow", checkMobile);
   shell.addEventListener("pointerdown", onMobilePointerDown);
   shell.addEventListener("pointerup", onMobilePointerUp);
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkMobile();
     void syncWakeLock();
   });
   void syncWakeLock();
