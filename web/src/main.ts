@@ -76,6 +76,35 @@ async function boot() {
   renderShell();
   window.addEventListener("hashchange", draw);
   draw();
+  registerServiceWorker();
+}
+
+function registerServiceWorker() {
+  if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  let controlled = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  const reloadOnce = () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
+    reloadOnce();
+  });
+  void navigator.serviceWorker
+    .register(`${base}sw.js`)
+    .then((registration) => {
+      const update = () => void registration.update().catch(() => {});
+      update();
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") update();
+      });
+    })
+    .catch(() => {});
 }
 
 function renderShell() {
