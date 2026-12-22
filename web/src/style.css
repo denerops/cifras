@@ -1418,6 +1418,15 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
 .shell.mobile .reader-overlays .beat-dot.downbeat { width: 10px; height: 10px; }
 .shell.mobile .reader-overlays .beat-dots.reader-chip { padding: 7px 10px; }
 .shell.mobile .performance { bottom: calc(14px + env(safe-area-inset-bottom)); }
+/* Installed PWA: iOS lays the page under the status bar regardless of
+   viewport-fit and blurs first rows behind its material. Keep first-row
+   content below that zone; floors cover insets that report 0. */
+@media (display-mode: standalone) {
+  .shell.mobile .main { padding-top: max(112px, calc(env(safe-area-inset-top, 0px) + 56px)); }
+  .shell.mobile .sheet { padding-top: max(56px, calc(112px - env(safe-area-inset-top, 0px))); }
+  .reader-fab { top: max(67px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+  .reader-overlays { top: max(111px, calc(env(safe-area-inset-top, 0px) + 52px)); }
+}
 .ios-sheet-scrim {
   position: fixed;
   inset: 0;
