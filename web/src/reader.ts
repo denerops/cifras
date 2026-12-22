@@ -4,6 +4,7 @@ import { diagram, keyboardNoteLine } from "./fretboard";
 import { songPrefs, type UserState } from "./prefs";
 import { midiNotes, playChord, stopChord } from "./chord-sound";
 import { appIcon, setGlyphFilled } from "./icons";
+import { isMobileViewport } from "./viewport";
 
 export interface ReaderOptions {
   user: UserState;
@@ -52,7 +53,7 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
     const rail = document.createElement("aside");
     rail.className = "rail";
     const seen = new Set<string>();
-    const repeatChords = window.innerWidth < 700;
+    const repeatChords = isMobileViewport();
     for (const token of song.tokens) {
       if (token.type !== "chord" || !token.value) continue;
       if (!repeatChords) {
@@ -152,7 +153,7 @@ function lineRow(song: SongDocument, line: Token[], transpose: number, options: 
     return row;
   }
   if (line.length === 0) row.append(document.createTextNode(" "));
-  const flow = window.innerWidth < 700 && line.some((token) => token.type === "chord" || token.type === "tablatureChord");
+  const flow = isMobileViewport() && line.some((token) => token.type === "chord" || token.type === "tablatureChord");
   if (flow) row.classList.add("flow");
   for (const token of line) {
     if (token.type === "text" || token.type === "tablatureText") {

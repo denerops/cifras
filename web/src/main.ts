@@ -18,6 +18,7 @@ import { loadUser, saveUser, songPrefs, type UserState } from "./prefs";
 import { appIcon, setGlyphFilled, svgIcon, type IconName } from "./icons";
 import { dismissChordPopover, instrumentsIn, renderSong, songText } from "./reader";
 import { capoPlayHint, fold, initialLetter, transposeChord } from "./transpose";
+import { isMobileViewport, onMobileViewportChange } from "./viewport";
 import { WebMetronome, clampBPM, clampBeats } from "./metronome";
 import { WebTuner, centsFrom, stringFrequency } from "./tuner";
 
@@ -98,14 +99,14 @@ function renderShell() {
     mobileWas = next;
     draw();
   };
-  window.addEventListener("resize", checkMobile);
-  window.addEventListener("orientationchange", checkMobile);
-  window.addEventListener("pageshow", checkMobile);
+  onMobileViewportChange(checkMobile);
+  // A launch viewport that settles after the first draw may arrive without
+  // any event; recheck once shortly after mounting.
+  window.setTimeout(checkMobile, 400);
   shell.addEventListener("pointerdown", onMobilePointerDown);
   shell.addEventListener("pointerup", onMobilePointerUp);
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkMobile();
     void syncWakeLock();
   });
   void syncWakeLock();
@@ -2743,7 +2744,7 @@ function instrumentIcon(id: number): HTMLElement | SVGSVGElement {
 }
 
 function isMobile(): boolean {
-  return window.innerWidth < 700;
+  return isMobileViewport();
 }
 
 function updateMobileChrome(route: string) {
