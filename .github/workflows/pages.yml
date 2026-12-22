@@ -39,5 +39,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: web/dist
+      - name: Wait for Pages artifact to become visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            count=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '[.artifacts[] | select(.name == "github-pages")] | length' 2>/dev/null || true)
+            if [ -n "$count" ] && [ "$count" != "0" ]; then
+              echo "github-pages artifact is visible"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::github-pages artifact never became visible to the API"
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
