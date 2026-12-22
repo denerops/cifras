@@ -2838,7 +2838,6 @@ function onMobilePointerUp(event: PointerEvent) {
   if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(dy)) return;
   if (readingSong() && startX > window.innerWidth - 28 && dx < -44 && !controlsOpen) {
     controlsOpen = true;
-    dismissControlsTip();
     repaintReader?.();
     return;
   }
@@ -2896,26 +2895,9 @@ function readerFab(): HTMLElement {
   const wrap = el("div", "reader-fab");
   wrap.append(glassButton("sliders", "Controles da cifra", () => {
     controlsOpen = true;
-    dismissControlsTip();
     repaintReader?.();
   }));
-  if (!localStorage.getItem("hasSeenReaderControlsTip")) {
-    const tip = document.createElement("button");
-    tip.type = "button";
-    tip.className = "reader-tip";
-    tip.textContent = "Controles: tom, metrônomo, favoritos";
-    tip.addEventListener("click", () => {
-      dismissControlsTip();
-      tip.remove();
-    });
-    wrap.append(tip);
-  }
   return wrap;
-}
-
-function dismissControlsTip() {
-  localStorage.setItem("hasSeenReaderControlsTip", "1");
-  document.querySelector(".reader-tip")?.remove();
 }
 
 function drawArtists(outlet: HTMLElement) {

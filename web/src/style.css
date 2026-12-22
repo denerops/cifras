@@ -1368,16 +1368,6 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
   backdrop-filter: blur(20px) saturate(1.6);
 }
 .reader-fab .glass-circle .sf-glyph { width: 17px; height: 17px; }
-.reader-tip {
-  border: 0;
-  color: white;
-  font-size: 12px;
-  font-weight: 650;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(16px);
-}
 .reader-overlays {
   position: fixed;
   top: calc(52px + env(safe-area-inset-top));
