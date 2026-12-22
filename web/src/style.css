@@ -234,7 +234,7 @@ body:has(.shell.reader) { background: var(--reader); }
   color: rgba(0, 0, 0, 0.9);
   box-shadow: none;
 }
-.stack { display: grid; gap: 22px; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .narrow { width: min(820px, 100%); margin-inline: auto; gap: 20px; padding-inline: 24px; }
 .home-block { display: grid; gap: 8px; }
 .stack .section-title { margin: 0 0 8px; }
