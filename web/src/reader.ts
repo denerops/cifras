@@ -196,6 +196,7 @@ function emitWrappedGroup(
 ) {
   const lyric = lyricLine ? lyricLine.map((token) => token.value ?? "").join("") : "";
   const chordSets = chordLines.map((line) => chordPositions(line, transpose, options));
+  const pointers = chordSets.map(() => 0);
   let offset = 0;
   let first = true;
   for (;;) {
@@ -204,16 +205,16 @@ function emitWrappedGroup(
     }
     first = false;
     const hasLyric = offset < lyric.length;
-    const hasChords = chordSets.some((set) => set.some((chord) => chord.col + chord.len > offset));
+    const hasChords = chordSets.some((set, index) => pointers[index] < set.length);
     if (!hasLyric && !hasChords) break;
-    let end: number;
+    const limit = offset + cols;
+    let lyricEnd = offset;
     if (hasLyric) {
-      const limit = offset + cols;
       if (lyric.length <= limit) {
-        end = lyric.length;
+        lyricEnd = lyric.length;
       } else {
         const space = lyric.lastIndexOf(" ", limit - 1);
-        end = space > offset ? space : limit;
+        lyricEnd = space > offset ? space : limit;
       }
       // A chord crossing the width limit moves whole to the next chunk;
       // pull the lyric break back to the last space before it when there
@@ -224,42 +225,44 @@ function emitWrappedGroup(
         );
         if (crossing) {
           const space = lyric.lastIndexOf(" ", crossing.col - 1);
-          end = Math.min(end, space > offset ? space : crossing.col);
+          lyricEnd = Math.min(lyricEnd, space > offset ? space : crossing.col);
           break;
         }
       }
-      if (end <= offset) end = offset + cols;
-    } else {
-      const limit = offset + cols;
-      end = offset;
-      for (const set of chordSets) {
-        for (const chord of set) {
-          if (chord.col < limit) end = Math.max(end, chord.col + chord.len);
-        }
-      }
-      if (end <= offset) end = limit;
+      if (lyricEnd <= offset) lyricEnd = offset + cols;
     }
+    const isFinalLyric = !hasLyric || lyricEnd >= lyric.length;
+    let consumedAny = false;
     for (let index = 0; index < chordLines.length; index += 1) {
-      const inChunk = chordSets[index].filter((chord) => chord.col >= offset && chord.col < end);
-      if (!inChunk.length) continue;
+      const set = chordSets[index];
       const row = document.createElement("div");
       row.className = "line paired";
       let cursor = offset;
-      for (const chord of inChunk) {
+      let consumedHere = false;
+      while (pointers[index] < set.length) {
+        const chord = set[pointers[index]];
+        const consume = hasLyric && !isFinalLyric
+          ? chord.col < lyricEnd
+          : chord.col < limit && (chord.col + chord.len <= limit || !consumedHere);
+        if (!consume) break;
         if (chord.col > cursor) row.append(document.createTextNode(" ".repeat(chord.col - cursor)));
         row.append(chordBadge(song, chord.name, transpose, options));
-        cursor = chord.col + chord.len;
+        cursor = Math.max(cursor, chord.col + chord.len);
+        pointers[index] += 1;
+        consumedHere = true;
+        consumedAny = true;
       }
-      column.append(row);
+      if (consumedHere) column.append(row);
     }
-    if (hasLyric && end > offset) {
+    if (hasLyric && lyricEnd > offset) {
       const row = document.createElement("div");
       row.className = "line paired";
-      row.append(document.createTextNode(lyric.slice(offset, end)));
+      row.append(document.createTextNode(lyric.slice(offset, Math.min(lyricEnd, lyric.length))));
       column.append(row);
     }
-    if (end <= offset) break;
-    offset = end;
+    const advanced = hasLyric ? lyricEnd : limit;
+    if (advanced <= offset && !consumedAny) break;
+    offset = advanced;
   }
 }
 
