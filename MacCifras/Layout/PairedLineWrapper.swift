@@ -132,6 +132,7 @@ enum PairedLineWrapper {
         var result: [[CifraToken]] = []
         var offset = 0
         var first = true
+        var pointers = Array(repeating: 0, count: chordSets.count)
         while true {
             if !first {
                 while offset < lyric.count, lyric[offset] == " " {
@@ -140,14 +141,12 @@ enum PairedLineWrapper {
             }
             first = false
             let hasLyric = offset < lyric.count
-            let hasChords = chordSets.contains { set in
-                set.contains { $0.col + $0.len > offset }
-            }
+            let hasChords = zip(chordSets, pointers).contains { $0.0.count > $0.1 }
             if !hasLyric && !hasChords { break }
 
-            let end: Int
+            let limit = offset + maxColumns
+            let lyricEnd: Int
             if hasLyric {
-                let limit = offset + maxColumns
                 var candidate: Int
                 if lyric.count <= limit {
                     candidate = lyric.count
@@ -168,38 +167,48 @@ enum PairedLineWrapper {
                         break
                     }
                 }
-                end = candidate > offset ? candidate : offset + maxColumns
+                lyricEnd = candidate > offset ? candidate : offset + maxColumns
             } else {
-                let limit = offset + maxColumns
-                var tailEnd = offset
-                for set in chordSets {
-                    for chord in set where chord.col < limit {
-                        tailEnd = max(tailEnd, chord.col + chord.len)
-                    }
-                }
-                end = tailEnd > offset ? tailEnd : limit
+                lyricEnd = offset
             }
+            let isFinalLyric = !hasLyric || lyricEnd >= lyric.count
 
-            for set in chordSets {
-                let inChunk = set.filter { $0.col >= offset && $0.col < end }
-                if inChunk.isEmpty { continue }
+            var consumedAny = false
+            for setIndex in chordSets.indices {
+                let set = chordSets[setIndex]
                 var tokens: [CifraToken] = []
                 var cursor = offset
-                for chord in inChunk {
+                var consumedHere = false
+                while pointers[setIndex] < set.count {
+                    let chord = set[pointers[setIndex]]
+                    let consume: Bool
+                    if hasLyric && !isFinalLyric {
+                        consume = chord.col < lyricEnd
+                    } else {
+                        consume = chord.col < limit
+                            && (chord.col + chord.len <= limit || !consumedHere)
+                    }
+                    if !consume { break }
                     if chord.col > cursor {
                         tokens.append(CifraToken(kind: .text(String(repeating: " ", count: chord.col - cursor))))
                     }
                     tokens.append(chord.token)
-                    cursor = chord.col + chord.len
+                    cursor = max(cursor, chord.col + chord.len)
+                    pointers[setIndex] += 1
+                    consumedHere = true
+                    consumedAny = true
                 }
-                result.append(tokens)
+                if !tokens.isEmpty {
+                    result.append(tokens)
+                }
             }
-            if hasLyric, end > offset {
-                let lyricEnd = min(end, lyric.count)
-                result.append([CifraToken(kind: .text(String(lyric[offset..<lyricEnd])))])
+            if hasLyric, lyricEnd > offset {
+                let cappedEnd = min(lyricEnd, lyric.count)
+                result.append([CifraToken(kind: .text(String(lyric[offset..<cappedEnd])))])
             }
-            if end <= offset { break }
-            offset = end
+            let advanced = hasLyric ? lyricEnd : limit
+            if advanced <= offset && !consumedAny { break }
+            offset = advanced
         }
         return result
     }

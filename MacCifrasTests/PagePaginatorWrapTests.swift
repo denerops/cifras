@@ -60,6 +60,29 @@ final class PagePaginatorWrapTests: XCTestCase {
         XCTAssertTrue(texts.allSatisfy { $0.count <= 39 + 8 }, "\(texts)")
     }
 
+    func testChordsBeyondLyricEndStayInSameRowWhenWide() {
+        let tokens: [CifraToken] = [
+            .init(kind: .text("      ")),
+            .init(kind: .chord("A/E")),
+            .init(kind: .text("       ")),
+            .init(kind: .chord("Cm6/Eb")),
+            .init(kind: .text("  ")),
+            .init(kind: .chord("G/D")),
+            .init(kind: .text("          ")),
+            .init(kind: .chord("C#m7(5-)")),
+            .init(kind: .text(" ")),
+            .init(kind: .chord("F#7(13-)")),
+            .init(kind: .lineBreak),
+            .init(kind: .text("  É inútil chorar,    noites enveredar")),
+            .init(kind: .lineBreak),
+        ]
+
+        let texts = plainText(wrappedLines(tokens, cols: 90))
+        XCTAssertEqual(texts.count, 2, "\(texts)")
+        XCTAssertTrue(texts[0].contains("F#7(13-)"), "\(texts)")
+        XCTAssertTrue(texts[1].contains("enveredar"), "\(texts)")
+    }
+
     func testNoWrapWhenColumnsZero() {
         let tokens: [CifraToken] = [
             .init(kind: .text("       ")),
