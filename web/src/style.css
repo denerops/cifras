@@ -1301,7 +1301,7 @@ body:has(.shell.mobile.reader) { overflow: hidden; }
   flex: 1;
   gap: 6px;
 }
-.shell.mobile .line:not(.tab-staff):not(.tab-decoration):not(.flow) {
+.shell.mobile .line:not(.tab-staff):not(.tab-decoration):not(.flow):not(.paired) {
   white-space: pre-wrap;
   max-width: 100%;
 }

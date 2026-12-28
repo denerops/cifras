@@ -43,7 +43,18 @@ export function renderSong(root: HTMLElement, song: SongDocument, options: Reade
     const column = document.createElement("div");
     column.className = "sheet-col";
     if (index === 0 && options.header) column.append(options.header);
-    for (const line of slice) column.append(lineRow(song, line, transpose, options));
+    const wrapColumns = wrapColumnCount(options);
+    let cursor = 0;
+    while (cursor < slice.length) {
+      const group = wrapColumns > 0 ? collectChordGroup(slice, cursor) : null;
+      if (group) {
+        emitWrappedGroup(column, song, group.chordLines, group.lyricLine, transpose, options, wrapColumns);
+        cursor += group.chordLines.length + (group.lyricLine ? 1 : 0);
+      } else {
+        column.append(lineRow(song, slice[cursor], transpose, options));
+        cursor += 1;
+      }
+    }
     sheet.append(column);
   }
   scroll.append(sheet);
@@ -114,6 +125,142 @@ export function songText(song: SongDocument, transpose: number, simplifyChords: 
         .join(""),
     )
     .join("\n");
+}
+
+function wrapColumnCount(options: ReaderOptions): number {
+  if (!isMobileViewport()) return 0;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return 0;
+  ctx.font = `${options.user.fontSize}px ui-monospace, "SF Mono", Menlo, monospace`;
+  const charWidth = ctx.measureText("0000000000").width / 10;
+  if (!(charWidth > 0)) return 0;
+  const avail = (document.getElementById("outlet")?.clientWidth || window.innerWidth) - 32;
+  return Math.max(8, Math.floor(avail / charWidth));
+}
+
+function isPureLyric(line: Token[]): boolean {
+  return line.length > 0 && line.every((token) => token.type === "text") && line.some((token) => (token.value ?? "").trim());
+}
+
+function collectChordGroup(lines: Token[][], start: number): { chordLines: Token[][]; lyricLine: Token[] | null } | null {
+  const first = lines[start];
+  if (!first || !isChordOnly(first) || isTabDecoration(first) || isStringStaff(first)) return null;
+  const chordLines = [first];
+  let next = start + 1;
+  while (
+    next < lines.length
+    && isChordOnly(lines[next])
+    && !isTabDecoration(lines[next])
+    && !isStringStaff(lines[next])
+  ) {
+    chordLines.push(lines[next]);
+    next += 1;
+  }
+  const lyricLine = next < lines.length && isPureLyric(lines[next]) ? lines[next] : null;
+  return { chordLines, lyricLine };
+}
+
+interface ChordPos {
+  name: string;
+  col: number;
+  len: number;
+}
+
+function chordPositions(line: Token[], transpose: number, options: ReaderOptions): ChordPos[] {
+  const result: ChordPos[] = [];
+  let col = 0;
+  for (const token of line) {
+    if (token.type === "chord" || token.type === "tablatureChord") {
+      const name = token.value ?? "";
+      const len = shownName(name, transpose, options.user.simplifyChords).length;
+      result.push({ name, col, len });
+      col += len;
+    } else {
+      col += (token.value ?? "").length;
+    }
+  }
+  return result;
+}
+
+// CifraClub-style paired wrap: slice the chord line(s) and the lyric line at
+// the same columns and interleave the chunks, so a wrapped pair stays
+// chord-chunk / lyric-chunk aligned instead of mixing into one flow.
+function emitWrappedGroup(
+  column: HTMLElement,
+  song: SongDocument,
+  chordLines: Token[][],
+  lyricLine: Token[] | null,
+  transpose: number,
+  options: ReaderOptions,
+  cols: number,
+) {
+  const lyric = lyricLine ? lyricLine.map((token) => token.value ?? "").join("") : "";
+  const chordSets = chordLines.map((line) => chordPositions(line, transpose, options));
+  let offset = 0;
+  let first = true;
+  for (;;) {
+    if (!first) {
+      while (offset < lyric.length && lyric[offset] === " ") offset += 1;
+    }
+    first = false;
+    const hasLyric = offset < lyric.length;
+    const hasChords = chordSets.some((set) => set.some((chord) => chord.col + chord.len > offset));
+    if (!hasLyric && !hasChords) break;
+    let end: number;
+    if (hasLyric) {
+      const limit = offset + cols;
+      if (lyric.length <= limit) {
+        end = lyric.length;
+      } else {
+        const space = lyric.lastIndexOf(" ", limit - 1);
+        end = space > offset ? space : limit;
+      }
+      // A chord crossing the width limit moves whole to the next chunk;
+      // pull the lyric break back to the last space before it when there
+      // is one, so the word under the chord stays with the chord.
+      for (const set of chordSets) {
+        const crossing = set.find(
+          (chord) => chord.col > offset && chord.col < limit && chord.col + chord.len > limit,
+        );
+        if (crossing) {
+          const space = lyric.lastIndexOf(" ", crossing.col - 1);
+          end = Math.min(end, space > offset ? space : crossing.col);
+          break;
+        }
+      }
+      if (end <= offset) end = offset + cols;
+    } else {
+      const limit = offset + cols;
+      end = offset;
+      for (const set of chordSets) {
+        for (const chord of set) {
+          if (chord.col < limit) end = Math.max(end, chord.col + chord.len);
+        }
+      }
+      if (end <= offset) end = limit;
+    }
+    for (let index = 0; index < chordLines.length; index += 1) {
+      const inChunk = chordSets[index].filter((chord) => chord.col >= offset && chord.col < end);
+      if (!inChunk.length) continue;
+      const row = document.createElement("div");
+      row.className = "line paired";
+      let cursor = offset;
+      for (const chord of inChunk) {
+        if (chord.col > cursor) row.append(document.createTextNode(" ".repeat(chord.col - cursor)));
+        row.append(chordBadge(song, chord.name, transpose, options));
+        cursor = chord.col + chord.len;
+      }
+      column.append(row);
+    }
+    if (hasLyric && end > offset) {
+      const row = document.createElement("div");
+      row.className = "line paired";
+      row.append(document.createTextNode(lyric.slice(offset, end)));
+      column.append(row);
+    }
+    if (end <= offset) break;
+    offset = end;
+  }
 }
 
 function lineRow(song: SongDocument, line: Token[], transpose: number, options: ReaderOptions): HTMLElement {
