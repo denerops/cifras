@@ -1,5 +1,6 @@
 import MacCifrasCore
 import SwiftUI
+import UIKit
 
 struct ReaderView: View {
     @Bindable var model: AppViewModel
@@ -7,6 +8,7 @@ struct ReaderView: View {
     var onEmptyTap: () -> Void = {}
     @State private var continuousPage: RenderedPage = RenderedPage(columns: [])
     @State private var layoutKey: PageLayoutKey?
+    @State private var lastLyricsWidth: CGFloat = 0
     @State private var scrollAnchor = 0
     @State private var autoScrollTask: Task<Void, Never>?
 
@@ -17,6 +19,8 @@ struct ReaderView: View {
         var fontSizeTenths: Int
         var hideTablature: Bool
         var hideChords: Bool
+        var widthTenths: Int
+        var transposeSemitones: Int
     }
 
     var body: some View {
@@ -66,6 +70,14 @@ struct ReaderView: View {
                 GeometryReader { lyricsGeo in
                     continuousReader(song: song, width: lyricsGeo.size.width)
                         .frame(width: lyricsGeo.size.width, height: lyricsGeo.size.height)
+                        .onAppear {
+                            lastLyricsWidth = lyricsGeo.size.width
+                            refreshLayout(song: song)
+                        }
+                        .onChange(of: lyricsGeo.size.width) { _, width in
+                            lastLyricsWidth = width
+                            refreshLayout(song: song)
+                        }
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -103,6 +115,9 @@ struct ReaderView: View {
             invalidateLayout()
         }
         .onChange(of: model.simplifyChords) { _, _ in
+            invalidateLayout()
+        }
+        .onChange(of: model.transposeSemitones) { _, _ in
             invalidateLayout()
         }
         .onChange(of: model.isAutoScrolling) { _, _ in
@@ -222,12 +237,24 @@ struct ReaderView: View {
         }
     }
 
+    private func maxLineColumns() -> Int {
+        guard lastLyricsWidth > 0 else { return 0 }
+        let font = UIFont.monospacedSystemFont(ofSize: model.fontSize, weight: .regular)
+        let charWidth = ("MMMMMMMMMM" as NSString)
+            .size(withAttributes: [.font: font]).width / 10
+        guard charWidth > 0 else { return 0 }
+        let contentWidth = lastLyricsWidth - horizontalPadding * 2
+        return max(8, Int(floor(contentWidth / charWidth)))
+    }
+
     private func refreshLayout(song: SongDocument) {
         let key = PageLayoutKey(
             songID: song.id,
             fontSizeTenths: Int((model.fontSize * 10).rounded()),
             hideTablature: model.hideTablature,
-            hideChords: model.hideChords
+            hideChords: model.hideChords,
+            widthTenths: Int((lastLyricsWidth * 10).rounded()),
+            transposeSemitones: model.transposeSemitones
         )
         guard key != layoutKey else { return }
         layoutKey = key
@@ -236,7 +263,9 @@ struct ReaderView: View {
             columnCount: 1,
             linesPerColumn: 10_000,
             hideTablature: model.hideTablature,
-            contentMode: model.displayedContentMode
+            contentMode: model.displayedContentMode,
+            maxLineColumns: maxLineColumns(),
+            transposeSemitones: model.transposeSemitones
         )
         let built = PagePaginator.paginate(tokens: song.tokens, options: options)
         continuousPage = built.first ?? RenderedPage(columns: [])

@@ -19,7 +19,6 @@ struct ChordBadge: View {
             .foregroundStyle(AppTheme.chord)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 1)
             .background {
                 if isHighlighted {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)

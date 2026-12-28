@@ -6,17 +6,24 @@ public struct PagePaginatorOptions: Equatable, Sendable {
     public var linesPerColumn: Int
     public var hideTablature: Bool
     public var contentMode: ReaderContentMode
+    /// When > 0, lines are paired-wrapped to this many columns before paging.
+    public var maxLineColumns: Int
+    public var transposeSemitones: Int
 
     public init(
         columnCount: Int,
         linesPerColumn: Int,
         hideTablature: Bool,
-        contentMode: ReaderContentMode = .full
+        contentMode: ReaderContentMode = .full,
+        maxLineColumns: Int = 0,
+        transposeSemitones: Int = 0
     ) {
         self.columnCount = columnCount
         self.linesPerColumn = linesPerColumn
         self.hideTablature = hideTablature
         self.contentMode = contentMode
+        self.maxLineColumns = maxLineColumns
+        self.transposeSemitones = transposeSemitones
     }
 }
 
@@ -39,11 +46,18 @@ public enum PagePaginator {
         tokens: [CifraToken],
         options: PagePaginatorOptions
     ) -> [RenderedPage] {
-        let lines = visibleLines(
+        var lines = visibleLines(
             from: tokens,
             hideTablature: options.hideTablature,
             contentMode: options.contentMode
         )
+        if options.maxLineColumns > 0 {
+            lines = PairedLineWrapper.wrap(
+                lines: lines,
+                maxColumns: options.maxLineColumns,
+                transposeSemitones: options.transposeSemitones
+            )
+        }
         return buildPages(
             lines: lines,
             columnCount: options.columnCount,
