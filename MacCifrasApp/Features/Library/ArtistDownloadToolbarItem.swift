@@ -60,6 +60,14 @@ struct ArtistDownloadProgressRing: View {
 private struct ArtistDownloadListPopover: View {
     let downloads: [ArtistDownloadProgress]
 
+    private var listHeight: CGFloat {
+        min(CGFloat(max(downloads.count, 1)) * 60, 320)
+    }
+
+    private var popoverHeight: CGFloat {
+        downloads.isEmpty ? 42 + 32 : 42 + listHeight + 6
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Downloads")
@@ -75,34 +83,37 @@ private struct ArtistDownloadListPopover: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 12)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(downloads) { item in
-                        HStack(spacing: 12) {
-                            ArtistDownloadProgressRing(progress: item, size: 22, iconSize: 10)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(downloads) { item in
+                            HStack(spacing: 12) {
+                                ArtistDownloadProgressRing(progress: item, size: 22, iconSize: 10)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.artistName)
-                                    .font(.body.weight(.medium))
-                                    .lineLimit(1)
-                                Text(item.countText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.artistName)
+                                        .font(.body.weight(.medium))
+                                        .lineLimit(1)
+                                    Text(item.countText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+
+                                Spacer(minLength: 8)
                             }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
 
-                            Spacer(minLength: 8)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-
-                        if item.id != downloads.last?.id {
-                            Divider().padding(.leading, 48)
+                            if item.id != downloads.last?.id {
+                                Divider().padding(.leading, 48)
+                            }
                         }
                     }
+                    .padding(.bottom, 6)
                 }
-                .padding(.bottom, 6)
+                .frame(height: listHeight)
             }
         }
-        .frame(minWidth: 260, idealWidth: 280)
+        .frame(width: 280, height: popoverHeight)
     }
 }
